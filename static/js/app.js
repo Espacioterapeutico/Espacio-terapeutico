@@ -9847,7 +9847,10 @@ async function openNewEventModal(defaultPaid = false, initialType = 'consulta') 
     document.getElementById('e-confirmada').disabled = true;
     document.getElementById('e-confirmada-disabled-msg').textContent = '(Se habilita al editar una cita agendada)';
     openModal('event-modal');
-    setTimeout(updateEventTimezoneConversion, 100);
+    setTimeout(() => {
+        updateEventTimezoneConversion();
+        if (initialType === 'consulta') fetchEventSuggestedHours();
+    }, 100);
 }
 
 async function openEditEventModal(eventId) {
@@ -9937,7 +9940,10 @@ async function openEditEventModal(eventId) {
         
         document.getElementById('event-modal-title').textContent = "Editar Cita / Transacción";
         openModal('event-modal');
-        setTimeout(updateEventTimezoneConversion, 100);
+        setTimeout(() => {
+            updateEventTimezoneConversion();
+            fetchEventSuggestedHours();
+        }, 100);
     } catch (err) {
         alert(err.message);
     }
@@ -10132,6 +10138,7 @@ function toggleEventTypeFields(val) {
     const horaInput = document.getElementById('e-hora');
     const horaGroup = horaInput ? horaInput.parentElement : null;
     const tzConverter = document.getElementById('e-timezone-converter-container');
+    const suggestedHoursBox = document.getElementById('e-suggested-hours-container');
     const modalidadInput = document.getElementById('e-tipo');
     const modalidadGroup = modalidadInput ? modalidadInput.parentElement : null;
 
@@ -10139,6 +10146,7 @@ function toggleEventTypeFields(val) {
         if (citaFields) citaFields.classList.add('hide');
         if (bloqueoFields) bloqueoFields.classList.remove('hide');
         if (financeFields) financeFields.classList.add('hide');
+        if (suggestedHoursBox) suggestedHoursBox.classList.add('hide');
         if (submitBtn) submitBtn.textContent = 'Guardar Evento / Bloqueo';
         
         const blockFecha = document.getElementById('e-block-fecha') || document.getElementById('e-fecha-bloqueo');
@@ -10151,6 +10159,7 @@ function toggleEventTypeFields(val) {
         if (financeFields) financeFields.classList.remove('hide');
         if (horaGroup) horaGroup.style.display = 'none';
         if (tzConverter) tzConverter.style.display = 'none';
+        if (suggestedHoursBox) suggestedHoursBox.classList.add('hide');
         if (modalidadGroup) modalidadGroup.style.display = 'none';
         if (horaInput) horaInput.value = '00:00';
         if (submitBtn) submitBtn.textContent = '💰 Confirmar y Registrar Pago';
@@ -10167,8 +10176,134 @@ function toggleEventTypeFields(val) {
         if (modalidadGroup) modalidadGroup.style.display = '';
         if (horaInput && horaInput.value === '00:00') horaInput.value = '09:00';
         if (submitBtn) submitBtn.textContent = 'Guardar Cita';
+        fetchEventSuggestedHours();
     }
 }
+
+let _eventSuggestedHoursReqId = 0;
+
+function syncEventSuggestedHourSelection() {
+    const horaVal = (document.getElementById('e-hora')?.value || '').trim().substring(0, 5);
+    const modVal = (document.getElementById('e-tipo')?.value || '').trim().toLowerCase();
+    document.querySelectorAll('#e-suggested-hours-grid button[data-hora]').forEach(btn => {
+        const btnHora = (btn.dataset.hora || '').substring(0, 5);
+        const btnMod = (btn.dataset.modalidad || '').trim().toLowerCase();
+        const isMatch = btnHora && btnHora === horaVal && (!btnMod || !modVal || btnMod === modVal || btnMod.includes(modVal) || modVal.includes(btnMod));
+        if (isMatch) {
+            btn.style.background = '#10b981';
+            btn.style.color = '#ffffff';
+            btn.style.borderColor = '#059669';
+            btn.style.boxShadow = '0 2px 6px rgba(16, 185, 129, 0.25)';
+        } else {
+            btn.style.background = 'var(--card-bg, #ffffff)';
+            btn.style.color = 'var(--text-dark, #1e293b)';
+            btn.style.borderColor = 'var(--border-color, #cbd5e1)';
+            btn.style.boxShadow = 'none';
+        }
+    });
+}
+window.syncEventSuggestedHourSelection = syncEventSuggestedHourSelection;
+
+async function fetchEventSuggestedHours() {
+    const container = document.getElementById('e-suggested-hours-container');
+    const grid = document.getElementById('e-suggested-hours-grid');
+    const meta = document.getElementById('e-suggested-hours-meta');
+    const tipoReg = document.getElementById('e-tipo-registro')?.value || 'consulta';
+    const dateStr = (document.getElementById('e-fecha')?.value || '').trim();
+
+    if (!container || !grid) return;
+
+    if (tipoReg !== 'consulta' || !dateStr) {
+        container.classList.add('hide');
+        return;
+    }
+
+    container.classList.remove('hide');
+    grid.innerHTML = '<span style="font-size: 0.78rem; color: var(--text-secondary);">Consultando espacios libres...</span>';
+    if (meta) meta.textContent = 'Según tus reglas de disponibilidad';
+
+    const reqId = ++_eventSuggestedHoursReqId;
+    const excludeId = (document.getElementById('event-form-id')?.value || '').trim();
+    const psicId = (window.currentUser && window.currentUser.id) || (typeof getAuthItem === 'function' ? getAuthItem('user_id') : '') || '';
+
+    try {
+        let url = `/api/patient/available-slots?date=${encodeURIComponent(dateStr)}&modalidad=all`;
+        if (excludeId) url += `&exclude_appt_id=${encodeURIComponent(excludeId)}`;
+        if (psicId) url += `&psicologo_id=${encodeURIComponent(psicId)}`;
+
+        const res = await fetch(url);
+        if (reqId !== _eventSuggestedHoursReqId) return; // Ignorar respuestas obsoletas
+
+        if (!res.ok) throw new Error('No se pudo consultar disponibilidad');
+        const data = await res.json();
+        const rawSlots = Array.isArray(data.slots) ? data.slots : [];
+
+        // Filtrar y ordenar slots correspondientes a la fecha seleccionada
+        const slots = rawSlots
+            .map(s => {
+                const hora = (s.hora_literal || s.hora_inicio || (s.iso ? s.iso.substring(11, 16) : '')).substring(0, 5);
+                const mod = (s.modalidad || s.perfil || '').trim();
+                return { hora, modalidad: mod, perfil_id: s.perfil_id || s.id || '' };
+            })
+            .filter(s => s.hora)
+            .sort((a, b) => a.hora.localeCompare(b.hora) || a.modalidad.localeCompare(b.modalidad));
+
+        grid.innerHTML = '';
+
+        if (slots.length === 0) {
+            if (meta) meta.textContent = '0 espacios libres';
+            grid.innerHTML = '<span style="font-size: 0.78rem; color: var(--text-secondary); font-style: italic;">No hay horas libres según tus reglas para este día (aún puedes colocar cualquier hora manualmente arriba).</span>';
+            return;
+        }
+
+        if (meta) meta.textContent = `${slots.length} ${slots.length === 1 ? 'espacio libre' : 'espacios libres'} · clic para seleccionar`;
+
+        slots.forEach(slot => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.dataset.hora = slot.hora;
+            btn.dataset.modalidad = slot.modalidad;
+            btn.style.cssText = 'padding: 0.35rem 0.65rem; font-size: 0.78rem; font-weight: 700; border-radius: 999px; border: 1.5px solid var(--border-color, #cbd5e1); background: var(--card-bg, #ffffff); color: var(--text-dark, #1e293b); cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; transition: all 0.15s ease;';
+
+            const hora12 = (typeof format12h === 'function') ? format12h(slot.hora) : slot.hora;
+            const modBadge = slot.modalidad
+                ? `<span style="font-size: 0.68rem; font-weight: 600; opacity: 0.8; padding-left: 0.25rem; border-left: 1px solid currentColor;">${slot.modalidad}</span>`
+                : '';
+            btn.innerHTML = `<span>${hora12}</span>${modBadge}`;
+
+            btn.onclick = () => {
+                const horaInput = document.getElementById('e-hora');
+                if (horaInput) horaInput.value = slot.hora;
+
+                // Seleccionar automáticamente la modalidad si coincide con una opción del selector
+                const tipoSelect = document.getElementById('e-tipo');
+                if (tipoSelect && slot.modalidad) {
+                    const targetLower = slot.modalidad.toLowerCase();
+                    let matchedOpt = Array.from(tipoSelect.options).find(o => o.value.toLowerCase() === targetLower || o.text.toLowerCase() === targetLower);
+                    if (!matchedOpt) {
+                        matchedOpt = Array.from(tipoSelect.options).find(o => targetLower.includes(o.value.toLowerCase()) || o.value.toLowerCase().includes(targetLower));
+                    }
+                    if (matchedOpt && tipoSelect.value !== matchedOpt.value) {
+                        tipoSelect.value = matchedOpt.value;
+                        if (typeof updateEventModalFee === 'function') updateEventModalFee();
+                    }
+                }
+
+                if (typeof updateEventTimezoneConversion === 'function') updateEventTimezoneConversion();
+                syncEventSuggestedHourSelection();
+            };
+
+            grid.appendChild(btn);
+        });
+
+        syncEventSuggestedHourSelection();
+    } catch (err) {
+        if (reqId !== _eventSuggestedHoursReqId) return;
+        console.error('Error al cargar horas sugeridas:', err);
+        grid.innerHTML = '<span style="font-size: 0.78rem; color: var(--text-secondary);">No se pudieron consultar las horas sugeridas. Puedes ingresar la hora manualmente.</span>';
+    }
+}
+window.fetchEventSuggestedHours = fetchEventSuggestedHours;
 
 function toggleBlockTimeInputs(isAllDay) {
     const timeRow = document.getElementById('e-block-hours-row') || document.getElementById('e-bloqueo-horario-row');

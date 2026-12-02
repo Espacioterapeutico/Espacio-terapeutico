@@ -9185,11 +9185,24 @@
                         <div class="form-row">
                             <div class="form-group col-6">
                                 <label for="e-fecha">Fecha *</label>
-                                <input type="date" id="e-fecha" onchange="updateEventTimezoneConversion()">
+                                <input type="date" id="e-fecha" onchange="updateEventTimezoneConversion(); fetchEventSuggestedHours();">
                             </div>
                             <div class="form-group col-6">
                                 <label for="e-hora">Hora *</label>
-                                <input type="time" id="e-hora" oninput="updateEventTimezoneConversion()">
+                                <input type="time" id="e-hora" oninput="updateEventTimezoneConversion(); syncEventSuggestedHourSelection();">
+                            </div>
+                        </div>
+
+                        <!-- Horas sugeridas disponibles según reglas de agenda -->
+                        <div id="e-suggested-hours-container" class="hide mb-3" style="background: rgba(16, 185, 129, 0.05); padding: 0.65rem 0.75rem; border-radius: var(--radius-sm); border: 1.5px solid rgba(16, 185, 129, 0.25);">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.45rem; flex-wrap: wrap;">
+                                <span style="font-weight: 700; font-size: 0.8rem; color: #059669; display: flex; align-items: center; gap: 0.35rem;">
+                                    ✨ Horas sugeridas libres
+                                </span>
+                                <span id="e-suggested-hours-meta" style="font-size: 0.72rem; color: var(--text-secondary);">Según tus reglas de disponibilidad</span>
+                            </div>
+                            <div id="e-suggested-hours-grid" style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                                <!-- Botones dinámicos -->
                             </div>
                         </div>
 
@@ -9255,7 +9268,7 @@
                         <div class="form-row">
                             <div class="form-group col-12">
                                 <label for="e-tipo">Modalidad de Consulta *</label>
-                                <select id="e-tipo" onchange="updateEventModalFee()">
+                                <select id="e-tipo" onchange="updateEventModalFee(); syncEventSuggestedHourSelection();">
                                     <option value="Presencial">Presencial</option>
                                     <option value="Online">Online</option>
                                 </select>
