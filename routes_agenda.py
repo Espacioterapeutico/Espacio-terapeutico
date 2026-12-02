@@ -1633,7 +1633,8 @@ def delete_agenda_event(event_id):
         except Exception as _e_del_log:
             print("Error logging deleted appointment in citas_canceladas_log:", _e_del_log)
 
-    cursor.execute("DELETE FROM sesiones WHERE agenda_id = ?", (event_id,))
+    # Nunca eliminar evoluciones clínicas al borrar una cita o pago; solo desvincular de la agenda
+    cursor.execute("UPDATE sesiones SET agenda_id = NULL WHERE agenda_id = ?", (event_id,))
     cursor.execute("DELETE FROM agenda_finanzas WHERE id = ?", (event_id,))
     try:
         cursor.execute("UPDATE solicitudes_fuera_horario SET estado = 'Cancelada' WHERE agenda_id = ?", (event_id,))
@@ -2355,7 +2356,8 @@ def delete_admin_consultation_history_event(event_id):
                 except Exception as ge:
                     print("Error al eliminar evento en Google Calendar:", ge)
 
-        cursor.execute("DELETE FROM sesiones WHERE agenda_id = ?", (event_id,))
+        # Nunca eliminar evoluciones clínicas al borrar una cita o pago; solo desvincular de la agenda
+        cursor.execute("UPDATE sesiones SET agenda_id = NULL WHERE agenda_id = ?", (event_id,))
         cursor.execute("DELETE FROM agenda_finanzas WHERE id = ?", (event_id,))
         db.commit()
 
