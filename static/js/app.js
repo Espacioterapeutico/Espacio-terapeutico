@@ -6132,8 +6132,8 @@ function openNewPatientModal() {
         alert("Tu suscripción o período de prueba ha finalizado. Tu cuenta se encuentra en modo solo lectura (consulta y descarga de datos).\n\nPuedes consultar y descargar las historias clínicas de todos tus consultantes existentes, pero para agregar nuevos pacientes reactiva tu suscripción.");
         return;
     }
-    if (typeof isFeatureBlocked === 'function' && isFeatureBlocked('registro')) {
-        alert("La función de Registro de Pacientes está suspendida por administración.");
+    if (typeof isFeatureBlocked === 'function' && isFeatureBlocked('registro_rapido')) {
+        alert("La función de Registro Rápido está suspendida por administración.");
         return;
     }
 
@@ -6388,8 +6388,8 @@ function openQuickAddPatientModal() {
         alert("Tu suscripción o período de prueba ha finalizado. Tu cuenta se encuentra en modo solo lectura (consulta y descarga de datos).\n\nPara registrar nuevos consultantes, por favor reactiva tu suscripción.");
         return;
     }
-    if (typeof isFeatureBlocked === 'function' && isFeatureBlocked('registro')) {
-        alert("La función de Registro de Pacientes está suspendida por administración.");
+    if (typeof isFeatureBlocked === 'function' && isFeatureBlocked('registro_rapido')) {
+        alert("La función de Registro Rápido está suspendida por administración.");
         return;
     }
     const form = document.getElementById('quick-add-patient-form');
