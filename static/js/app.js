@@ -3156,6 +3156,24 @@ function applyUserBlocks(bloqueos) {
         if (navRecursos) navRecursos.classList.remove('hide');
         if (recursosTab) recursosTab.classList.remove('hide');
     }
+
+    // Ocultar pestaña de Suscripción para cuenta demo de Google Play
+    const curUser = ((window.currentUser && window.currentUser.username) || sessionStorage.getItem('username') || '').toLowerCase();
+    const subBtn = document.getElementById('set-tab-suscripcion');
+    const subCard = document.getElementById('set-card-suscripcion');
+    if (curUser === 'demo_google') {
+        if (subBtn) {
+            subBtn.classList.add('hide');
+            subBtn.style.setProperty('display', 'none', 'important');
+        }
+        if (subCard) {
+            subCard.classList.add('hide');
+            subCard.style.setProperty('display', 'none', 'important');
+        }
+    } else if (subBtn) {
+        subBtn.classList.remove('hide');
+        subBtn.style.removeProperty('display');
+    }
 }
 window.applyUserBlocks = applyUserBlocks;
 
@@ -23142,6 +23160,7 @@ function switchSettingsTab(tabName) {
     const cleanUser = ((window.currentUser && window.currentUser.username) || sessionStorage.getItem('username') || '').toLowerCase();
     const cleanId = parseInt((window.currentUser && window.currentUser.id) || sessionStorage.getItem('user_id') || 0);
     const isSuperadmin = (cleanRole === 'superadmin') || (cleanUser === 'pamoraro') || (cleanId === 1);
+    const isDemoGoogle = (cleanUser === 'demo_google');
 
     const fcmBtn = document.getElementById('set-tab-firebase');
     const fcmCard = document.getElementById('set-card-firebase');
@@ -23160,6 +23179,23 @@ function switchSettingsTab(tabName) {
         fcmBtn.style.removeProperty('display');
     }
 
+    const subTabBtn = document.getElementById('set-tab-suscripcion');
+    const subTabCard = document.getElementById('set-card-suscripcion');
+    if (isDemoGoogle) {
+        if (subTabBtn) {
+            subTabBtn.classList.add('hide');
+            subTabBtn.style.setProperty('display', 'none', 'important');
+        }
+        if (subTabCard) {
+            subTabCard.classList.add('hide');
+            subTabCard.style.setProperty('display', 'none', 'important');
+        }
+        if (tabName === 'suscripcion') tabName = 'perfil';
+    } else if (subTabBtn) {
+        subTabBtn.classList.remove('hide');
+        subTabBtn.style.removeProperty('display');
+    }
+
     if (tabName === 'contrasena') tabName = 'password';
     const tabs = ['perfil', 'apariencia', 'equipo', 'suscripcion', 'backup', 'google', 'whatsapp', 'horarios', 'pagos', 'firebase', 'enlaces', 'password', 'contrasena', 'terminos', 'soporte'];
     tabs.forEach(t => {
@@ -23167,11 +23203,11 @@ function switchSettingsTab(tabName) {
         const card = document.getElementById(`set-card-${t}`);
         if (btn) {
             btn.className = (t === tabName) ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
-            if (t === 'firebase' && !isSuperadmin) {
+            if ((t === 'firebase' && !isSuperadmin) || (t === 'suscripcion' && isDemoGoogle)) {
                 btn.classList.add('hide');
                 btn.style.setProperty('display', 'none', 'important');
             }
-            if (t === 'suscripcion') {
+            if (t === 'suscripcion' && !isDemoGoogle) {
                 if (t === tabName) {
                     btn.style.background = '';
                     btn.style.color = '';
@@ -23184,7 +23220,7 @@ function switchSettingsTab(tabName) {
             }
         }
         if (card) {
-            if (t === 'firebase' && !isSuperadmin) {
+            if ((t === 'firebase' && !isSuperadmin) || (t === 'suscripcion' && isDemoGoogle)) {
                 card.classList.add('hide');
                 card.style.setProperty('display', 'none', 'important');
             } else {

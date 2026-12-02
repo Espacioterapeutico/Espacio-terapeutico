@@ -1205,45 +1205,13 @@ def get_calendar_service(user_id=None, db=None):
         except (RuntimeError, Exception):
             user_id = None
             
-    # 1. Intentar con el user_id solicitado si existe
+    # 1. Buscar estrictamente el token del usuario propietario (sin heredar tokens de otros usuarios)
     row = None
     target_uid = user_id
     if target_uid:
         token_key = f'google_token_{target_uid}'
         cursor.execute("SELECT valor FROM configuracion WHERE clave = ?", (token_key,))
         row = cursor.fetchone()
-        
-    # 2. Si no se encontró token para ese usuario, buscar fallback:
-    # a. Usuario en sesión si era distinto
-    # b. Usuario administrador principal (id = 1)
-    # c. Cualquier token válido registrado en la clínica
-    if not row:
-        session_uid = None
-        try:
-            session_uid = session.get('user_id')
-        except Exception:
-            pass
-        if session_uid and session_uid != target_uid:
-            token_key = f'google_token_{session_uid}'
-            cursor.execute("SELECT valor FROM configuracion WHERE clave = ?", (token_key,))
-            row = cursor.fetchone()
-            if row:
-                target_uid = session_uid
-
-    if not row:
-        cursor.execute("SELECT valor FROM configuracion WHERE clave = 'google_token_1'")
-        row = cursor.fetchone()
-        if row:
-            target_uid = 1
-
-    if not row:
-        cursor.execute("SELECT clave, valor FROM configuracion WHERE clave LIKE 'google_token_%' LIMIT 1")
-        row = cursor.fetchone()
-        if row:
-            try:
-                target_uid = int(row['clave'].replace('google_token_', ''))
-            except Exception:
-                target_uid = 1
 
     if not row:
         if close_db_local:
@@ -1375,7 +1343,7 @@ def delete_calendar_event(service, google_event_id):
 def google_status():
     try:
         has_credentials_json = os.path.exists(CLIENT_SECRETS_FILE)
-        service = get_calendar_service()
+        service = get_calendar_service(user_id=session.get('user_id'))
         return jsonify({
             'configured': service is not None,
             'has_credentials_json': has_credentials_json
