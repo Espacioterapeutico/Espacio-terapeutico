@@ -3145,6 +3145,17 @@ function applyUserBlocks(bloqueos) {
     } else if (navConfirms) {
         navConfirms.classList.remove('hide');
     }
+
+    // Recursos
+    const navRecursos = document.getElementById('nav-item-recursos') || document.querySelector('a[data-view="recursos"]');
+    const recursosTab = document.querySelector('button[onclick*="switchPatientDetailsTab(\'recursos\')"]');
+    if (bloqueos.recursos === 1) {
+        if (navRecursos) navRecursos.classList.add('hide');
+        if (recursosTab) recursosTab.classList.add('hide');
+    } else {
+        if (navRecursos) navRecursos.classList.remove('hide');
+        if (recursosTab) recursosTab.classList.remove('hide');
+    }
 }
 window.applyUserBlocks = applyUserBlocks;
 
