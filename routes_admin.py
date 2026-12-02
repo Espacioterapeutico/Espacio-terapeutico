@@ -2151,6 +2151,7 @@ def superadmin_set_therapist_expiration(user_id):
                         exp_formatted = exp_dt.strftime('%d/%m/%Y')
                     except Exception:
                         exp_formatted = str(fecha_exp)[:10]
+                    from app import send_subscription_renewed_email
                     send_subscription_renewed_email(target_email, full_name, exp_formatted)
                     email_status_msg = f"📧 Correo de renovación enviado a {target_email}"
                 else:
