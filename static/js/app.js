@@ -10184,11 +10184,9 @@ let _eventSuggestedHoursReqId = 0;
 
 function syncEventSuggestedHourSelection() {
     const horaVal = (document.getElementById('e-hora')?.value || '').trim().substring(0, 5);
-    const modVal = (document.getElementById('e-tipo')?.value || '').trim().toLowerCase();
     document.querySelectorAll('#e-suggested-hours-grid button[data-hora]').forEach(btn => {
         const btnHora = (btn.dataset.hora || '').substring(0, 5);
-        const btnMod = (btn.dataset.modalidad || '').trim().toLowerCase();
-        const isMatch = btnHora && btnHora === horaVal && (!btnMod || !modVal || btnMod === modVal || btnMod.includes(modVal) || modVal.includes(btnMod));
+        const isMatch = btnHora && btnHora === horaVal;
         if (isMatch) {
             btn.style.background = '#10b981';
             btn.style.color = '#ffffff';
@@ -10207,6 +10205,7 @@ window.syncEventSuggestedHourSelection = syncEventSuggestedHourSelection;
 async function fetchEventSuggestedHours() {
     const container = document.getElementById('e-suggested-hours-container');
     const grid = document.getElementById('e-suggested-hours-grid');
+    const titleEl = document.getElementById('e-suggested-hours-title');
     const meta = document.getElementById('e-suggested-hours-meta');
     const tipoReg = document.getElementById('e-tipo-registro')?.value || 'consulta';
     const dateStr = (document.getElementById('e-fecha')?.value || '').trim();
@@ -10218,7 +10217,17 @@ async function fetchEventSuggestedHours() {
         return;
     }
 
+    const tipoSelect = document.getElementById('e-tipo');
+    const selectedOpt = (tipoSelect && tipoSelect.selectedIndex >= 0) ? tipoSelect.options[tipoSelect.selectedIndex] : null;
+    const profileId = (selectedOpt && selectedOpt.dataset && selectedOpt.dataset.profileId) ? selectedOpt.dataset.profileId : '';
+    const modalityLabel = (selectedOpt && selectedOpt.textContent) ? selectedOpt.textContent.trim() : ((tipoSelect && tipoSelect.value) ? tipoSelect.value.trim() : '');
+    const modalityParam = profileId || (tipoSelect ? tipoSelect.value : 'all') || 'all';
+    const profIdParam = profileId ? `&profile_id=${encodeURIComponent(profileId)}` : '';
+
     container.classList.remove('hide');
+    if (titleEl) {
+        titleEl.textContent = modalityLabel ? `✨ Horas libres (${modalityLabel})` : '✨ Horas libres sugeridas';
+    }
     grid.innerHTML = '<span style="font-size: 0.78rem; color: var(--text-secondary);">Consultando espacios libres...</span>';
     if (meta) meta.textContent = 'Según tus reglas de disponibilidad';
 
@@ -10227,7 +10236,7 @@ async function fetchEventSuggestedHours() {
     const psicId = (window.currentUser && window.currentUser.id) || (typeof getAuthItem === 'function' ? getAuthItem('user_id') : '') || '';
 
     try {
-        let url = `/api/patient/available-slots?date=${encodeURIComponent(dateStr)}&modalidad=all`;
+        let url = `/api/patient/available-slots?date=${encodeURIComponent(dateStr)}&modalidad=${encodeURIComponent(modalityParam)}${profIdParam}`;
         if (excludeId) url += `&exclude_appt_id=${encodeURIComponent(excludeId)}`;
         if (psicId) url += `&psicologo_id=${encodeURIComponent(psicId)}`;
 
@@ -10238,21 +10247,26 @@ async function fetchEventSuggestedHours() {
         const data = await res.json();
         const rawSlots = Array.isArray(data.slots) ? data.slots : [];
 
-        // Filtrar y ordenar slots correspondientes a la fecha seleccionada
-        const slots = rawSlots
-            .map(s => {
-                const hora = (s.hora_literal || s.hora_inicio || (s.iso ? s.iso.substring(11, 16) : '')).substring(0, 5);
-                const mod = (s.modalidad || s.perfil || '').trim();
-                return { hora, modalidad: mod, perfil_id: s.perfil_id || s.id || '' };
-            })
-            .filter(s => s.hora)
-            .sort((a, b) => a.hora.localeCompare(b.hora) || a.modalidad.localeCompare(b.modalidad));
+        // Filtrar y ordenar slots únicos para la modalidad y fecha seleccionadas
+        const seenHours = new Set();
+        const slots = [];
+        rawSlots.forEach(s => {
+            const isoVal = s.iso || s.iso_timestamp || '';
+            const slotDate = isoVal ? isoVal.substring(0, 10) : dateStr;
+            if (slotDate !== dateStr) return;
+            const hora = (s.hora_literal || s.hora_inicio || (isoVal ? isoVal.substring(11, 16) : '')).substring(0, 5);
+            if (!hora || seenHours.has(hora)) return;
+            seenHours.add(hora);
+            slots.push({ hora });
+        });
+        slots.sort((a, b) => a.hora.localeCompare(b.hora));
 
         grid.innerHTML = '';
 
         if (slots.length === 0) {
             if (meta) meta.textContent = '0 espacios libres';
-            grid.innerHTML = '<span style="font-size: 0.78rem; color: var(--text-secondary); font-style: italic;">No hay horas libres según tus reglas para este día (aún puedes colocar cualquier hora manualmente arriba).</span>';
+            const modText = modalityLabel ? ` en modalidad ${modalityLabel}` : '';
+            grid.innerHTML = `<span style="font-size: 0.78rem; color: var(--text-secondary); font-style: italic;">No hay horas libres${modText} para este día según tus reglas (aún puedes ingresar cualquier hora manualmente arriba).</span>`;
             return;
         }
 
@@ -10262,33 +10276,14 @@ async function fetchEventSuggestedHours() {
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.dataset.hora = slot.hora;
-            btn.dataset.modalidad = slot.modalidad;
-            btn.style.cssText = 'padding: 0.35rem 0.65rem; font-size: 0.78rem; font-weight: 700; border-radius: 999px; border: 1.5px solid var(--border-color, #cbd5e1); background: var(--card-bg, #ffffff); color: var(--text-dark, #1e293b); cursor: pointer; display: inline-flex; align-items: center; gap: 0.35rem; transition: all 0.15s ease;';
+            btn.style.cssText = 'padding: 0.35rem 0.7rem; font-size: 0.8rem; font-weight: 700; border-radius: 999px; border: 1.5px solid var(--border-color, #cbd5e1); background: var(--card-bg, #ffffff); color: var(--text-dark, #1e293b); cursor: pointer; display: inline-flex; align-items: center; transition: all 0.15s ease;';
 
             const hora12 = (typeof format12h === 'function') ? format12h(slot.hora) : slot.hora;
-            const modBadge = slot.modalidad
-                ? `<span style="font-size: 0.68rem; font-weight: 600; opacity: 0.8; padding-left: 0.25rem; border-left: 1px solid currentColor;">${slot.modalidad}</span>`
-                : '';
-            btn.innerHTML = `<span>${hora12}</span>${modBadge}`;
+            btn.textContent = hora12;
 
             btn.onclick = () => {
                 const horaInput = document.getElementById('e-hora');
                 if (horaInput) horaInput.value = slot.hora;
-
-                // Seleccionar automáticamente la modalidad si coincide con una opción del selector
-                const tipoSelect = document.getElementById('e-tipo');
-                if (tipoSelect && slot.modalidad) {
-                    const targetLower = slot.modalidad.toLowerCase();
-                    let matchedOpt = Array.from(tipoSelect.options).find(o => o.value.toLowerCase() === targetLower || o.text.toLowerCase() === targetLower);
-                    if (!matchedOpt) {
-                        matchedOpt = Array.from(tipoSelect.options).find(o => targetLower.includes(o.value.toLowerCase()) || o.value.toLowerCase().includes(targetLower));
-                    }
-                    if (matchedOpt && tipoSelect.value !== matchedOpt.value) {
-                        tipoSelect.value = matchedOpt.value;
-                        if (typeof updateEventModalFee === 'function') updateEventModalFee();
-                    }
-                }
-
                 if (typeof updateEventTimezoneConversion === 'function') updateEventTimezoneConversion();
                 syncEventSuggestedHourSelection();
             };
@@ -21586,6 +21581,7 @@ async function populateSelectWithOptions(selectElement, perfiles, currentValue =
             const opt = document.createElement('option');
             opt.value = name;
             opt.textContent = name;
+            if (p.id) opt.dataset.profileId = p.id;
             selectElement.appendChild(opt);
         }
     });
