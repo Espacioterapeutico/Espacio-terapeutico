@@ -3035,6 +3035,7 @@ function applyUserBlocks(bloqueos) {
     const tabEvoluciones = document.getElementById('exp-tab-evoluciones');
     const tabContentEvoluciones = document.getElementById('exp-content-evoluciones');
     const btnNuevaEvolucion = document.querySelector('button[onclick*="openNewSessionModal()"]');
+    const pendingEvolutionsCard = document.getElementById('pending-evolutions-card');
     
     if (isSubExpired) {
         // En modo solo lectura por suscripción vencida, SE DEBEN poder consultar evoluciones e historiales
@@ -3042,6 +3043,7 @@ function applyUserBlocks(bloqueos) {
         if (tabContentEvoluciones) tabContentEvoluciones.classList.remove('hide');
         if (detTabHistorial) detTabHistorial.classList.remove('hide');
         if (btnNuevaEvolucion) btnNuevaEvolucion.classList.add('hide');
+        if (pendingEvolutionsCard) pendingEvolutionsCard.classList.add('hide');
     } else {
         // Si Registro (historial entero) y Evoluciones están bloqueados por superadmin
         if (bloqueos.registro === 1 && bloqueos.evoluciones === 1) {
@@ -3054,6 +3056,7 @@ function applyUserBlocks(bloqueos) {
             if (tabEvoluciones) tabEvoluciones.classList.add('hide');
             if (tabContentEvoluciones) tabContentEvoluciones.classList.add('hide');
             if (btnNuevaEvolucion) btnNuevaEvolucion.classList.add('hide');
+            if (pendingEvolutionsCard) pendingEvolutionsCard.classList.add('hide');
             if (tabHistorias) {
                 tabHistorias.classList.remove('btn-secondary');
                 tabHistorias.classList.add('btn-primary');
@@ -3067,6 +3070,7 @@ function applyUserBlocks(bloqueos) {
         } else {
             if (tabEvoluciones) tabEvoluciones.classList.remove('hide');
             if (btnNuevaEvolucion) btnNuevaEvolucion.classList.remove('hide');
+            if (pendingEvolutionsCard) pendingEvolutionsCard.classList.remove('hide');
         }
     }
 
@@ -7439,6 +7443,9 @@ async function openNewSessionModal() {
 }
 
 async function openRegisterSessionFromEvent(eventId) {
+    if (typeof isFeatureBlocked === 'function' && isFeatureBlocked('evoluciones')) {
+        return;
+    }
     try {
         let e = null;
         if (window._pendingEvolutionsMap && window._pendingEvolutionsMap[eventId]) {
@@ -8400,56 +8407,63 @@ async function loadAgendaCompact() {
 
         // 2. Renderizar Evoluciones Clínicas Pendientes
         try {
-            window._pendingEvolutionsMap = window._pendingEvolutionsMap || {};
-            let pendingEvolutions = (events || []).filter(e => {
-                if (e.has_session) return false;
-                if (e.descartar_evolucion == 1 || e.descartar_evolucion === true) return false;
-                if (!e.hora || e.hora === '00:00' || e.tipo_consulta === 'Paquete Prepagado' || e.tipo_consulta === 'Prepago') return false;
-                const est = String(e.estado_pago || '').toLowerCase();
-                if (est.includes('cancelada')) return false;
-                return e.fecha <= todayStr;
-            });
-
-            // Deduplicar eventos por id y combinacion de paciente, fecha y hora
-            const seenEvKeys = new Set();
-            pendingEvolutions = pendingEvolutions.filter(e => {
-                const key = `${e.id || ''}_${e.paciente_id || ''}_${e.fecha || ''}_${e.hora || ''}`;
-                if (seenEvKeys.has(key)) return false;
-                seenEvKeys.add(key);
-                return true;
-            });
-
-            listContainer.innerHTML = '';
-            if (pendingEvolutions.length === 0) {
-                listContainer.innerHTML = `
-                    <div class="empty-state">
-                        <p>🎉 ¡Al día! No tienes evoluciones pendientes por redactar.</p>
-                    </div>
-                `;
+            const pendingCard = document.getElementById('pending-evolutions-card');
+            if (typeof isFeatureBlocked === 'function' && isFeatureBlocked('evoluciones')) {
+                if (pendingCard) pendingCard.classList.add('hide');
+                listContainer.innerHTML = '';
             } else {
-                pendingEvolutions.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
-                pendingEvolutions.forEach(e => {
-                    window._pendingEvolutionsMap[e.id] = e;
-                    const item = document.createElement('div');
-                    item.className = 'agenda-compact-item';
+                if (pendingCard) pendingCard.classList.remove('hide');
+                window._pendingEvolutionsMap = window._pendingEvolutionsMap || {};
+                let pendingEvolutions = (events || []).filter(e => {
+                    if (e.has_session) return false;
+                    if (e.descartar_evolucion == 1 || e.descartar_evolucion === true) return false;
+                    if (!e.hora || e.hora === '00:00' || e.tipo_consulta === 'Paquete Prepagado' || e.tipo_consulta === 'Prepago') return false;
+                    const est = String(e.estado_pago || '').toLowerCase();
+                    if (est.includes('cancelada')) return false;
+                    return e.fecha <= todayStr;
+                });
 
-                    const isToday = e.fecha === todayStr;
-                    const fechaLabel = isToday ? 'Hoy' : e.fecha;
+                // Deduplicar eventos por id y combinacion de paciente, fecha y hora
+                const seenEvKeys = new Set();
+                pendingEvolutions = pendingEvolutions.filter(e => {
+                    const key = `${e.id || ''}_${e.paciente_id || ''}_${e.fecha || ''}_${e.hora || ''}`;
+                    if (seenEvKeys.has(key)) return false;
+                    seenEvKeys.add(key);
+                    return true;
+                });
 
-                    item.innerHTML = `
-                        <div class="agenda-compact-info">
-                            <span class="agenda-compact-time">${fechaLabel} a las ${e.hora}</span>
-                            <span class="agenda-compact-patient">${e.nombres} ${e.apellidos}</span>
-                            <span class="agenda-compact-type" style="color: var(--danger-color); font-weight: 500;">Pendiente por Evolucionar</span>
-                        </div>
-                        <div style="display: flex; gap: 0.35rem; align-items: center;">
-                            <button class="btn btn-primary btn-sm" onclick="openRegisterSessionFromEvent(${e.id})">Evolucionar</button>
-                            <button class="btn btn-secondary btn-sm" onclick="openSummaryModal(${e.paciente_id})">Ficha</button>
-                            <button class="btn btn-sm" onclick="openDismissPendingEvolutionModal(${e.id})" title="Eliminar de pendientes" style="background: transparent; border: 1.5px solid #ef4444; color: #ef4444; border-radius: 6px; padding: 0.25rem 0.55rem; font-size: 0.85rem; font-weight: 700; line-height: 1; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='#ef4444'; this.style.color='#fff';" onmouseout="this.style.background='transparent'; this.style.color='#ef4444';">✕</button>
+                listContainer.innerHTML = '';
+                if (pendingEvolutions.length === 0) {
+                    listContainer.innerHTML = `
+                        <div class="empty-state">
+                            <p>🎉 ¡Al día! No tienes evoluciones pendientes por redactar.</p>
                         </div>
                     `;
-                    listContainer.appendChild(item);
-                });
+                } else {
+                    pendingEvolutions.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
+                    pendingEvolutions.forEach(e => {
+                        window._pendingEvolutionsMap[e.id] = e;
+                        const item = document.createElement('div');
+                        item.className = 'agenda-compact-item';
+
+                        const isToday = e.fecha === todayStr;
+                        const fechaLabel = isToday ? 'Hoy' : e.fecha;
+
+                        item.innerHTML = `
+                            <div class="agenda-compact-info">
+                                <span class="agenda-compact-time">${fechaLabel} a las ${e.hora}</span>
+                                <span class="agenda-compact-patient">${e.nombres} ${e.apellidos}</span>
+                                <span class="agenda-compact-type" style="color: var(--danger-color); font-weight: 500;">Pendiente por Evolucionar</span>
+                            </div>
+                            <div style="display: flex; gap: 0.35rem; align-items: center;">
+                                <button class="btn btn-primary btn-sm" onclick="openRegisterSessionFromEvent(${e.id})">Evolucionar</button>
+                                <button class="btn btn-secondary btn-sm" onclick="openSummaryModal(${e.paciente_id})">Ficha</button>
+                                <button class="btn btn-sm" onclick="openDismissPendingEvolutionModal(${e.id})" title="Eliminar de pendientes" style="background: transparent; border: 1.5px solid #ef4444; color: #ef4444; border-radius: 6px; padding: 0.25rem 0.55rem; font-size: 0.85rem; font-weight: 700; line-height: 1; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='#ef4444'; this.style.color='#fff';" onmouseout="this.style.background='transparent'; this.style.color='#ef4444';">✕</button>
+                            </div>
+                        `;
+                        listContainer.appendChild(item);
+                    });
+                }
             }
         } catch (ePending) {
             console.error("Error al renderizar evoluciones pendientes:", ePending);
@@ -8500,7 +8514,8 @@ function renderUpcomingConsultationPage(idx) {
         ? `<span class="badge" style="background:#10b981; color:#fff; padding:2px 6px; font-size:0.7rem; border-radius:4px; font-weight:700;">✓ Confirmada</span>` 
         : `<span class="badge" style="background:#f59e0b; color:#fff; padding:2px 6px; font-size:0.7rem; border-radius:4px; font-weight:700;">⏳ Pendiente</span>`;
 
-    const btnEvolucionar = !nextE.has_session 
+    const evoBlocked = typeof isFeatureBlocked === 'function' && isFeatureBlocked('evoluciones');
+    const btnEvolucionar = (!evoBlocked && !nextE.has_session)
         ? `<button class="btn btn-primary btn-sm next-patient-btn" style="background: var(--primary-color); border: none;" onclick="openRegisterSessionFromEvent(${nextE.id})">💜 Evolucionar</button>` 
         : '';
 
@@ -8550,10 +8565,10 @@ function renderUpcomingConsultationPage(idx) {
                 ${btnEliminar}
             </div>
         </div>
-        <div id="upcoming-recap-box-${nextE.id}" class="recap-box" style="margin-top: 0.85rem; padding: 0.75rem; background: rgba(0,0,0,0.02); border-radius: var(--radius-sm);">
+        ${!evoBlocked ? `<div id="upcoming-recap-box-${nextE.id}" class="recap-box" style="margin-top: 0.85rem; padding: 0.75rem; background: rgba(0,0,0,0.02); border-radius: var(--radius-sm);">
             <h5 style="margin: 0 0 0.4rem 0; font-size: 0.85rem; color: var(--primary-color);">Recapitulación de Sesión Anterior:</h5>
             <p class="text-secondary" style="font-size:0.8rem; margin:0;">Cargando historial...</p>
-        </div>
+        </div>` : ''}
     `;
 
     // Soporte táctil / swipe para dispositivos móviles y desplazamiento táctil
@@ -8573,31 +8588,33 @@ function renderUpcomingConsultationPage(idx) {
         }, { passive: true });
     }
 
-    // Cargar la recapitulación de forma asíncrona no bloqueante
-    fetch(`/api/patients/${nextE.paciente_id}/summary`)
-        .then(res => res.ok ? res.json() : null)
-        .then(summary => {
-            const recapBox = document.getElementById(`upcoming-recap-box-${nextE.id}`);
-            if (!recapBox) return;
-            const lastSes = summary ? summary.last_session : null;
-            recapBox.innerHTML = `
-                <h5 style="margin: 0 0 0.4rem 0; font-size: 0.85rem; color: var(--primary-color);">Recapitulación de Sesión Anterior:</h5>
-                ${lastSes ? `
-                    <p style="font-size:0.8rem; margin-bottom: 0.25rem;"><strong>Fecha:</strong> ${lastSes.fecha}</p>
-                    <p style="font-size:0.8rem; margin-bottom: 0.25rem;"><strong>Resumen:</strong> ${lastSes.resumen}</p>
-                    ${lastSes.tareas_asignadas ? `<p style="font-size:0.8rem; margin:0;"><strong>Tareas de paciente:</strong> ${lastSes.tareas_asignadas}</p>` : ''}
-                ` : '<p class="text-secondary" style="font-size:0.8rem; margin:0;">No hay evoluciones previas registradas.</p>'}
-            `;
-        })
-        .catch(() => {
-            const recapBox = document.getElementById(`upcoming-recap-box-${nextE.id}`);
-            if (recapBox) {
+    // Cargar la recapitulación de forma asíncrona no bloqueante (solo si evoluciones no está bloqueado)
+    if (!evoBlocked) {
+        fetch(`/api/patients/${nextE.paciente_id}/summary`)
+            .then(res => res.ok ? res.json() : null)
+            .then(summary => {
+                const recapBox = document.getElementById(`upcoming-recap-box-${nextE.id}`);
+                if (!recapBox) return;
+                const lastSes = summary ? summary.last_session : null;
                 recapBox.innerHTML = `
                     <h5 style="margin: 0 0 0.4rem 0; font-size: 0.85rem; color: var(--primary-color);">Recapitulación de Sesión Anterior:</h5>
-                    <p class="text-secondary" style="font-size:0.8rem; margin:0;">No hay evoluciones previas registradas.</p>
+                    ${lastSes ? `
+                        <p style="font-size:0.8rem; margin-bottom: 0.25rem;"><strong>Fecha:</strong> ${lastSes.fecha}</p>
+                        <p style="font-size:0.8rem; margin-bottom: 0.25rem;"><strong>Resumen:</strong> ${lastSes.resumen}</p>
+                        ${lastSes.tareas_asignadas ? `<p style="font-size:0.8rem; margin:0;"><strong>Tareas de paciente:</strong> ${lastSes.tareas_asignadas}</p>` : ''}
+                    ` : '<p class="text-secondary" style="font-size:0.8rem; margin:0;">No hay evoluciones previas registradas.</p>'}
                 `;
-            }
-        });
+            })
+            .catch(() => {
+                const recapBox = document.getElementById(`upcoming-recap-box-${nextE.id}`);
+                if (recapBox) {
+                    recapBox.innerHTML = `
+                        <h5 style="margin: 0 0 0.4rem 0; font-size: 0.85rem; color: var(--primary-color);">Recapitulación de Sesión Anterior:</h5>
+                        <p class="text-secondary" style="font-size:0.8rem; margin:0;">No hay evoluciones previas registradas.</p>
+                    `;
+                }
+            });
+    }
 }
 window.renderUpcomingConsultationPage = renderUpcomingConsultationPage;
 
@@ -9456,7 +9473,8 @@ async function renderFullCalendar() {
                     return;
                 }
                 const raw = info.event.extendedProps.rawEvent;
-                if (!raw.has_session && !raw.estado_pago.startsWith('Cancelada') && raw.estado_pago !== 'Reprogramada') {
+                const evoBlocked = typeof isFeatureBlocked === 'function' && isFeatureBlocked('evoluciones');
+                if (!evoBlocked && !raw.has_session && !raw.estado_pago.startsWith('Cancelada') && raw.estado_pago !== 'Reprogramada') {
                     openRegisterSessionFromEvent(raw.id);
                 } else {
                     alert(`Consulta de ${raw.nombres} ${raw.apellidos}\nFecha: ${raw.fecha} ${raw.hora}\nModalidad: ${raw.tipo_consulta}\nEstado Pago: ${raw.estado_pago}\nConfirmada: ${raw.confirmada === 1 ? 'Sí' : 'No'}`);
@@ -9731,7 +9749,8 @@ async function loadAgenda() {
             paymentBadgeClass = 'badge-danger';
         }
         
-        const btnEvolucionar = (!e.has_session && e.estado_pago !== 'Reprogramada' && !e.estado_pago.startsWith('Cancelada'))
+        const evoBlocked = typeof isFeatureBlocked === 'function' && isFeatureBlocked('evoluciones');
+        const btnEvolucionar = (!evoBlocked && !e.has_session && e.estado_pago !== 'Reprogramada' && !e.estado_pago.startsWith('Cancelada'))
             ? `<button class="btn btn-primary btn-sm" onclick="openRegisterSessionFromEvent(${e.id})">Evolucionar</button>` 
             : '';
         const showMonto = e.estado_pago === 'Agendada' ? '-' : `${e.monto} ${e.moneda}`;
