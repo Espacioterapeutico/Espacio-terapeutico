@@ -1582,6 +1582,199 @@ function removeAuthItem(key) {
 }
 
 // ==========================================
+// CACHÉ LOCAL INSTANTÁNEA (STALE-WHILE-REVALIDATE) AISLADA POR USUARIO
+// ==========================================
+const SwrCache = (() => {
+    const PREFIX = 'et_swr_v1:';
+    const LEGACY_KEYS = ['offline_cache_agenda', 'offline_cache_patients', 'offline_cache_sessions'];
+
+    function getScope(explicitScope) {
+        if (explicitScope) return String(explicitScope);
+        try {
+            const isPat = (document.body && document.body.classList.contains('is-patient')) ||
+                (getAuthItem('role') === 'paciente');
+            if (isPat) {
+                const pid = getAuthItem('patient_id');
+                if (pid) return `pat_${pid}`;
+            }
+            const uid = (window.currentUser && window.currentUser.id) || getAuthItem('user_id');
+            if (uid) return `usr_${uid}`;
+            const uname = (window.currentUser && window.currentUser.username) || getAuthItem('username');
+            if (uname) return `usr_${String(uname).toLowerCase()}`;
+            // Fallback a sesión cacheada durante el arranque síncrono (0 ms)
+            const rawSess = localStorage.getItem('offline_last_session');
+            if (rawSess) {
+                const s = JSON.parse(rawSess);
+                if (s && (s.role === 'paciente' || s.user_type === 'patient') && s.patient_id) {
+                    return `pat_${s.patient_id}`;
+                }
+                if (s && s.user_id) return `usr_${s.user_id}`;
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function buildKey(resource, explicitScope) {
+        const scope = getScope(explicitScope);
+        if (!scope || !resource) return null;
+        return `${PREFIX}${scope}:${resource}`;
+    }
+
+    function trimPayload(data, options) {
+        if (!options || !data) return data;
+        const maxItems = options.maxItems || 0;
+        if (maxItems <= 0) return data;
+        if (Array.isArray(data)) {
+            return data.length > maxItems ? data.slice(0, maxItems) : data;
+        }
+        if (options.trimField && typeof data === 'object' && Array.isArray(data[options.trimField])) {
+            if (data[options.trimField].length > maxItems) {
+                return Object.assign({}, data, {
+                    [options.trimField]: data[options.trimField].slice(0, maxItems)
+                });
+            }
+        }
+        return data;
+    }
+
+    function evictOldestEntries(keepScope) {
+        try {
+            const entries = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (!k || !k.startsWith(PREFIX)) continue;
+                let ts = 0;
+                try {
+                    const parsed = JSON.parse(localStorage.getItem(k) || '{}');
+                    ts = parsed.ts || 0;
+                } catch (e) {}
+                const isOtherScope = keepScope ? !k.startsWith(`${PREFIX}${keepScope}:`) : true;
+                entries.push({ k, ts, isOtherScope });
+            }
+            // Priorizar limpiar otros usuarios primero y luego los más antiguos
+            entries.sort((a, b) => (b.isOtherScope - a.isOtherScope) || (a.ts - b.ts));
+            const toRemove = Math.max(2, Math.ceil(entries.length * 0.4));
+            for (let i = 0; i < Math.min(toRemove, entries.length); i++) {
+                localStorage.removeItem(entries[i].k);
+            }
+        } catch (e) {}
+    }
+
+    function get(resource, explicitScope) {
+        try {
+            const k = buildKey(resource, explicitScope);
+            if (!k) return null;
+            const raw = localStorage.getItem(k);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            return parsed && Object.prototype.hasOwnProperty.call(parsed, 'data') ? parsed.data : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    function set(resource, data, options = {}, explicitScope) {
+        try {
+            const scope = getScope(explicitScope);
+            const k = buildKey(resource, scope);
+            if (!k) return false;
+            const trimmed = trimPayload(data, options);
+            const serialized = JSON.stringify({ v: 1, ts: Date.now(), data: trimmed });
+            try {
+                localStorage.setItem(k, serialized);
+                return true;
+            } catch (quotaErr) {
+                evictOldestEntries(scope);
+                try {
+                    localStorage.setItem(k, serialized);
+                    return true;
+                } catch (e2) {
+                    return false;
+                }
+            }
+        } catch (e) {
+            return false;
+        }
+    }
+
+    function remove(resource, explicitScope) {
+        try {
+            const k = buildKey(resource, explicitScope);
+            if (k) localStorage.removeItem(k);
+        } catch (e) {}
+    }
+
+    function clearScope(scope) {
+        if (!scope) return;
+        try {
+            const prefixScope = `${PREFIX}${scope}:`;
+            const keysToDel = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith(prefixScope)) keysToDel.push(k);
+            }
+            keysToDel.forEach(k => localStorage.removeItem(k));
+        } catch (e) {}
+    }
+
+    function clearLegacy() {
+        try {
+            LEGACY_KEYS.forEach(k => localStorage.removeItem(k));
+        } catch (e) {}
+    }
+
+    function clearCurrentUser() {
+        const scope = getScope();
+        if (scope) clearScope(scope);
+        clearLegacy();
+    }
+
+    function clearAll() {
+        try {
+            const keysToDel = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith(PREFIX)) keysToDel.push(k);
+            }
+            keysToDel.forEach(k => localStorage.removeItem(k));
+            clearLegacy();
+        } catch (e) {}
+    }
+
+    function cacheIncomingPizarraMessage(patientId, msgObj) {
+        if (!msgObj) return;
+        try {
+            const isPat = document.body && document.body.classList.contains('is-patient');
+            const keys = isPat ? ['pizarra'] : ['pizarra_all', patientId ? `pizarra_${patientId}` : null].filter(Boolean);
+            keys.forEach(resKey => {
+                const existing = get(resKey);
+                if (existing && Array.isArray(existing.updates)) {
+                    const exists = msgObj.id && existing.updates.some(u => String(u.id) === String(msgObj.id));
+                    if (!exists) {
+                        const updated = Object.assign({}, existing, {
+                            updates: [msgObj, ...existing.updates].slice(0, 60)
+                        });
+                        set(resKey, updated, { trimField: 'updates', maxItems: 60 });
+                    }
+                }
+            });
+        } catch (e) {}
+    }
+
+    return {
+        getScope,
+        get,
+        set,
+        remove,
+        clearScope,
+        clearCurrentUser,
+        clearAll,
+        cacheIncomingPizarraMessage
+    };
+})();
+window.SwrCache = SwrCache;
+
+// ==========================================
 // CONTROL DE NAVEGACIÓN Y MENÚ
 // ==========================================
 function switchView(viewId, fromPopState = false) {
@@ -2356,6 +2549,14 @@ async function checkSession() {
         
         if (data.logged_in || data.authenticated) {
             try {
+                if (cachedSession) {
+                    const prev = JSON.parse(cachedSession);
+                    const prevKey = (prev && (prev.role === 'paciente' || prev.user_type === 'patient')) ? `pat_${prev.patient_id}` : `usr_${prev && prev.user_id}`;
+                    const nextKey = (data.role === 'paciente' || data.user_type === 'patient') ? `pat_${data.patient_id}` : `usr_${data.user_id}`;
+                    if (prevKey && nextKey && prevKey !== nextKey && typeof SwrCache !== 'undefined') {
+                        SwrCache.clearScope(prevKey);
+                    }
+                }
                 localStorage.setItem('offline_last_session', JSON.stringify(data));
             } catch (e) {}
             if (!hasRenderedOptimistic) {
@@ -2366,6 +2567,7 @@ async function checkSession() {
                 }
             }
         } else {
+            if (typeof SwrCache !== 'undefined') SwrCache.clearCurrentUser();
             localStorage.removeItem('offline_last_session');
             showAuthScreen();
         }
@@ -2871,6 +3073,9 @@ async function handleLogout() {
     } catch (err) {
         console.warn("Error enviando petición de logout:", err);
     } finally {
+        if (typeof SwrCache !== 'undefined') {
+            SwrCache.clearAll();
+        }
         sessionStorage.clear();
         localStorage.clear();
         if (typeof clearAllNotificationIntervals === 'function') {
@@ -4593,14 +4798,8 @@ async function handlePatientWizardSubmit(e) {
 let patDiarySaveTimeout = null;
 
 async function loadPatientPortalData(patientId) {
-    try {
-        checkPatientActiveModulesNav();
-        loadPatientPortalTests();
-        const res = await fetch(`/api/patient/portal-data`);
-        if (!res.ok) return;
-        const data = await res.json();
+    const _applyPortalData = (data, isFromCache = false) => {
         if (!data) return;
-        
         if (data.perfil) {
             window.patientProfile = data.perfil;
             if (data.perfil.psicologo_id) {
@@ -5016,10 +5215,29 @@ async function loadPatientPortalData(patientId) {
         }
         
         // Cargar historial de notificaciones de pago
-        loadPatientNotifiedPayments(patientId);
-        
+        if (!isFromCache) {
+            loadPatientNotifiedPayments(patientId);
+        }
+    };
+
+    // 1. Hidratación instantánea desde caché local aislada por paciente (0 ms)
+    try {
+        const cachedPortal = SwrCache.get('portal_data');
+        if (cachedPortal) _applyPortalData(cachedPortal, true);
+    } catch (e) {}
+
+    // 2. Revalidación silenciosa en segundo plano
+    try {
+        checkPatientActiveModulesNav();
+        loadPatientPortalTests();
+        const res = await fetch(`/api/patient/portal-data`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data) return;
+        SwrCache.set('portal_data', data);
+        _applyPortalData(data, false);
     } catch (err) {
-        console.error("Error al cargar datos del paciente desde Firebase:", err);
+        console.error("Error al cargar datos del paciente desde el servidor:", err);
     }
 }
 
@@ -5201,11 +5419,9 @@ async function loadPizarraHistory() {
     const historyList = document.getElementById('pat-pizarra-history-list');
     const badge = document.getElementById('pat-pizarra-unread-badge');
     if (!historyList) return;
-    
-    try {
-        const res = await fetch('/api/patient/pizarra');
-        const data = await res.json();
-        
+
+    const _renderPizarra = (data) => {
+        if (!data) return;
         historyList.innerHTML = '';
 
         if (data.unread_replies && data.unread_replies > 0) {
@@ -5308,8 +5524,27 @@ async function loadPizarraHistory() {
         } else {
             historyList.innerHTML = '<span class="text-secondary text-sm" style="font-style: italic;">No tienes actualizaciones registradas en tu pizarra terapéutica aún.</span>';
         }
+    };
+
+    // 1. Hidratación instantánea de mensajes desde caché local (0 ms)
+    let hasCached = false;
+    const cachedPiz = SwrCache.get('pizarra');
+    if (cachedPiz) {
+        _renderPizarra(cachedPiz);
+        hasCached = true;
+    }
+
+    // 2. Revalidación silenciosa en segundo plano
+    try {
+        const res = await fetch('/api/patient/pizarra');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+        SwrCache.set('pizarra', data, { trimField: 'updates', maxItems: 60 });
+        _renderPizarra(data);
     } catch (err) {
-        historyList.innerHTML = '<span class="text-secondary text-sm" style="color: red;">Error al conectar con la pizarra terapéutica.</span>';
+        if (!hasCached) {
+            historyList.innerHTML = '<span class="text-secondary text-sm" style="color: red;">Error al conectar con la pizarra terapéutica.</span>';
+        }
     }
 }
 
@@ -5548,21 +5783,36 @@ async function loadPizarraVisual() {
     const grid = document.getElementById('pizarra-updates-grid');
     if (!grid) return;
     
-    grid.innerHTML = '<span class="text-secondary text-sm">Cargando pizarra visual...</span>';
-    
     const filterSelect = document.getElementById('pizarra-patient-filter');
     const patientId = filterSelect ? filterSelect.value : '';
+    const cacheKey = patientId ? `pizarra_${patientId}` : 'pizarra_all';
+
+    // 1. Hidratación instantánea desde caché local (sin borrar ni mostrar "Cargando...")
+    let hasCached = false;
+    const cachedPiz = SwrCache.get(cacheKey);
+    if (cachedPiz && Array.isArray(cachedPiz.updates)) {
+        currentPizarraUpdates = cachedPiz.updates;
+        currentPizarraPage = 1;
+        renderPizarraVisual();
+        hasCached = true;
+    } else if (!grid.children.length) {
+        grid.innerHTML = '<span class="text-secondary text-sm">Cargando pizarra visual...</span>';
+    }
     
+    // 2. Revalidación silenciosa en segundo plano
     try {
         const url = patientId ? `/api/admin/pizarra?patient_id=${patientId}` : '/api/admin/pizarra';
         const res = await fetch(url);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         
+        SwrCache.set(cacheKey, data, { trimField: 'updates', maxItems: 60 });
         currentPizarraUpdates = data.updates || [];
-        currentPizarraPage = 1;
         renderPizarraVisual();
     } catch (err) {
-        grid.innerHTML = '<span class="text-secondary text-sm" style="color: red;">Error de conexión al cargar la pizarra visual.</span>';
+        if (!hasCached) {
+            grid.innerHTML = '<span class="text-secondary text-sm" style="color: red;">Error de conexión al cargar la pizarra visual.</span>';
+        }
     }
 }
 
@@ -5978,23 +6228,33 @@ window.handlePatientDeleteAccountSubmit = handlePatientDeleteAccountSubmit;
 // GESTIÓN DE PACIENTES
 // ==========================================
 async function loadPatients() {
+    // 1. Hidratación instantánea desde caché local aislada por usuario (0 ms)
+    const cachedPatients = SwrCache.get('patients');
+    if (Array.isArray(cachedPatients)) {
+        patients = cachedPatients;
+        renderPatientsTable(patients);
+    }
+
+    // 2. Revalidación silenciosa en segundo plano
     try {
         const res = await fetch('/api/patients');
         if (res.ok) {
             patients = await res.json();
-            try { localStorage.setItem('offline_cache_patients', JSON.stringify(patients)); } catch(e){}
+            SwrCache.set('patients', patients, { maxItems: 250 });
+            renderPatientsTable(patients);
         } else {
             throw new Error("HTTP error " + res.status);
         }
-        renderPatientsTable(patients);
     } catch (err) {
         console.warn("Fallo o sin conexión al cargar pacientes. Usando caché local:", err);
-        const cached = localStorage.getItem('offline_cache_patients');
-        if (cached) {
-            try {
-                patients = JSON.parse(cached);
-                renderPatientsTable(patients);
-            } catch(e){}
+        if (!Array.isArray(cachedPatients)) {
+            const legacy = localStorage.getItem('offline_cache_patients');
+            if (legacy) {
+                try {
+                    patients = JSON.parse(legacy);
+                    renderPatientsTable(patients);
+                } catch(e){}
+            }
         }
     }
     if (typeof loadArchivedPatients === 'function') {
@@ -6981,37 +7241,55 @@ let currentSessionsList = [];
 
 async function loadSessions(patientId = '') {
     const timeline = document.getElementById('sessions-timeline');
-    timeline.innerHTML = '<p class="text-secondary">Cargando evoluciones...</p>';
+    if (!timeline) return;
+
+    // 1. Hidratación instantánea desde caché local (sin borrar ni mostrar "Cargando..." si ya hay datos)
+    let hasCached = false;
+    const cachedSessions = SwrCache.get('sessions');
+    if (Array.isArray(cachedSessions)) {
+        let list = cachedSessions;
+        if (patientId) {
+            list = list.filter(s => String(s.paciente_id) === String(patientId));
+        }
+        currentSessionsList = list;
+        applySessionsFilters();
+        hasCached = true;
+    } else if (!timeline.children.length) {
+        timeline.innerHTML = '<p class="text-secondary">Cargando evoluciones...</p>';
+    }
     
     const url = patientId ? `/api/sessions?patient_id=${patientId}` : '/api/sessions';
     
+    // 2. Revalidación silenciosa en segundo plano
     try {
         const res = await fetch(url);
         if (res.ok) {
             currentSessionsList = await res.json();
             if (!patientId) {
-                try { localStorage.setItem('offline_cache_sessions', JSON.stringify(currentSessionsList)); } catch(e){}
+                SwrCache.set('sessions', currentSessionsList, { maxItems: 80 });
             }
+            applySessionsFilters();
         } else {
             throw new Error("HTTP error " + res.status);
         }
-        applySessionsFilters();
     } catch (err) {
         console.warn("Fallo o sin conexión al cargar evoluciones. Usando caché local:", err);
-        const cached = localStorage.getItem('offline_cache_sessions');
-        if (cached) {
-            try {
-                let list = JSON.parse(cached);
-                if (patientId) {
-                    list = list.filter(s => s.paciente_id == patientId);
+        if (!hasCached) {
+            const legacy = localStorage.getItem('offline_cache_sessions');
+            if (legacy) {
+                try {
+                    let list = JSON.parse(legacy);
+                    if (patientId) {
+                        list = list.filter(s => s.paciente_id == patientId);
+                    }
+                    currentSessionsList = list;
+                    applySessionsFilters();
+                } catch(e) {
+                    timeline.innerHTML = '<p class="text-danger">Error al cargar evoluciones.</p>';
                 }
-                currentSessionsList = list;
-                applySessionsFilters();
-            } catch(e) {
-                timeline.innerHTML = '<p class="text-danger">Error al cargar evoluciones.</p>';
+            } else {
+                timeline.innerHTML = '<p class="text-secondary text-center py-4">No hay evoluciones clínicas disponibles en caché local sin conexión.</p>';
             }
-        } else {
-            timeline.innerHTML = '<p class="text-secondary text-center py-4">No hay evoluciones clínicas disponibles en caché local sin conexión.</p>';
         }
     }
 }
@@ -8316,75 +8594,91 @@ window.updateTherapistTasksBadge = updateTherapistTasksBadge;
 // ==========================================
 // DASHBOARD STATS & EVENTS
 // ==========================================
+function renderDashboardStatsUI(data) {
+    if (!data || !data.stats) return;
+    const totPat = document.getElementById('stat-total-patients');
+    if (totPat) totPat.textContent = data.stats.total_pacientes || 0;
+    const paidSess = document.getElementById('stat-paid-sessions');
+    if (paidSess) paidSess.textContent = data.stats.total_pagas || 0;
+    const tabPrepayBadge = document.getElementById('fin-prepagadas-badge');
+    if (tabPrepayBadge) tabPrepayBadge.textContent = data.stats.total_pagas || 0;
+    const pendSess = document.getElementById('stat-pending-sessions');
+    if (pendSess) pendSess.textContent = data.stats.total_pendientes || 0;
+    
+    const container = document.getElementById('stat-month-modalities-container');
+    if (container) {
+        const mods = data.stats.month_modalities || {
+            'Presencial': data.stats.month_presencial || 0,
+            'Online': data.stats.month_online || 0
+        };
+        let totalMonth = 0;
+        const detailParts = [];
+        const fullDetailParts = [];
+
+        const formatShortMod = (name) => {
+            if (!name) return '';
+            const clean = name.replace(/^Horario\s+/i, '').trim();
+            const lower = clean.toLowerCase();
+            if (lower.startsWith('on')) return 'online';
+            if (lower.startsWith('pres')) return 'pres.';
+            if (lower.includes('psicom')) return 'psicom.';
+            if (lower.includes('evalua')) return 'eval.';
+            if (lower.includes('uptaeb') && lower.includes('on')) return 'upt. on.';
+            if (lower.includes('uptaeb')) return 'uptaeb';
+            if (clean.length > 8) return clean.substring(0, 7) + '.';
+            return clean.toLowerCase();
+        };
+
+        Object.keys(mods).forEach(modName => {
+            const count = mods[modName] || 0;
+            totalMonth += count;
+            if (count > 0) {
+                const shortLabel = formatShortMod(modName);
+                detailParts.push(`${count} ${shortLabel}`);
+                fullDetailParts.push(`${count} ${modName.replace(/^Horario\s+/i, '').trim()}`);
+            }
+        });
+
+        const displayText = detailParts.length > 0 ? detailParts.join(' · ') : '0 consultas';
+        const tooltipText = fullDetailParts.length > 0 ? fullDetailParts.join(' · ') : 'Sin consultas registradas este mes';
+        
+        const totalEl = document.getElementById('stat-month-total');
+        const subEl = document.getElementById('stat-month-modalities-sub');
+        if (totalEl && subEl) {
+            totalEl.textContent = totalMonth;
+            subEl.textContent = displayText;
+            subEl.title = tooltipText;
+            subEl.style.whiteSpace = 'normal';
+            subEl.style.display = '-webkit-box';
+            subEl.style.webkitLineClamp = '2';
+            subEl.style.webkitBoxOrient = 'vertical';
+            subEl.style.overflow = 'hidden';
+            subEl.style.wordBreak = 'break-word';
+            subEl.style.lineHeight = '1.2';
+        } else {
+            container.innerHTML = `
+                <h3 id="stat-month-total" class="stat-number">${totalMonth}</h3>
+                <span id="stat-month-modalities-sub" title="${tooltipText}" style="font-size: 0.68rem; color: var(--text-muted); font-weight: 600; line-height: 1.2; margin-top: 0.15rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;">${displayText}</span>
+            `;
+        }
+    }
+}
+
 async function loadDashboardStats() {
+    // 1. Hidratación instantánea desde caché local (0 ms)
+    try {
+        const cachedStats = SwrCache.get('dashboard_stats');
+        if (cachedStats) renderDashboardStatsUI(cachedStats);
+    } catch (e) {}
+
+    // 2. Revalidación silenciosa en segundo plano
     try {
         const res = await fetch('/api/finance/balance');
-        const data = await res.json();
-        
-        const totPat = document.getElementById('stat-total-patients');
-        if (totPat) totPat.textContent = data.stats.total_pacientes || 0;
-        const paidSess = document.getElementById('stat-paid-sessions');
-        if (paidSess) paidSess.textContent = data.stats.total_pagas || 0;
-        const tabPrepayBadge = document.getElementById('fin-prepagadas-badge');
-        if (tabPrepayBadge) tabPrepayBadge.textContent = data.stats.total_pagas || 0;
-        const pendSess = document.getElementById('stat-pending-sessions');
-        if (pendSess) pendSess.textContent = data.stats.total_pendientes || 0;
-        
-        const container = document.getElementById('stat-month-modalities-container');
-        if (container) {
-            const mods = data.stats.month_modalities || {
-                'Presencial': data.stats.month_presencial || 0,
-                'Online': data.stats.month_online || 0
-            };
-            let totalMonth = 0;
-            const detailParts = [];
-            const fullDetailParts = [];
-
-            const formatShortMod = (name) => {
-                if (!name) return '';
-                const clean = name.replace(/^Horario\s+/i, '').trim();
-                const lower = clean.toLowerCase();
-                if (lower.startsWith('on')) return 'online';
-                if (lower.startsWith('pres')) return 'pres.';
-                if (lower.includes('psicom')) return 'psicom.';
-                if (lower.includes('evalua')) return 'eval.';
-                if (lower.includes('uptaeb') && lower.includes('on')) return 'upt. on.';
-                if (lower.includes('uptaeb')) return 'uptaeb';
-                if (clean.length > 8) return clean.substring(0, 7) + '.';
-                return clean.toLowerCase();
-            };
-
-            Object.keys(mods).forEach(modName => {
-                const count = mods[modName] || 0;
-                totalMonth += count;
-                if (count > 0) {
-                    const shortLabel = formatShortMod(modName);
-                    detailParts.push(`${count} ${shortLabel}`);
-                    fullDetailParts.push(`${count} ${modName.replace(/^Horario\s+/i, '').trim()}`);
-                }
-            });
-
-            const displayText = detailParts.length > 0 ? detailParts.join(' · ') : '0 consultas';
-            const tooltipText = fullDetailParts.length > 0 ? fullDetailParts.join(' · ') : 'Sin consultas registradas este mes';
-            
-            const totalEl = document.getElementById('stat-month-total');
-            const subEl = document.getElementById('stat-month-modalities-sub');
-            if (totalEl && subEl) {
-                totalEl.textContent = totalMonth;
-                subEl.textContent = displayText;
-                subEl.title = tooltipText;
-                subEl.style.whiteSpace = 'normal';
-                subEl.style.display = '-webkit-box';
-                subEl.style.webkitLineClamp = '2';
-                subEl.style.webkitBoxOrient = 'vertical';
-                subEl.style.overflow = 'hidden';
-                subEl.style.wordBreak = 'break-word';
-                subEl.style.lineHeight = '1.2';
-            } else {
-                container.innerHTML = `
-                    <h3 id="stat-month-total" class="stat-number">${totalMonth}</h3>
-                    <span id="stat-month-modalities-sub" title="${tooltipText}" style="font-size: 0.68rem; color: var(--text-muted); font-weight: 600; line-height: 1.2; margin-top: 0.15rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word;">${displayText}</span>
-                `;
+        if (res.ok) {
+            const data = await res.json();
+            if (data && data.stats) {
+                SwrCache.set('dashboard_stats', data);
+                renderDashboardStatsUI(data);
             }
         }
     } catch (err) {
@@ -8392,6 +8686,97 @@ async function loadDashboardStats() {
     }
     if (typeof updateTherapistTasksBadge === 'function') {
         updateTherapistTasksBadge();
+    }
+}
+
+function renderAgendaCompactUI(events, listContainer, nextConsultation) {
+    if (!listContainer || !nextConsultation) return;
+    const _nowDate = new Date();
+    const todayStr = `${_nowDate.getFullYear()}-${String(_nowDate.getMonth() + 1).padStart(2, '0')}-${String(_nowDate.getDate()).padStart(2, '0')}`;
+
+    // 1. Renderizar Próximas Consultas
+    try {
+        let upcomingEvents = (events || []).filter(e => {
+            if (!e.hora || e.hora === '00:00' || e.tipo_consulta === 'Paquete Prepagado' || e.tipo_consulta === 'Prepago') return false;
+            if (e.estado_pago && (e.estado_pago.startsWith('Cancelada') || e.estado_pago === 'Reprogramada')) return false;
+            if (e.has_session) return false;
+            return e.fecha >= todayStr;
+        });
+        upcomingEvents.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
+
+        _upcomingEventsCache = upcomingEvents;
+        if (_upcomingCurrentIndex >= _upcomingEventsCache.length) {
+            _upcomingCurrentIndex = Math.max(0, _upcomingEventsCache.length - 1);
+        }
+        renderUpcomingConsultationPage(_upcomingCurrentIndex);
+    } catch (eUpcoming) {
+        console.error("Error al renderizar próxima consulta:", eUpcoming);
+        nextConsultation.innerHTML = '<p class="text-danger" style="font-size:0.85rem; padding: 1rem;">No se pudo cargar la próxima consulta.</p>';
+    }
+
+    // 2. Renderizar Evoluciones Clínicas Pendientes
+    try {
+        const pendingCard = document.getElementById('pending-evolutions-card');
+        if (typeof isFeatureBlocked === 'function' && isFeatureBlocked('evoluciones')) {
+            if (pendingCard) pendingCard.classList.add('hide');
+            listContainer.innerHTML = '';
+        } else {
+            if (pendingCard) pendingCard.classList.remove('hide');
+            window._pendingEvolutionsMap = window._pendingEvolutionsMap || {};
+            let pendingEvolutions = (events || []).filter(e => {
+                if (e.has_session) return false;
+                if (e.descartar_evolucion == 1 || e.descartar_evolucion === true) return false;
+                if (!e.hora || e.hora === '00:00' || e.tipo_consulta === 'Paquete Prepagado' || e.tipo_consulta === 'Prepago') return false;
+                const est = String(e.estado_pago || '').toLowerCase();
+                if (est.includes('cancelada')) return false;
+                return e.fecha <= todayStr;
+            });
+
+            // Deduplicar eventos por id y combinacion de paciente, fecha y hora
+            const seenEvKeys = new Set();
+            pendingEvolutions = pendingEvolutions.filter(e => {
+                const key = `${e.id || ''}_${e.paciente_id || ''}_${e.fecha || ''}_${e.hora || ''}`;
+                if (seenEvKeys.has(key)) return false;
+                seenEvKeys.add(key);
+                return true;
+            });
+
+            listContainer.innerHTML = '';
+            if (pendingEvolutions.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="empty-state">
+                        <p>🎉 ¡Al día! No tienes evoluciones pendientes por redactar.</p>
+                    </div>
+                `;
+            } else {
+                pendingEvolutions.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
+                pendingEvolutions.forEach(e => {
+                    window._pendingEvolutionsMap[e.id] = e;
+                    const item = document.createElement('div');
+                    item.className = 'agenda-compact-item';
+
+                    const isToday = e.fecha === todayStr;
+                    const fechaLabel = isToday ? 'Hoy' : e.fecha;
+
+                    item.innerHTML = `
+                        <div class="agenda-compact-info">
+                            <span class="agenda-compact-time">${fechaLabel} a las ${e.hora}</span>
+                            <span class="agenda-compact-patient">${e.nombres} ${e.apellidos}</span>
+                            <span class="agenda-compact-type" style="color: var(--danger-color); font-weight: 500;">Pendiente por Evolucionar</span>
+                        </div>
+                        <div style="display: flex; gap: 0.35rem; align-items: center;">
+                            <button class="btn btn-primary btn-sm" onclick="openRegisterSessionFromEvent(${e.id})">Evolucionar</button>
+                            <button class="btn btn-secondary btn-sm" onclick="openSummaryModal(${e.paciente_id})">Ficha</button>
+                            <button class="btn btn-sm" onclick="openDismissPendingEvolutionModal(${e.id})" title="Eliminar de pendientes" style="background: transparent; border: 1.5px solid #ef4444; color: #ef4444; border-radius: 6px; padding: 0.25rem 0.55rem; font-size: 0.85rem; font-weight: 700; line-height: 1; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='#ef4444'; this.style.color='#fff';" onmouseout="this.style.background='transparent'; this.style.color='#ef4444';">✕</button>
+                        </div>
+                    `;
+                    listContainer.appendChild(item);
+                });
+            }
+        }
+    } catch (ePending) {
+        console.error("Error al renderizar evoluciones pendientes:", ePending);
+        listContainer.innerHTML = '<p class="text-danger" style="font-size:0.85rem; padding: 1rem;">Error al cargar evoluciones pendientes.</p>';
     }
 }
 
@@ -8403,117 +8788,34 @@ async function loadAgendaCompact() {
     const nextConsultation = document.getElementById('next-consultation-content');
     if (!listContainer || !nextConsultation) return;
 
+    // 1. Hidratación instantánea desde caché local aislada por usuario (0 ms)
+    let hasCached = false;
     try {
-        let events = [];
-        try {
-            const res = await fetch('/api/agenda?_t=' + Date.now());
-            if (res.ok) {
-                events = await res.json();
-                try { localStorage.setItem('offline_cache_agenda', JSON.stringify(events)); } catch(e){}
-            }
-        } catch (fetchErr) {
-            console.warn("Fallo de red al cargar agenda compacta:", fetchErr);
+        const cachedAgenda = SwrCache.get('agenda');
+        if (Array.isArray(cachedAgenda)) {
+            renderAgendaCompactUI(cachedAgenda, listContainer, nextConsultation);
+            hasCached = true;
         }
-        
-        if (!events || events.length === 0) {
+    } catch (e) {}
+
+    // 2. Revalidación silenciosa en segundo plano
+    try {
+        const res = await fetch('/api/agenda?_t=' + Date.now());
+        if (res.ok) {
+            const events = await res.json();
+            SwrCache.set('agenda', events, { maxItems: 150 });
+            renderAgendaCompactUI(events, listContainer, nextConsultation);
+        }
+    } catch (fetchErr) {
+        console.warn("Fallo de red al cargar agenda compacta:", fetchErr);
+        if (!hasCached) {
             try {
-                const cached = localStorage.getItem('offline_cache_agenda');
-                if (cached) events = JSON.parse(cached);
-            } catch(e){}
-        }
-        
-        const _nowDate = new Date();
-        const todayStr = `${_nowDate.getFullYear()}-${String(_nowDate.getMonth() + 1).padStart(2, '0')}-${String(_nowDate.getDate()).padStart(2, '0')}`;
-
-        // 1. Renderizar Próximas Consultas
-        try {
-            let upcomingEvents = (events || []).filter(e => {
-                if (!e.hora || e.hora === '00:00' || e.tipo_consulta === 'Paquete Prepagado' || e.tipo_consulta === 'Prepago') return false;
-                if (e.estado_pago && (e.estado_pago.startsWith('Cancelada') || e.estado_pago === 'Reprogramada')) return false;
-                if (e.has_session) return false;
-                return e.fecha >= todayStr;
-            });
-            upcomingEvents.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
-
-            _upcomingEventsCache = upcomingEvents;
-            if (_upcomingCurrentIndex >= _upcomingEventsCache.length) {
-                _upcomingCurrentIndex = Math.max(0, _upcomingEventsCache.length - 1);
-            }
-            renderUpcomingConsultationPage(_upcomingCurrentIndex);
-        } catch (eUpcoming) {
-            console.error("Error al renderizar próxima consulta:", eUpcoming);
-            nextConsultation.innerHTML = '<p class="text-danger" style="font-size:0.85rem; padding: 1rem;">No se pudo cargar la próxima consulta.</p>';
-        }
-
-        // 2. Renderizar Evoluciones Clínicas Pendientes
-        try {
-            const pendingCard = document.getElementById('pending-evolutions-card');
-            if (typeof isFeatureBlocked === 'function' && isFeatureBlocked('evoluciones')) {
-                if (pendingCard) pendingCard.classList.add('hide');
-                listContainer.innerHTML = '';
-            } else {
-                if (pendingCard) pendingCard.classList.remove('hide');
-                window._pendingEvolutionsMap = window._pendingEvolutionsMap || {};
-                let pendingEvolutions = (events || []).filter(e => {
-                    if (e.has_session) return false;
-                    if (e.descartar_evolucion == 1 || e.descartar_evolucion === true) return false;
-                    if (!e.hora || e.hora === '00:00' || e.tipo_consulta === 'Paquete Prepagado' || e.tipo_consulta === 'Prepago') return false;
-                    const est = String(e.estado_pago || '').toLowerCase();
-                    if (est.includes('cancelada')) return false;
-                    return e.fecha <= todayStr;
-                });
-
-                // Deduplicar eventos por id y combinacion de paciente, fecha y hora
-                const seenEvKeys = new Set();
-                pendingEvolutions = pendingEvolutions.filter(e => {
-                    const key = `${e.id || ''}_${e.paciente_id || ''}_${e.fecha || ''}_${e.hora || ''}`;
-                    if (seenEvKeys.has(key)) return false;
-                    seenEvKeys.add(key);
-                    return true;
-                });
-
-                listContainer.innerHTML = '';
-                if (pendingEvolutions.length === 0) {
-                    listContainer.innerHTML = `
-                        <div class="empty-state">
-                            <p>🎉 ¡Al día! No tienes evoluciones pendientes por redactar.</p>
-                        </div>
-                    `;
-                } else {
-                    pendingEvolutions.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hora.localeCompare(b.hora));
-                    pendingEvolutions.forEach(e => {
-                        window._pendingEvolutionsMap[e.id] = e;
-                        const item = document.createElement('div');
-                        item.className = 'agenda-compact-item';
-
-                        const isToday = e.fecha === todayStr;
-                        const fechaLabel = isToday ? 'Hoy' : e.fecha;
-
-                        item.innerHTML = `
-                            <div class="agenda-compact-info">
-                                <span class="agenda-compact-time">${fechaLabel} a las ${e.hora}</span>
-                                <span class="agenda-compact-patient">${e.nombres} ${e.apellidos}</span>
-                                <span class="agenda-compact-type" style="color: var(--danger-color); font-weight: 500;">Pendiente por Evolucionar</span>
-                            </div>
-                            <div style="display: flex; gap: 0.35rem; align-items: center;">
-                                <button class="btn btn-primary btn-sm" onclick="openRegisterSessionFromEvent(${e.id})">Evolucionar</button>
-                                <button class="btn btn-secondary btn-sm" onclick="openSummaryModal(${e.paciente_id})">Ficha</button>
-                                <button class="btn btn-sm" onclick="openDismissPendingEvolutionModal(${e.id})" title="Eliminar de pendientes" style="background: transparent; border: 1.5px solid #ef4444; color: #ef4444; border-radius: 6px; padding: 0.25rem 0.55rem; font-size: 0.85rem; font-weight: 700; line-height: 1; cursor: pointer; transition: all 0.2s;" onmouseover="this.style.background='#ef4444'; this.style.color='#fff';" onmouseout="this.style.background='transparent'; this.style.color='#ef4444';">✕</button>
-                            </div>
-                        `;
-                        listContainer.appendChild(item);
-                    });
+                const legacy = localStorage.getItem('offline_cache_agenda');
+                if (legacy) {
+                    renderAgendaCompactUI(JSON.parse(legacy), listContainer, nextConsultation);
                 }
-            }
-        } catch (ePending) {
-            console.error("Error al renderizar evoluciones pendientes:", ePending);
-            listContainer.innerHTML = '<p class="text-danger" style="font-size:0.85rem; padding: 1rem;">Error al cargar evoluciones pendientes.</p>';
+            } catch (e) {}
         }
-
-    } catch (err) {
-        console.error("Error al cargar la agenda compacta:", err);
-        nextConsultation.innerHTML = '<p class="text-danger" style="font-size:0.85rem; padding: 1rem;">Error al conectar con la agenda.</p>';
-        listContainer.innerHTML = '<p class="text-danger" style="font-size:0.85rem; padding: 1rem;">Error al conectar con la agenda.</p>';
     }
 }
 window.loadDashboardStats = loadDashboardStats;
@@ -14427,24 +14729,9 @@ async function loadNotifications() {
     const badge = document.getElementById('notifications-badge');
     const list = document.getElementById('notifications-list');
     if (!list || !badge) return;
-    
-    try {
-        const res = await fetch('/api/admin/notifications');
-        if (res.status === 401) {
-            clearAllNotificationIntervals();
-            return;
-        }
-        if (!res.ok) return;
-        const data = await res.json();
-        
-        // Actualizar tarjetas en dashboard y botones en tiempo real
-        if (typeof loadDashboardSolicitudesFuera === 'function') {
-            loadDashboardSolicitudesFuera();
-        }
-        if (typeof checkPendingSolicitudesFuera === 'function') {
-            checkPendingSolicitudesFuera();
-        }
 
+    const _renderNotifs = (data) => {
+        if (!data) return;
         // Actualizar contador
         const headerTitle = document.getElementById('notifications-header-title');
         if (data.unread_count > 0) {
@@ -14501,6 +14788,31 @@ async function loadNotifications() {
                 </div>
             `;
         }
+    };
+
+    // 1. Hidratación instantánea de notificaciones desde caché local (0 ms)
+    const cachedNotifs = SwrCache.get('notifications');
+    if (cachedNotifs) _renderNotifs(cachedNotifs);
+    
+    // 2. Revalidación silenciosa en segundo plano
+    try {
+        const res = await fetch('/api/admin/notifications');
+        if (res.status === 401) {
+            clearAllNotificationIntervals();
+            return;
+        }
+        if (!res.ok) return;
+        const data = await res.json();
+        SwrCache.set('notifications', data, { trimField: 'notifications', maxItems: 50 });
+        
+        // Actualizar tarjetas en dashboard y botones en tiempo real
+        if (typeof loadDashboardSolicitudesFuera === 'function') {
+            loadDashboardSolicitudesFuera();
+        }
+        if (typeof checkPendingSolicitudesFuera === 'function') {
+            checkPendingSolicitudesFuera();
+        }
+        _renderNotifs(data);
     } catch (err) {
         console.error("Error al cargar notificaciones del psicólogo:", err);
     }
@@ -14562,23 +14874,12 @@ async function loadPatientNotifications(patientId) {
     const badge = document.getElementById('pat-notifications-badge');
     const list = document.getElementById('pat-notifications-list');
     if (!list || !badge) return;
-    
-    try {
-        const pid = patientId || sessionStorage.getItem('patient_id');
-        if (!pid) return;
 
-        const fcmTok = localStorage.getItem('et_fcm_token') || window.__current_fcm_token || '';
-        const devId = typeof getOrCreateDeviceId === 'function' ? getOrCreateDeviceId() : (localStorage.getItem('et_device_id') || '');
-        const notifHeaders = {};
-        if (fcmTok) notifHeaders['X-FCM-Token'] = fcmTok;
-        if (devId) notifHeaders['X-Device-Id'] = devId;
+    const pid = patientId || sessionStorage.getItem('patient_id');
+    if (!pid) return;
 
-        const res = await fetch(`/api/patient/notifications?patient_id=${pid}`, {
-            headers: notifHeaders
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        
+    const _renderPatNotifs = (data) => {
+        if (!data) return;
         list.innerHTML = '';
         
         const notifList = data.notifications || [];
@@ -14657,6 +14958,27 @@ async function loadPatientNotifications(patientId) {
             
             list.appendChild(item);
         });
+    };
+
+    // 1. Hidratación instantánea desde caché local aislada por paciente (0 ms)
+    const cachedPatNotifs = SwrCache.get('pat_notifications');
+    if (cachedPatNotifs) _renderPatNotifs(cachedPatNotifs);
+
+    // 2. Revalidación silenciosa en segundo plano
+    try {
+        const fcmTok = localStorage.getItem('et_fcm_token') || window.__current_fcm_token || '';
+        const devId = typeof getOrCreateDeviceId === 'function' ? getOrCreateDeviceId() : (localStorage.getItem('et_device_id') || '');
+        const notifHeaders = {};
+        if (fcmTok) notifHeaders['X-FCM-Token'] = fcmTok;
+        if (devId) notifHeaders['X-Device-Id'] = devId;
+
+        const res = await fetch(`/api/patient/notifications?patient_id=${pid}`, {
+            headers: notifHeaders
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        SwrCache.set('pat_notifications', data, { trimField: 'notifications', maxItems: 50 });
+        _renderPatNotifs(data);
     } catch (err) {
         console.error("Error al cargar notificaciones de paciente:", err);
     }
