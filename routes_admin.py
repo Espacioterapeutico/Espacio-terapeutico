@@ -5264,4 +5264,298 @@ def update_admin_test(code):
         return jsonify({'error': f'Error al actualizar el test: {str(e)}'}), 500
 
 
+# ==============================================================================
+# SISTEMA DE ANUNCIOS / POPUPS / BANNERS IN-APP (SUPERADMIN)
+# ==============================================================================
+def ensure_announcements_tables(db):
+    cursor = db.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS superadmin_anuncios (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            titulo TEXT NOT NULL,
+            descripcion TEXT NOT NULL,
+            icono TEXT DEFAULT '📢',
+            tipo TEXT DEFAULT 'modal',
+            show_psychologist INTEGER DEFAULT 1,
+            show_patient INTEGER DEFAULT 1,
+            show_fast_booking INTEGER DEFAULT 0,
+            btn_a_text TEXT DEFAULT '',
+            btn_a_url TEXT DEFAULT '',
+            btn_a_dismiss INTEGER DEFAULT 0,
+            btn_b_text TEXT DEFAULT 'Entendido',
+            btn_b_url TEXT DEFAULT '',
+            btn_b_dismiss INTEGER DEFAULT 1,
+            activo INTEGER DEFAULT 1,
+            fecha_fin TEXT DEFAULT '',
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS superadmin_anuncios_respuestas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            anuncio_id INTEGER NOT NULL,
+            user_key TEXT NOT NULL,
+            user_type TEXT DEFAULT '',
+            action TEXT NOT NULL,
+            dismissed INTEGER DEFAULT 0,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(anuncio_id, user_key)
+        )
+    """)
+    db.commit()
+
+
+def _resolve_announcement_user_key(context, device_id=''):
+    if context == 'psychologist' and session.get('user_id'):
+        return f"psic_{session.get('user_id')}"
+    if context == 'patient' and session.get('patient_id'):
+        return f"pat_{session.get('patient_id')}"
+    if session.get('patient_id'):
+        return f"pat_{session.get('patient_id')}"
+    if session.get('user_id'):
+        return f"psic_{session.get('user_id')}"
+    clean_dev = (device_id or '').strip()[:80]
+    if clean_dev:
+        return f"anon_{clean_dev}"
+    return None
+
+
+@admin_bp.route('/api/superadmin/announcements', methods=['GET'])
+@login_required
+def superadmin_list_announcements():
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    db = get_db()
+    ensure_announcements_tables(db)
+    cursor = db.cursor()
+    cursor.execute("""
+        SELECT a.*,
+            (SELECT COUNT(*) FROM superadmin_anuncios_respuestas r WHERE r.anuncio_id = a.id AND r.action = 'btn_a') AS count_btn_a,
+            (SELECT COUNT(*) FROM superadmin_anuncios_respuestas r WHERE r.anuncio_id = a.id AND r.action = 'btn_b') AS count_btn_b,
+            (SELECT COUNT(*) FROM superadmin_anuncios_respuestas r WHERE r.anuncio_id = a.id AND r.dismissed = 1) AS count_dismissed,
+            (SELECT COUNT(*) FROM superadmin_anuncios_respuestas r WHERE r.anuncio_id = a.id) AS total_responses
+        FROM superadmin_anuncios a
+        ORDER BY a.id DESC
+    """)
+    items = [dict(row) for row in cursor.fetchall()]
+    return jsonify({'success': True, 'announcements': items})
+
+
+@admin_bp.route('/api/superadmin/announcements', methods=['POST'])
+@login_required
+def superadmin_create_announcement():
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    data = request.json or {}
+    titulo = (data.get('titulo') or '').strip()
+    descripcion = (data.get('descripcion') or '').strip()
+    if not titulo or not descripcion:
+        return jsonify({'error': 'El título y la descripción son obligatorios.'}), 400
+
+    icono = (data.get('icono') or '📢').strip()[:16]
+    tipo = 'banner' if data.get('tipo') == 'banner' else 'modal'
+    show_psychologist = 1 if data.get('show_psychologist') else 0
+    show_patient = 1 if data.get('show_patient') else 0
+    show_fast_booking = 1 if data.get('show_fast_booking') else 0
+    btn_a_text = (data.get('btn_a_text') or '').strip()[:80]
+    btn_a_url = (data.get('btn_a_url') or '').strip()[:500]
+    btn_a_dismiss = 1 if data.get('btn_a_dismiss') else 0
+    btn_b_text = (data.get('btn_b_text') or '').strip()[:80]
+    btn_b_url = (data.get('btn_b_url') or '').strip()[:500]
+    btn_b_dismiss = 1 if data.get('btn_b_dismiss', True) else 0
+    activo = 1 if data.get('activo', True) else 0
+    fecha_fin = (data.get('fecha_fin') or '').strip()[:10]
+
+    db = get_db()
+    ensure_announcements_tables(db)
+    cursor = db.cursor()
+    cursor.execute("""
+        INSERT INTO superadmin_anuncios (
+            titulo, descripcion, icono, tipo,
+            show_psychologist, show_patient, show_fast_booking,
+            btn_a_text, btn_a_url, btn_a_dismiss,
+            btn_b_text, btn_b_url, btn_b_dismiss,
+            activo, fecha_fin
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        titulo, descripcion, icono, tipo,
+        show_psychologist, show_patient, show_fast_booking,
+        btn_a_text, btn_a_url, btn_a_dismiss,
+        btn_b_text, btn_b_url, btn_b_dismiss,
+        activo, fecha_fin
+    ))
+    new_id = cursor.lastrowid
+    db.commit()
+    return jsonify({'success': True, 'id': new_id, 'message': 'Anuncio creado con éxito.'})
+
+
+@admin_bp.route('/api/superadmin/announcements/<int:ann_id>', methods=['PUT'])
+@login_required
+def superadmin_update_announcement(ann_id):
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    data = request.json or {}
+    db = get_db()
+    ensure_announcements_tables(db)
+    cursor = db.cursor()
+    cursor.execute("SELECT * FROM superadmin_anuncios WHERE id = ?", (ann_id,))
+    existing = cursor.fetchone()
+    if not existing:
+        return jsonify({'error': 'Anuncio no encontrado.'}), 404
+    ex = dict(existing)
+
+    # Soporte para toggle rápido solo de activo
+    if list(data.keys()) == ['activo']:
+        activo = 1 if data.get('activo') else 0
+        cursor.execute("UPDATE superadmin_anuncios SET activo = ? WHERE id = ?", (activo, ann_id))
+        db.commit()
+        return jsonify({'success': True, 'activo': activo})
+
+    titulo = (data.get('titulo') if 'titulo' in data else ex['titulo'] or '').strip()
+    descripcion = (data.get('descripcion') if 'descripcion' in data else ex['descripcion'] or '').strip()
+    if not titulo or not descripcion:
+        return jsonify({'error': 'El título y la descripción son obligatorios.'}), 400
+
+    icono = (data.get('icono') if 'icono' in data else ex['icono'] or '📢').strip()[:16]
+    tipo = 'banner' if (data.get('tipo', ex['tipo']) == 'banner') else 'modal'
+    show_psychologist = 1 if data.get('show_psychologist', ex['show_psychologist']) else 0
+    show_patient = 1 if data.get('show_patient', ex['show_patient']) else 0
+    show_fast_booking = 1 if data.get('show_fast_booking', ex['show_fast_booking']) else 0
+    btn_a_text = (data.get('btn_a_text', ex['btn_a_text']) or '').strip()[:80]
+    btn_a_url = (data.get('btn_a_url', ex['btn_a_url']) or '').strip()[:500]
+    btn_a_dismiss = 1 if data.get('btn_a_dismiss', ex['btn_a_dismiss']) else 0
+    btn_b_text = (data.get('btn_b_text', ex['btn_b_text']) or '').strip()[:80]
+    btn_b_url = (data.get('btn_b_url', ex['btn_b_url']) or '').strip()[:500]
+    btn_b_dismiss = 1 if data.get('btn_b_dismiss', ex['btn_b_dismiss']) else 0
+    activo = 1 if data.get('activo', ex['activo']) else 0
+    fecha_fin = (data.get('fecha_fin', ex['fecha_fin']) or '').strip()[:10]
+
+    cursor.execute("""
+        UPDATE superadmin_anuncios
+        SET titulo=?, descripcion=?, icono=?, tipo=?,
+            show_psychologist=?, show_patient=?, show_fast_booking=?,
+            btn_a_text=?, btn_a_url=?, btn_a_dismiss=?,
+            btn_b_text=?, btn_b_url=?, btn_b_dismiss=?,
+            activo=?, fecha_fin=?
+        WHERE id=?
+    """, (
+        titulo, descripcion, icono, tipo,
+        show_psychologist, show_patient, show_fast_booking,
+        btn_a_text, btn_a_url, btn_a_dismiss,
+        btn_b_text, btn_b_url, btn_b_dismiss,
+        activo, fecha_fin, ann_id
+    ))
+    db.commit()
+    return jsonify({'success': True, 'message': 'Anuncio actualizado con éxito.'})
+
+
+@admin_bp.route('/api/superadmin/announcements/<int:ann_id>', methods=['DELETE'])
+@login_required
+def superadmin_delete_announcement(ann_id):
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    db = get_db()
+    ensure_announcements_tables(db)
+    cursor = db.cursor()
+    cursor.execute("DELETE FROM superadmin_anuncios_respuestas WHERE anuncio_id = ?", (ann_id,))
+    cursor.execute("DELETE FROM superadmin_anuncios WHERE id = ?", (ann_id,))
+    db.commit()
+    return jsonify({'success': True, 'message': 'Anuncio eliminado.'})
+
+
+@admin_bp.route('/api/announcements/active', methods=['GET'])
+def get_active_announcements():
+    context = (request.args.get('context') or '').strip().lower()
+    if context not in ('psychologist', 'patient', 'fast_booking'):
+        return jsonify({'announcements': []})
+
+    db = get_db()
+    ensure_announcements_tables(db)
+    cursor = db.cursor()
+
+    # Excluir automáticamente a demo_google para cumplir políticas de revisión de Google Play
+    if session.get('user_id'):
+        cursor.execute("SELECT LOWER(username) FROM usuarios WHERE id = ?", (session.get('user_id'),))
+        u_row = cursor.fetchone()
+        if u_row and u_row[0] == 'demo_google':
+            return jsonify({'announcements': []})
+
+    col_map = {
+        'psychologist': 'show_psychologist',
+        'patient': 'show_patient',
+        'fast_booking': 'show_fast_booking'
+    }
+    col = col_map[context]
+    today_str = datetime.date.today().strftime('%Y-%m-%d')
+    device_id = request.args.get('device_id', '')
+    user_key = _resolve_announcement_user_key(context, device_id)
+
+    if user_key:
+        cursor.execute(f"""
+            SELECT a.*
+            FROM superadmin_anuncios a
+            WHERE a.activo = 1
+              AND a.{col} = 1
+              AND (a.fecha_fin IS NULL OR a.fecha_fin = '' OR a.fecha_fin >= ?)
+              AND NOT EXISTS (
+                  SELECT 1 FROM superadmin_anuncios_respuestas r
+                  WHERE r.anuncio_id = a.id AND r.user_key = ? AND r.dismissed = 1
+              )
+            ORDER BY a.id DESC
+        """, (today_str, user_key))
+    else:
+        cursor.execute(f"""
+            SELECT a.*
+            FROM superadmin_anuncios a
+            WHERE a.activo = 1
+              AND a.{col} = 1
+              AND (a.fecha_fin IS NULL OR a.fecha_fin = '' OR a.fecha_fin >= ?)
+            ORDER BY a.id DESC
+        """, (today_str,))
+
+    items = [dict(row) for row in cursor.fetchall()]
+    return jsonify({'announcements': items})
+
+
+@admin_bp.route('/api/announcements/<int:ann_id>/respond', methods=['POST'])
+def respond_announcement(ann_id):
+    data = request.json or {}
+    context = (data.get('context') or '').strip().lower()
+    action = (data.get('action') or 'close').strip().lower()
+    if action not in ('btn_a', 'btn_b', 'close'):
+        action = 'close'
+    device_id = data.get('device_id', '')
+
+    db = get_db()
+    ensure_announcements_tables(db)
+    cursor = db.cursor()
+    cursor.execute("SELECT btn_a_dismiss, btn_b_dismiss FROM superadmin_anuncios WHERE id = ?", (ann_id,))
+    ann = cursor.fetchone()
+    if not ann:
+        return jsonify({'error': 'Anuncio no encontrado.'}), 404
+
+    dismissed = 0
+    if action == 'btn_a':
+        dismissed = 1 if ann['btn_a_dismiss'] == 1 else 0
+    elif action == 'btn_b':
+        dismissed = 1 if ann['btn_b_dismiss'] == 1 else 0
+    elif 'dismiss' in data:
+        dismissed = 1 if data.get('dismiss') else 0
+
+    user_key = _resolve_announcement_user_key(context, device_id)
+    if user_key:
+        cursor.execute("""
+            INSERT INTO superadmin_anuncios_respuestas (anuncio_id, user_key, user_type, action, dismissed, created_at)
+            VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(anuncio_id, user_key) DO UPDATE SET
+                action = excluded.action,
+                dismissed = CASE WHEN superadmin_anuncios_respuestas.dismissed = 1 THEN 1 ELSE excluded.dismissed END,
+                created_at = CURRENT_TIMESTAMP
+        """, (ann_id, user_key, context, action, dismissed))
+        db.commit()
+
+    return jsonify({'success': True, 'dismissed': dismissed})
+
+
+
 

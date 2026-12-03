@@ -2772,6 +2772,7 @@
                         <button type="button" id="sa-tab-payment-methods" class="btn btn-sm btn-secondary" onclick="switchSuperadminTab('payment-methods')" style="font-weight: 700; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer; color: #702e5e; background: #fdf4ff; border: 1.5px solid #f0abfc;">💳 Métodos de Pago</button>
                         <button type="button" id="sa-tab-landing" class="btn btn-sm btn-secondary" onclick="switchSuperadminTab('landing')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">🌐 Editar Portada Web</button>
                         <button type="button" id="sa-tab-tests" class="btn btn-sm btn-secondary" onclick="switchSuperadminTab('tests')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">📑 Gestión de Tests</button>
+                        <button type="button" id="sa-tab-announcements" class="btn btn-sm btn-secondary" onclick="switchSuperadminTab('announcements')" style="font-weight: 700; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: 1.5px solid #fcd34d; background: #fffbeb; color: #92400e; cursor: pointer;">📢 Anuncios / Popups</button>
                     </div>
 
                     <!-- Contenedor: Terapeutas -->
@@ -3065,6 +3066,110 @@
                                             </tr>
                                         </tbody>
                                     </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Contenedor: Anuncios / Popups / Banners In-App (Superadmin) -->
+                    <div id="sa-card-announcements" class="superadmin-tab-content hide">
+                        <div class="card" style="border-radius: 16px; border: 1.5px solid var(--border-color);">
+                            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                                <div>
+                                    <h3 style="margin: 0;">📢 Anuncios, Ventanas Emergentes y Banners</h3>
+                                    <span style="font-size: 0.82rem; color: var(--text-secondary);">Envía avisos interactivos con botones y enlaces a Psicólogos, Pacientes o después de agendar en Agenda Rápida. <strong style="color:#702e5e;">(demo_google se excluye automáticamente)</strong></span>
+                                </div>
+                                <div style="display: flex; gap: 0.5rem;">
+                                    <button type="button" class="btn btn-primary btn-sm" onclick="openAnnouncementEditor(null)" style="font-weight: 700; background: #702e5e; border: none; padding: 0.5rem 1rem; border-radius: 8px;">➕ Nuevo Anuncio</button>
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="loadSuperadminAnnouncements()" style="font-weight: 600; padding: 0.5rem 0.9rem; border-radius: 8px;">🔄 Actualizar</button>
+                                </div>
+                            </div>
+                            <div class="card-body" style="padding: 1.25rem;">
+                                <!-- Formulario Crear / Editar Anuncio -->
+                                <div id="sa-ann-editor-box" class="hide" style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 1.25rem; margin-bottom: 1.5rem;">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+                                        <h4 id="sa-ann-editor-title" style="margin: 0; color: #1e293b; font-weight: 800;">✨ Crear Nuevo Anuncio</h4>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="closeAnnouncementEditor()" style="padding: 0.25rem 0.65rem; border-radius: 6px;">✕ Cerrar</button>
+                                    </div>
+                                    <input type="hidden" id="sa-ann-id" value="">
+
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; margin-bottom: 0.85rem;">
+                                        <div>
+                                            <label style="font-size: 0.82rem; font-weight: 700; color: #334155; display: block; margin-bottom: 0.3rem;">Título *</label>
+                                            <input type="text" id="sa-ann-titulo" class="form-control" placeholder="Ej: ¿Ya valoraste nuestra app?" style="width: 100%; border-radius: 8px;">
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.82rem; font-weight: 700; color: #334155; display: block; margin-bottom: 0.3rem;">Icono / Emoji</label>
+                                            <input type="text" id="sa-ann-icono" class="form-control" value="⭐" maxlength="8" style="width: 100%; border-radius: 8px;">
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.82rem; font-weight: 700; color: #334155; display: block; margin-bottom: 0.3rem;">Formato visual</label>
+                                            <select id="sa-ann-tipo" class="form-control" style="width: 100%; border-radius: 8px;">
+                                                <option value="modal">🪟 Ventana emergente (Modal centrado)</option>
+                                                <option value="banner">📣 Banner superior (Franja discreta)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.82rem; font-weight: 700; color: #334155; display: block; margin-bottom: 0.3rem;">Fecha límite (opcional)</label>
+                                            <input type="date" id="sa-ann-fecha-fin" class="form-control" style="width: 100%; border-radius: 8px;">
+                                        </div>
+                                    </div>
+
+                                    <div style="margin-bottom: 0.85rem;">
+                                        <label style="font-size: 0.82rem; font-weight: 700; color: #334155; display: block; margin-bottom: 0.3rem;">Descripción / Mensaje *</label>
+                                        <textarea id="sa-ann-descripcion" class="form-control" rows="3" placeholder="Ej: Para Espacio Terapéutico es importante que nos cuentes cómo te fue para seguir mejorando y lanzar la app en Google Play Store." style="width: 100%; border-radius: 8px;"></textarea>
+                                    </div>
+
+                                    <!-- Módulos donde se mostrará -->
+                                    <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.85rem 1rem; margin-bottom: 0.85rem;">
+                                        <span style="font-size: 0.82rem; font-weight: 800; color: #475569; display: block; margin-bottom: 0.5rem;">📍 ¿En qué módulos debe aparecer?</span>
+                                        <div style="display: flex; flex-wrap: wrap; gap: 1rem;">
+                                            <label style="display: flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: 0.86rem; font-weight: 600;">
+                                                <input type="checkbox" id="sa-ann-show-psic" checked> Portal del Psicólogo
+                                            </label>
+                                            <label style="display: flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: 0.86rem; font-weight: 600;">
+                                                <input type="checkbox" id="sa-ann-show-pat" checked> Portal del Paciente
+                                            </label>
+                                            <label style="display: flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: 0.86rem; font-weight: 600;">
+                                                <input type="checkbox" id="sa-ann-show-fast"> Agenda Rápida (después de agendar)
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <!-- Botones de respuesta -->
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 0.85rem; margin-bottom: 1rem;">
+                                        <div style="background: #fdf4ff; border: 1px solid #f0abfc; border-radius: 10px; padding: 0.85rem;">
+                                            <span style="font-size: 0.82rem; font-weight: 800; color: #702e5e; display: block; margin-bottom: 0.5rem;">🟣 Botón Principal (Opción A — ej: «No, ir a comentar»)</span>
+                                            <input type="text" id="sa-ann-btn-a-text" class="form-control" placeholder="Texto del botón (opcional)" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
+                                            <input type="url" id="sa-ann-btn-a-url" class="form-control" placeholder="Link opcional (https://play.google.com/...)" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
+                                            <label style="display: flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: 0.8rem; color: #581c87; font-weight: 600;">
+                                                <input type="checkbox" id="sa-ann-btn-a-dismiss"> No volver a mostrar a este usuario si hace clic aquí
+                                            </label>
+                                        </div>
+                                        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 0.85rem;">
+                                            <span style="font-size: 0.82rem; font-weight: 800; color: #166534; display: block; margin-bottom: 0.5rem;">🟢 Botón Secundario (Opción B — ej: «Sí, ya comenté»)</span>
+                                            <input type="text" id="sa-ann-btn-b-text" class="form-control" value="Sí, ya lo hice" placeholder="Texto del botón" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
+                                            <input type="url" id="sa-ann-btn-b-url" class="form-control" placeholder="Link opcional (dejar vacío para solo cerrar)" style="width: 100%; border-radius: 8px; margin-bottom: 0.5rem;">
+                                            <label style="display: flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: 0.8rem; color: #166534; font-weight: 600;">
+                                                <input type="checkbox" id="sa-ann-btn-b-dismiss" checked> No volver a mostrar a este usuario si hace clic aquí
+                                            </label>
+                                        </div>
+                                    </div>
+
+                                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                                        <label style="display: flex; align-items: center; gap: 0.4rem; cursor: pointer; font-size: 0.86rem; font-weight: 700; color: #0f172a;">
+                                            <input type="checkbox" id="sa-ann-activo" checked> Activo inmediatamente
+                                        </label>
+                                        <div style="display: flex; gap: 0.5rem;">
+                                            <button type="button" class="btn btn-secondary btn-sm" onclick="previewCurrentAnnouncementDraft()" style="border-radius: 8px; font-weight: 700;">👁️ Vista Previa</button>
+                                            <button type="button" class="btn btn-primary btn-sm" onclick="saveSuperadminAnnouncement()" style="background: #0d9488; border: none; border-radius: 8px; font-weight: 700; padding: 0.5rem 1.15rem;">💾 Guardar Anuncio</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Lista de Anuncios Existentes -->
+                                <div id="sa-ann-list-container">
+                                    <p class="text-muted text-center" style="padding: 2rem;">Cargando anuncios...</p>
                                 </div>
                             </div>
                         </div>

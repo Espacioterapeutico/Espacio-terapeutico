@@ -3591,6 +3591,11 @@ function showAppLayout(username, role, activo, bloqueos, userId, avisoPago, prim
     if (typeof loadPublicProfileSettings === 'function') {
         setTimeout(loadPublicProfileSettings, 300);
     }
+    setTimeout(() => {
+        if (typeof checkAndShowAnnouncements === 'function') {
+            checkAndShowAnnouncements('psychologist');
+        }
+    }, 1500);
     hideLoadingScreen();
     window._appInitialized = true;
 }
@@ -3703,6 +3708,12 @@ function showPatientLayout(username, patientId) {
             }
         }
     } catch(e) {}
+
+    setTimeout(() => {
+        if (typeof checkAndShowAnnouncements === 'function') {
+            checkAndShowAnnouncements('patient');
+        }
+    }, 1500);
 
     hideLoadingScreen();
     window._appInitialized = true;
@@ -19912,6 +19923,11 @@ async function submitFastBooking(e) {
             document.getElementById('fast-booking-form').classList.add('hide'); // Ocultar el formulario y calendario
             document.getElementById('fast-hours-container').classList.add('hide');
             document.getElementById('fast-patient-details').classList.add('hide');
+            setTimeout(() => {
+                if (typeof checkAndShowAnnouncements === 'function') {
+                    checkAndShowAnnouncements('fast_booking');
+                }
+            }, 900);
         } else {
             statusMsg.textContent = data.error || "Error al agendar la consulta.";
             statusMsg.className = "status-msg error-msg";
@@ -19941,6 +19957,7 @@ function switchSuperadminTab(tabId) {
     const tabPayments = document.getElementById('sa-tab-payment-methods');
     const tabLanding = document.getElementById('sa-tab-landing');
     const tabTests = document.getElementById('sa-tab-tests');
+    const tabAnnouncements = document.getElementById('sa-tab-announcements');
     
     if (tabTherapists) tabTherapists.className = (tabId === 'therapists') ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
     if (tabDevices) tabDevices.className = (tabId === 'devices') ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
@@ -19959,6 +19976,18 @@ function switchSuperadminTab(tabId) {
     }
     if (tabLanding) tabLanding.className = (tabId === 'landing') ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
     if (tabTests) tabTests.className = (tabId === 'tests') ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
+    if (tabAnnouncements) {
+        tabAnnouncements.className = (tabId === 'announcements') ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
+        if (tabId === 'announcements') {
+            tabAnnouncements.style.background = '';
+            tabAnnouncements.style.color = '';
+            tabAnnouncements.style.border = '';
+        } else {
+            tabAnnouncements.style.background = '#fffbeb';
+            tabAnnouncements.style.color = '#92400e';
+            tabAnnouncements.style.border = '1.5px solid #fcd34d';
+        }
+    }
     
     if (tabId === 'therapists') {
         loadSuperadminData();
@@ -19972,6 +20001,8 @@ function switchSuperadminTab(tabId) {
         loadLandingPageContentForAdmin();
     } else if (tabId === 'tests') {
         loadSuperadminTests();
+    } else if (tabId === 'announcements') {
+        loadSuperadminAnnouncements();
     }
 }
 
@@ -39852,4 +39883,361 @@ if ('serviceWorker' in navigator) {
             }
         }
     });
+}
+
+// ============================================================================
+// SISTEMA DE ANUNCIOS, POPUPS Y BANNERS IN-APP (SUPERADMIN + RENDER ENGINE)
+// ============================================================================
+window._saAnnouncementsCache = [];
+window._announcementsShownContexts = window._announcementsShownContexts || {};
+
+function _escapeAnnHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function _getAnnDeviceId() {
+    if (typeof getOrCreateDeviceId === 'function') {
+        try { return getOrCreateDeviceId(); } catch (e) {}
+    }
+    try {
+        let id = localStorage.getItem('et_device_id');
+        if (!id) {
+            id = 'dev_' + Math.random().toString(36).slice(2) + '_' + Date.now().toString(36);
+            localStorage.setItem('et_device_id', id);
+        }
+        return id;
+    } catch (e) {
+        return '';
+    }
+}
+
+async function loadSuperadminAnnouncements() {
+    const container = document.getElementById('sa-ann-list-container');
+    if (container) {
+        container.innerHTML = '<p class="text-muted text-center" style="padding: 1.5rem;">Cargando anuncios...</p>';
+    }
+    try {
+        const res = await fetch('/api/superadmin/announcements');
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.error || 'Error cargando anuncios');
+        }
+        window._saAnnouncementsCache = data.announcements || [];
+        renderSuperadminAnnouncementsList();
+    } catch (err) {
+        if (container) {
+            container.innerHTML = `<p class="text-danger text-center" style="padding: 1.5rem;">${_escapeAnnHtml(err.message)}</p>`;
+        }
+    }
+}
+window.loadSuperadminAnnouncements = loadSuperadminAnnouncements;
+
+function renderSuperadminAnnouncementsList() {
+    const container = document.getElementById('sa-ann-list-container');
+    if (!container) return;
+    const list = window._saAnnouncementsCache || [];
+    if (list.length === 0) {
+        container.innerHTML = `
+            <div style="text-align: center; padding: 2.5rem 1rem; background: #f8fafc; border: 1.5px dashed #cbd5e1; border-radius: 12px;">
+                <div style="font-size: 2rem; margin-bottom: 0.4rem;">📢</div>
+                <p style="margin: 0; font-weight: 700; color: #334155;">Aún no has creado ningún anuncio</p>
+                <p style="margin: 0.25rem 0 0 0; font-size: 0.85rem; color: #64748b;">Haz clic en «➕ Nuevo Anuncio» para enviar una ventana emergente o banner a tus usuarios.</p>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = list.map(a => {
+        const mods = [];
+        if (a.show_psychologist) mods.push('<span style="background:#ede9fe;color:#5b21b6;padding:2px 8px;border-radius:12px;font-size:0.75rem;font-weight:700;">Psicólogos</span>');
+        if (a.show_patient) mods.push('<span style="background:#e0f2fe;color:#0369a1;padding:2px 8px;border-radius:12px;font-size:0.75rem;font-weight:700;">Pacientes</span>');
+        if (a.show_fast_booking) mods.push('<span style="background:#dcfce7;color:#166534;padding:2px 8px;border-radius:12px;font-size:0.75rem;font-weight:700;">Agenda Rápida</span>');
+
+        const statusBadge = a.activo
+            ? '<span style="background:#dcfce7;color:#15803d;padding:3px 10px;border-radius:14px;font-size:0.76rem;font-weight:800;">● Activo</span>'
+            : '<span style="background:#f1f5f9;color:#64748b;padding:3px 10px;border-radius:14px;font-size:0.76rem;font-weight:800;">● Pausado</span>';
+        const typeBadge = a.tipo === 'banner'
+            ? '<span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:12px;font-size:0.74rem;font-weight:700;">📣 Banner</span>'
+            : '<span style="background:#fce7f3;color:#9d174d;padding:2px 8px;border-radius:12px;font-size:0.74rem;font-weight:700;">🪟 Ventana Emergente</span>';
+
+        return `
+            <div style="background:#ffffff; border:1.5px solid #e2e8f0; border-radius:14px; padding:1rem 1.15rem; margin-bottom:0.85rem; box-shadow:0 2px 8px rgba(0,0,0,0.03);">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:240px;">
+                        <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;">
+                            <span style="font-size:1.25rem;">${_escapeAnnHtml(a.icono || '📢')}</span>
+                            <strong style="font-size:1rem; color:#0f172a;">${_escapeAnnHtml(a.titulo)}</strong>
+                            ${statusBadge}
+                            ${typeBadge}
+                        </div>
+                        <p style="margin:0 0 0.55rem 0; font-size:0.86rem; color:#475569; line-height:1.45;">${_escapeAnnHtml(a.descripcion)}</p>
+                        <div style="display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; margin-bottom:0.65rem;">
+                            <span style="font-size:0.76rem; color:#64748b; font-weight:700;">Módulos:</span>
+                            ${mods.length ? mods.join(' ') : '<span style="font-size:0.76rem;color:#94a3b8;">Ninguno seleccionado</span>'}
+                            ${a.fecha_fin ? `<span style="font-size:0.75rem;color:#64748b;margin-left:0.4rem;">⏳ Hasta: <strong>${_escapeAnnHtml(a.fecha_fin)}</strong></span>` : ''}
+                        </div>
+                        <div style="display:flex; flex-wrap:wrap; gap:0.65rem; font-size:0.78rem; color:#334155; background:#f8fafc; padding:0.5rem 0.75rem; border-radius:8px; border:1px solid #e2e8f0;">
+                            ${a.btn_a_text ? `<span>🟣 <strong>${_escapeAnnHtml(a.btn_a_text)}</strong>: <strong>${a.count_btn_a || 0}</strong> clics</span>` : ''}
+                            ${a.btn_b_text ? `<span>🟢 <strong>${_escapeAnnHtml(a.btn_b_text)}</strong>: <strong>${a.count_btn_b || 0}</strong> clics</span>` : ''}
+                            <span>✅ Ya no les sale: <strong>${a.count_dismissed || 0}</strong></span>
+                            <span>👥 Total respuestas: <strong>${a.total_responses || 0}</strong></span>
+                        </div>
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center;">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="previewAnnouncementById(${a.id})" style="border-radius:8px; font-weight:600;">👁️ Probar</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="toggleSuperadminAnnouncement(${a.id}, ${a.activo ? 0 : 1})" style="border-radius:8px; font-weight:700; ${a.activo ? 'color:#b45309;' : 'color:#15803d;'}">${a.activo ? '⏸️ Pausar' : '▶️ Activar'}</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="openAnnouncementEditor(${a.id})" style="border-radius:8px; font-weight:600;">✏️ Editar</button>
+                        <button type="button" class="btn btn-secondary btn-sm text-danger" onclick="deleteSuperadminAnnouncement(${a.id})" style="border-radius:8px; font-weight:600;">🗑️ Eliminar</button>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function openAnnouncementEditor(annId) {
+    const box = document.getElementById('sa-ann-editor-box');
+    const titleEl = document.getElementById('sa-ann-editor-title');
+    if (!box) return;
+    box.classList.remove('hide');
+
+    const a = annId ? (window._saAnnouncementsCache || []).find(x => x.id === annId) : null;
+    document.getElementById('sa-ann-id').value = a ? a.id : '';
+    if (titleEl) titleEl.textContent = a ? '✏️ Editar Anuncio' : '✨ Crear Nuevo Anuncio';
+    document.getElementById('sa-ann-titulo').value = a ? (a.titulo || '') : '';
+    document.getElementById('sa-ann-icono').value = a ? (a.icono || '⭐') : '⭐';
+    document.getElementById('sa-ann-tipo').value = a ? (a.tipo || 'modal') : 'modal';
+    document.getElementById('sa-ann-fecha-fin').value = a ? (a.fecha_fin || '') : '';
+    document.getElementById('sa-ann-descripcion').value = a ? (a.descripcion || '') : '';
+    document.getElementById('sa-ann-show-psic').checked = a ? !!a.show_psychologist : true;
+    document.getElementById('sa-ann-show-pat').checked = a ? !!a.show_patient : true;
+    document.getElementById('sa-ann-show-fast').checked = a ? !!a.show_fast_booking : false;
+    document.getElementById('sa-ann-btn-a-text').value = a ? (a.btn_a_text || '') : '';
+    document.getElementById('sa-ann-btn-a-url').value = a ? (a.btn_a_url || '') : '';
+    document.getElementById('sa-ann-btn-a-dismiss').checked = a ? !!a.btn_a_dismiss : false;
+    document.getElementById('sa-ann-btn-b-text').value = a ? (a.btn_b_text || '') : 'Sí, ya lo hice';
+    document.getElementById('sa-ann-btn-b-url').value = a ? (a.btn_b_url || '') : '';
+    document.getElementById('sa-ann-btn-b-dismiss').checked = a ? !!a.btn_b_dismiss : true;
+    document.getElementById('sa-ann-activo').checked = a ? !!a.activo : true;
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+window.openAnnouncementEditor = openAnnouncementEditor;
+
+function closeAnnouncementEditor() {
+    const box = document.getElementById('sa-ann-editor-box');
+    if (box) box.classList.add('hide');
+}
+window.closeAnnouncementEditor = closeAnnouncementEditor;
+
+function _collectAnnouncementDraftFromForm() {
+    return {
+        id: document.getElementById('sa-ann-id')?.value || '',
+        titulo: (document.getElementById('sa-ann-titulo')?.value || '').trim(),
+        icono: (document.getElementById('sa-ann-icono')?.value || '📢').trim() || '📢',
+        tipo: document.getElementById('sa-ann-tipo')?.value || 'modal',
+        fecha_fin: (document.getElementById('sa-ann-fecha-fin')?.value || '').trim(),
+        descripcion: (document.getElementById('sa-ann-descripcion')?.value || '').trim(),
+        show_psychologist: document.getElementById('sa-ann-show-psic')?.checked ? 1 : 0,
+        show_patient: document.getElementById('sa-ann-show-pat')?.checked ? 1 : 0,
+        show_fast_booking: document.getElementById('sa-ann-show-fast')?.checked ? 1 : 0,
+        btn_a_text: (document.getElementById('sa-ann-btn-a-text')?.value || '').trim(),
+        btn_a_url: (document.getElementById('sa-ann-btn-a-url')?.value || '').trim(),
+        btn_a_dismiss: document.getElementById('sa-ann-btn-a-dismiss')?.checked ? 1 : 0,
+        btn_b_text: (document.getElementById('sa-ann-btn-b-text')?.value || '').trim(),
+        btn_b_url: (document.getElementById('sa-ann-btn-b-url')?.value || '').trim(),
+        btn_b_dismiss: document.getElementById('sa-ann-btn-b-dismiss')?.checked ? 1 : 0,
+        activo: document.getElementById('sa-ann-activo')?.checked ? 1 : 0
+    };
+}
+
+async function saveSuperadminAnnouncement() {
+    const payload = _collectAnnouncementDraftFromForm();
+    if (!payload.titulo || !payload.descripcion) {
+        alert('Por favor ingresa el título y la descripción del anuncio.');
+        return;
+    }
+    const isEdit = !!payload.id;
+    const url = isEdit ? `/api/superadmin/announcements/${payload.id}` : '/api/superadmin/announcements';
+    const method = isEdit ? 'PUT' : 'POST';
+    try {
+        const res = await fetch(url, {
+            method,
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            alert(data.error || 'No se pudo guardar el anuncio.');
+            return;
+        }
+        closeAnnouncementEditor();
+        loadSuperadminAnnouncements();
+    } catch (err) {
+        alert('Error de conexión al guardar el anuncio.');
+    }
+}
+window.saveSuperadminAnnouncement = saveSuperadminAnnouncement;
+
+async function toggleSuperadminAnnouncement(annId, newState) {
+    try {
+        const res = await fetch(`/api/superadmin/announcements/${annId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ activo: newState })
+        });
+        if (res.ok) loadSuperadminAnnouncements();
+    } catch (e) {}
+}
+window.toggleSuperadminAnnouncement = toggleSuperadminAnnouncement;
+
+async function deleteSuperadminAnnouncement(annId) {
+    const ok = (typeof appConfirm === 'function')
+        ? await appConfirm('¿Seguro que deseas eliminar este anuncio y sus métricas?')
+        : confirm('¿Seguro que deseas eliminar este anuncio y sus métricas?');
+    if (!ok) return;
+    try {
+        const res = await fetch(`/api/superadmin/announcements/${annId}`, { method: 'DELETE' });
+        if (res.ok) loadSuperadminAnnouncements();
+    } catch (e) {}
+}
+window.deleteSuperadminAnnouncement = deleteSuperadminAnnouncement;
+
+function previewCurrentAnnouncementDraft() {
+    const draft = _collectAnnouncementDraftFromForm();
+    if (!draft.titulo) draft.titulo = 'Título de ejemplo';
+    if (!draft.descripcion) draft.descripcion = 'Aquí aparecerá el mensaje para tus usuarios.';
+    renderInAppAnnouncement(draft, 'preview', true);
+}
+window.previewCurrentAnnouncementDraft = previewCurrentAnnouncementDraft;
+
+function previewAnnouncementById(annId) {
+    const a = (window._saAnnouncementsCache || []).find(x => x.id === annId);
+    if (a) renderInAppAnnouncement(a, 'preview', true);
+}
+window.previewAnnouncementById = previewAnnouncementById;
+
+async function checkAndShowAnnouncements(context) {
+    try {
+        if (!context) return;
+        const curUser = ((window.currentUser && window.currentUser.username) || sessionStorage.getItem('username') || '').toLowerCase();
+        if (curUser === 'demo_google') return;
+        if (context !== 'fast_booking' && window._announcementsShownContexts[context]) return;
+        window._announcementsShownContexts[context] = true;
+
+        const devId = _getAnnDeviceId();
+        const res = await fetch(`/api/announcements/active?context=${encodeURIComponent(context)}&device_id=${encodeURIComponent(devId)}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const list = (data.announcements || []).filter(a => {
+            try { return localStorage.getItem(`et_ann_dismissed_${a.id}`) !== '1'; } catch (e) { return true; }
+        });
+        if (!list.length) return;
+
+        // Mostrar primero un banner si existe, y máximo 1 modal por sesión
+        const banner = list.find(a => a.tipo === 'banner');
+        const modal = list.find(a => a.tipo !== 'banner');
+        if (banner) renderInAppAnnouncement(banner, context, false);
+        if (modal) renderInAppAnnouncement(modal, context, false);
+    } catch (e) {}
+}
+window.checkAndShowAnnouncements = checkAndShowAnnouncements;
+
+async function handleAnnouncementAction(ann, action, context, isPreview) {
+    if (ann.tipo === 'banner') {
+        const el = document.getElementById('et-global-ann-banner');
+        if (el) el.remove();
+    } else {
+        const el = document.getElementById('et-global-ann-modal');
+        if (el) el.remove();
+    }
+
+    const url = action === 'btn_a' ? ann.btn_a_url : (action === 'btn_b' ? ann.btn_b_url : '');
+    if (url) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+    }
+
+    if (isPreview || !ann.id) return;
+
+    const shouldDismiss = (action === 'btn_a' && ann.btn_a_dismiss == 1) || (action === 'btn_b' && ann.btn_b_dismiss == 1);
+    if (shouldDismiss) {
+        try { localStorage.setItem(`et_ann_dismissed_${ann.id}`, '1'); } catch (e) {}
+    }
+
+    try {
+        await fetch(`/api/announcements/${ann.id}/respond`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                context,
+                action,
+                device_id: _getAnnDeviceId()
+            })
+        });
+    } catch (e) {}
+}
+
+function renderInAppAnnouncement(ann, context, isPreview) {
+    if (ann.tipo === 'banner') {
+        const old = document.getElementById('et-global-ann-banner');
+        if (old) old.remove();
+        const bar = document.createElement('div');
+        bar.id = 'et-global-ann-banner';
+        bar.style.cssText = 'position:fixed; top:12px; left:50%; transform:translateX(-50%); z-index:99998; width:min(94vw, 680px); background:linear-gradient(135deg, #702e5e 0%, #984b80 100%); color:#ffffff; border-radius:14px; padding:0.85rem 1rem; box-shadow:0 12px 30px rgba(44,21,46,0.32); display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; font-family:inherit;';
+        bar.innerHTML = `
+            <div style="display:flex; align-items:flex-start; gap:0.65rem; flex:1; min-width:220px;">
+                <span style="font-size:1.4rem; line-height:1;">${_escapeAnnHtml(ann.icono || '📢')}</span>
+                <div>
+                    <div style="font-weight:800; font-size:0.95rem; margin-bottom:2px;">${_escapeAnnHtml(ann.titulo)}</div>
+                    <div style="font-size:0.82rem; opacity:0.95; line-height:1.35;">${_escapeAnnHtml(ann.descripcion)}</div>
+                </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">
+                ${ann.btn_a_text ? `<button type="button" id="et-ann-banner-btn-a" style="background:#ffffff; color:#702e5e; border:none; border-radius:8px; padding:0.45rem 0.85rem; font-size:0.82rem; font-weight:800; cursor:pointer;">${_escapeAnnHtml(ann.btn_a_text)}</button>` : ''}
+                ${ann.btn_b_text ? `<button type="button" id="et-ann-banner-btn-b" style="background:rgba(255,255,255,0.18); color:#ffffff; border:1px solid rgba(255,255,255,0.45); border-radius:8px; padding:0.45rem 0.8rem; font-size:0.82rem; font-weight:700; cursor:pointer;">${_escapeAnnHtml(ann.btn_b_text)}</button>` : ''}
+                <button type="button" id="et-ann-banner-close" aria-label="Cerrar" style="background:transparent; color:#ffffff; border:none; font-size:1.1rem; cursor:pointer; padding:0.2rem 0.4rem; opacity:0.85;">✕</button>
+            </div>
+        `;
+        document.body.appendChild(bar);
+        const btnA = document.getElementById('et-ann-banner-btn-a');
+        const btnB = document.getElementById('et-ann-banner-btn-b');
+        const btnC = document.getElementById('et-ann-banner-close');
+        if (btnA) btnA.onclick = () => handleAnnouncementAction(ann, 'btn_a', context, isPreview);
+        if (btnB) btnB.onclick = () => handleAnnouncementAction(ann, 'btn_b', context, isPreview);
+        if (btnC) btnC.onclick = () => handleAnnouncementAction(ann, 'close', context, isPreview);
+        return;
+    }
+
+    const oldModal = document.getElementById('et-global-ann-modal');
+    if (oldModal) oldModal.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'et-global-ann-modal';
+    overlay.style.cssText = 'position:fixed; inset:0; z-index:99999; background:rgba(15,23,42,0.58); backdrop-filter:blur(4px); display:flex; align-items:center; justify-content:center; padding:1rem; font-family:inherit;';
+    overlay.innerHTML = `
+        <div style="background:#ffffff; border-radius:20px; max-width:440px; width:100%; overflow:hidden; box-shadow:0 24px 50px rgba(15,23,42,0.28); animation:fadeIn 0.2s ease;">
+            <div style="background:linear-gradient(135deg, #702e5e 0%, #984b80 100%); padding:1.35rem 1.35rem 1.15rem; color:#ffffff; position:relative; text-align:center;">
+                <button type="button" id="et-ann-modal-close" aria-label="Cerrar" style="position:absolute; top:10px; right:12px; background:rgba(255,255,255,0.18); color:#ffffff; border:none; border-radius:50%; width:30px; height:30px; font-size:0.95rem; cursor:pointer; display:flex; align-items:center; justify-content:center;">✕</button>
+                <div style="font-size:2.4rem; margin-bottom:0.35rem; line-height:1;">${_escapeAnnHtml(ann.icono || '📢')}</div>
+                <h3 style="margin:0; font-size:1.2rem; font-weight:800; color:#ffffff;">${_escapeAnnHtml(ann.titulo)}</h3>
+            </div>
+            <div style="padding:1.35rem; text-align:center;">
+                <p style="margin:0 0 1.25rem 0; font-size:0.94rem; color:#334155; line-height:1.55; white-space:pre-line;">${_escapeAnnHtml(ann.descripcion)}</p>
+                <div style="display:flex; flex-direction:column; gap:0.55rem;">
+                    ${ann.btn_a_text ? `<button type="button" id="et-ann-modal-btn-a" style="width:100%; background:#702e5e; color:#ffffff; border:none; border-radius:12px; padding:0.78rem 1rem; font-size:0.94rem; font-weight:800; cursor:pointer;">${_escapeAnnHtml(ann.btn_a_text)}</button>` : ''}
+                    ${ann.btn_b_text ? `<button type="button" id="et-ann-modal-btn-b" style="width:100%; background:#f1f5f9; color:#334155; border:1px solid #cbd5e1; border-radius:12px; padding:0.72rem 1rem; font-size:0.9rem; font-weight:700; cursor:pointer;">${_escapeAnnHtml(ann.btn_b_text)}</button>` : ''}
+                </div>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+    const btnA = document.getElementById('et-ann-modal-btn-a');
+    const btnB = document.getElementById('et-ann-modal-btn-b');
+    const btnC = document.getElementById('et-ann-modal-close');
+    if (btnA) btnA.onclick = () => handleAnnouncementAction(ann, 'btn_a', context, isPreview);
+    if (btnB) btnB.onclick = () => handleAnnouncementAction(ann, 'btn_b', context, isPreview);
+    if (btnC) btnC.onclick = () => handleAnnouncementAction(ann, 'close', context, isPreview);
 }
