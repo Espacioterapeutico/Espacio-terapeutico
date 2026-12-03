@@ -241,12 +241,90 @@ button.btn-primary {
     font-family: var(--font-body);
 }
 
+html, body {
+    overscroll-behavior-y: contain;
+}
+
 body {
     background-color: var(--bg-color);
     color: var(--text-dark);
     font-size: 15px;
     line-height: 1.5;
     overflow-x: hidden;
+}
+
+/* ==========================================
+   PULL-TO-REFRESH NATIVO (PÍLDORA FLOTANTE)
+   ========================================== */
+.pwa-ptr-pill {
+    position: fixed;
+    top: 0;
+    left: 50%;
+    transform: translate(-50%, -120%);
+    z-index: 99999;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.5rem 0.95rem;
+    border-radius: 999px;
+    background: var(--card-bg, #ffffff);
+    color: var(--text-dark, #1e293b);
+    border: 1.5px solid var(--border-color, #e2e8f0);
+    box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.18), 0 4px 10px -4px rgba(15, 23, 42, 0.1);
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    opacity: 0;
+    will-change: transform, opacity;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, border-color 0.18s ease, color 0.18s ease;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+}
+
+.pwa-ptr-pill.is-dragging {
+    transition: border-color 0.18s ease, color 0.18s ease;
+}
+
+.pwa-ptr-pill.is-ready {
+    border-color: var(--primary-color, #702e5e);
+    color: var(--primary-color, #702e5e);
+}
+
+.pwa-ptr-pill.is-refreshing {
+    border-color: var(--primary-color, #702e5e);
+    color: var(--primary-color, #702e5e);
+}
+
+.pwa-ptr-spinner {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2.2px solid rgba(112, 46, 94, 0.2);
+    border-top-color: var(--primary-color, #702e5e);
+    flex-shrink: 0;
+    will-change: transform;
+}
+
+.pwa-ptr-pill.is-refreshing .pwa-ptr-spinner {
+    animation: pwaPtrSpin 0.72s linear infinite;
+}
+
+@keyframes pwaPtrSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+}
+
+html[data-theme="dark"] .pwa-ptr-pill {
+    background: rgba(30, 41, 59, 0.94);
+    color: #f8fafc;
+    border-color: #334155;
+    box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="dark"] .pwa-ptr-spinner {
+    border-color: rgba(255, 255, 255, 0.2);
+    border-top-color: var(--primary-accent, #c084fc);
 }
 
 h1, h2, h3, h4, h5, h6 {

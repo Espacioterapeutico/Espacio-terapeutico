@@ -40241,3 +40241,344 @@ function renderInAppAnnouncement(ann, context, isPreview) {
     if (btnB) btnB.onclick = () => handleAnnouncementAction(ann, 'btn_b', context, isPreview);
     if (btnC) btnC.onclick = () => handleAnnouncementAction(ann, 'close', context, isPreview);
 }
+
+// =========================================================================
+// PULL-TO-REFRESH SUAVE TIPO APP NATIVA (PWA)
+// =========================================================================
+(function initPwaPullToRefresh() {
+    if (window._pwaPullToRefreshInitialized) return;
+    window._pwaPullToRefreshInitialized = true;
+    window.pwaRefreshTick = window.pwaRefreshTick || 0;
+
+    const PULL_THRESHOLD = 54;
+    const MAX_PULL_VISUAL = 84;
+    const DAMPING = 0.52;
+
+    let startY = 0;
+    let startX = 0;
+    let pullDistance = 0;
+    let isPulling = false;
+    let isRefreshing = false;
+
+    let pillEl = null;
+    let spinnerEl = null;
+    let labelEl = null;
+
+    function ensurePillElement() {
+        if (pillEl && document.body.contains(pillEl)) return pillEl;
+        pillEl = document.getElementById('pwa-pull-to-refresh-pill');
+        if (!pillEl) {
+            pillEl = document.createElement('div');
+            pillEl.id = 'pwa-pull-to-refresh-pill';
+            pillEl.className = 'pwa-ptr-pill';
+            pillEl.setAttribute('aria-live', 'polite');
+            pillEl.innerHTML = '<span class="pwa-ptr-spinner" id="pwa-ptr-spinner"></span><span id="pwa-ptr-label">Desliza para actualizar</span>';
+            document.body.appendChild(pillEl);
+        }
+        spinnerEl = pillEl.querySelector('#pwa-ptr-spinner');
+        labelEl = pillEl.querySelector('#pwa-ptr-label');
+        return pillEl;
+    }
+
+    function isElementActuallyVisible(el) {
+        if (!el) return false;
+        if (el.classList && el.classList.contains('hide')) return false;
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) {
+            return false;
+        }
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+    }
+
+    function hasOpenModalOrChat() {
+        // Modales, overlays, pantallas flotantes, menú lateral móvil o chats abiertos
+        const blockers = document.querySelectorAll(
+            '.modal:not(.hide), .modal-overlay:not(.hide), [role="dialog"]:not(.hide), ' +
+            '.fast-booking-overlay:not(.hide), #et-global-ann-modal, #sidebar.open, ' +
+            '[id*="chat-modal"]:not(.hide), [id*="chat-drawer"]:not(.hide), .chat-open, .support-chat-open'
+        );
+        for (let i = 0; i < blockers.length; i++) {
+            if (isElementActuallyVisible(blockers[i])) return true;
+        }
+        return false;
+    }
+
+    function hasScrolledAncestor(target) {
+        let node = target;
+        while (node && node !== document.body && node !== document.documentElement) {
+            if (node.nodeType === 1) {
+                const style = window.getComputedStyle(node);
+                const overflowY = style.overflowY;
+                if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') && node.scrollHeight > node.clientHeight + 2) {
+                    if (node.scrollTop > 2) return true;
+                }
+            }
+            node = node.parentElement;
+        }
+        return false;
+    }
+
+    function isInteractiveTarget(target) {
+        if (!target || target.nodeType !== 1) return false;
+        return Boolean(target.closest('input, textarea, select, [contenteditable="true"], canvas'));
+    }
+
+    function isAtTopOfPage(target) {
+        const winY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+        if (winY > 2) return false;
+        const mainContent = document.querySelector('.main-content');
+        if (mainContent && mainContent.scrollTop > 2) return false;
+        if (hasScrolledAncestor(target)) return false;
+        return true;
+    }
+
+    function updatePillVisual(dist, mode) {
+        const pill = ensurePillElement();
+        if (!pill) return;
+
+        if (mode === 'hidden') {
+            pill.classList.remove('is-dragging', 'is-ready', 'is-refreshing');
+            pill.style.opacity = '0';
+            pill.style.transform = 'translate(-50%, -120%)';
+            if (spinnerEl) spinnerEl.style.transform = 'rotate(0deg)';
+            return;
+        }
+
+        if (mode === 'refreshing') {
+            pill.classList.remove('is-dragging', 'is-ready');
+            pill.classList.add('is-refreshing');
+            pill.style.opacity = '1';
+            pill.style.transform = 'translate(-50%, 16px)';
+            if (spinnerEl) spinnerEl.style.transform = '';
+            if (labelEl) labelEl.textContent = 'Actualizando...';
+            return;
+        }
+
+        const clamped = Math.max(0, Math.min(MAX_PULL_VISUAL, dist));
+        const ready = clamped >= PULL_THRESHOLD;
+        const translateY = Math.min(20, -44 + clamped * 0.95);
+        const opacity = Math.min(1, Math.max(0, (clamped - 6) / 28));
+        const deg = Math.round(clamped * 4.5);
+
+        pill.classList.add('is-dragging');
+        pill.classList.remove('is-refreshing');
+        pill.classList.toggle('is-ready', ready);
+        pill.style.opacity = String(opacity);
+        pill.style.transform = `translate(-50%, ${translateY}px)`;
+        if (spinnerEl) spinnerEl.style.transform = `rotate(${deg}deg)`;
+        if (labelEl) labelEl.textContent = ready ? 'Suelta para actualizar' : 'Desliza para actualizar';
+    }
+
+    async function performSilentPwaRefresh() {
+        window.pwaRefreshTick = (window.pwaRefreshTick || 0) + 1;
+        const tasks = [];
+        const safeRun = (fn, ...args) => {
+            if (typeof fn === 'function') {
+                try {
+                    const res = fn(...args);
+                    if (res && typeof res.then === 'function') tasks.push(res.catch(() => {}));
+                } catch (e) {}
+            }
+        };
+
+        // 1. Notificar listeners estándar (focus + evento personalizado con refreshTick)
+        try {
+            window.dispatchEvent(new Event('focus'));
+            window.dispatchEvent(new CustomEvent('pwa:refresh', { detail: { tick: window.pwaRefreshTick } }));
+        } catch (e) {}
+
+        // 2. Portal del Paciente
+        if (document.body.classList.contains('is-patient')) {
+            const patientId = sessionStorage.getItem('patient_id') || (typeof getAuthItem === 'function' ? getAuthItem('patient_id') : null);
+            if (patientId) {
+                safeRun(window.loadPatientPortalData, patientId);
+                safeRun(window.checkPatientActiveModulesNav);
+                safeRun(window.loadPatientNotifications, patientId);
+
+                const visibleView = document.querySelector('.app-view:not(.hide)');
+                const vId = visibleView ? visibleView.id : '';
+                if (vId === 'view-patient-recursos') safeRun(window.loadPatientPortalRecursos);
+                else if (vId === 'view-patient-tests') safeRun(window.loadPatientPortalTests);
+                else if (vId === 'view-patient-diary') safeRun(window.loadPizarraHistory);
+                else if (vId === 'view-patient-sleep') safeRun(window.loadPatientSleepHistory);
+                else if (vId === 'view-patient-anxiety') safeRun(window.loadPatientAnxietyHistory);
+                else if (vId === 'view-patient-sobriety') safeRun(window.loadPatientSobrietyHistory);
+                else if (vId === 'view-patient-adherence') {
+                    const today = document.getElementById('adh-fecha')?.value || new Date().toISOString().split('T')[0];
+                    safeRun(window.loadPatientMedications);
+                    safeRun(window.loadPatientAdherenceChecklist, today);
+                    safeRun(window.loadPatientAdherenceHistory);
+                } else if (vId === 'view-patient-activation') {
+                    const today = document.getElementById('act-fecha')?.value || new Date().toISOString().split('T')[0];
+                    safeRun(window.loadPatientActivationChecklist, today);
+                    safeRun(window.loadPatientActivationHistory);
+                } else if (vId === 'view-patient-ingesta') safeRun(window.loadPatientFoodIntakeHistory);
+                else if (vId === 'view-patient-cognitivo') safeRun(window.loadPatientCognitiveRecordHistory);
+                else if (vId === 'view-patient-consumo-pantalla') safeRun(window.loadPatientConsumoPantallaHistory);
+                else if (vId === 'view-patient-mood-tracker') safeRun(window.loadPatientMoodTrackerHistory);
+                else if (vId === 'view-patient-estimulacion') safeRun(window.loadPatientEstimulacionData);
+            }
+        } else {
+            // 3. Portal del Psicólogo / Administración
+            safeRun(window.loadNotifications);
+            safeRun(window.checkWhatsAppGlobalStatus);
+            safeRun(window.checkPendingSolicitudesFuera);
+
+            const currentView = (typeof activeView !== 'undefined' && activeView)
+                ? activeView
+                : ((document.querySelector('.app-view:not(.hide)')?.id || '').replace(/^view-/, ''));
+
+            if (currentView === 'dashboard') {
+                safeRun(window.loadDashboardStats);
+                const activeCal = document.getElementById('dash-content-calendario');
+                const activeTareas = document.getElementById('dash-content-tareas');
+                const activeHist = document.getElementById('dash-content-historial');
+                if (activeCal && !activeCal.classList.contains('hide')) {
+                    safeRun(window.renderFullCalendar);
+                } else if (activeTareas && !activeTareas.classList.contains('hide')) {
+                    safeRun(window.loadTherapistTasks);
+                } else if (activeHist && !activeHist.classList.contains('hide')) {
+                    safeRun(window.loadTherapistConsultationHistory);
+                } else {
+                    safeRun(window.loadAgendaCompact);
+                }
+            } else if (currentView === 'expedientes-clinicos') {
+                safeRun(window.loadPatients);
+                safeRun(window.loadSessions);
+                safeRun(window.loadPatientsDropdowns);
+            } else if (currentView === 'patient-list') {
+                safeRun(window.loadPatients);
+            } else if (currentView === 'sessions') {
+                safeRun(window.loadSessions);
+            } else if (currentView === 'finance') {
+                safeRun(window.loadFinanceData);
+            } else if (currentView === 'clinica-dashboard') {
+                safeRun(window.loadClinicaDashboard);
+            } else if (currentView === 'settings') {
+                safeRun(window.checkGoogleStatus);
+                safeRun(window.loadAdminAvailability);
+                safeRun(window.loadPatientLinks);
+                safeRun(window.loadPublicProfileSettings);
+            } else if (currentView === 'pizarra-visual') {
+                safeRun(window.loadPizarraPatients);
+                safeRun(window.loadPizarraVisual);
+            } else if (currentView === 'examen-mental') {
+                safeRun(window.initExamenMentalModule);
+            } else if (currentView === 'tests-psicologicos') {
+                safeRun(window.populateMainViewPatientSelect);
+                safeRun(window.loadTestsCatalogCards);
+            } else if (currentView === 'therapist-tools') {
+                safeRun(window.loadTherapistToolsCatalog);
+            } else if (currentView === 'manual-confirmations') {
+                safeRun(window.renderManualConfirmationsView);
+            } else if (currentView === 'superadmin-dashboard') {
+                safeRun(window.loadSuperadminData);
+            } else if (currentView === 'recursos') {
+                safeRun(window.initRecursosView);
+            }
+        }
+
+        // Esperar las cargas en segundo plano con un mínimo visual suave y un tope máximo
+        const minVisualDelay = new Promise(resolve => setTimeout(resolve, 480));
+        const maxTimeout = new Promise(resolve => setTimeout(resolve, 3500));
+        await Promise.race([
+            Promise.all([minVisualDelay, Promise.allSettled(tasks)]),
+            maxTimeout
+        ]);
+    }
+
+    function onTouchStart(e) {
+        if (isRefreshing) return;
+        if (!e.touches || e.touches.length !== 1) return;
+        if (hasOpenModalOrChat() || isInteractiveTarget(e.target) || !isAtTopOfPage(e.target)) {
+            isPulling = false;
+            return;
+        }
+        startY = e.touches[0].clientY;
+        startX = e.touches[0].clientX;
+        pullDistance = 0;
+        isPulling = true;
+    }
+
+    function onTouchMove(e) {
+        if (!isPulling || isRefreshing || !e.touches || e.touches.length !== 1) return;
+
+        const currentY = e.touches[0].clientY;
+        const currentX = e.touches[0].clientX;
+        const dy = currentY - startY;
+        const dx = Math.abs(currentX - startX);
+
+        // Si el usuario sube o desliza horizontalmente, cancelar gesto
+        if (dy <= 0 || (dx > dy * 1.15 && pullDistance < 12)) {
+            if (pullDistance > 0) {
+                pullDistance = 0;
+                updatePillVisual(0, 'hidden');
+            }
+            if (dy < -4) isPulling = false;
+            return;
+        }
+
+        // Revalidar que seguimos en el tope y sin modales
+        if (!isAtTopOfPage(e.target) || hasOpenModalOrChat()) {
+            isPulling = false;
+            pullDistance = 0;
+            updatePillVisual(0, 'hidden');
+            return;
+        }
+
+        const damped = Math.min(MAX_PULL_VISUAL, dy * DAMPING);
+        pullDistance = damped;
+
+        if (damped > 8) {
+            if (e.cancelable) e.preventDefault();
+            updatePillVisual(damped, 'pulling');
+        }
+    }
+
+    async function onTouchEnd() {
+        if (!isPulling) return;
+        isPulling = false;
+
+        if (pullDistance >= PULL_THRESHOLD && !isRefreshing) {
+            isRefreshing = true;
+            pullDistance = 0;
+            updatePillVisual(PULL_THRESHOLD, 'refreshing');
+            try {
+                await performSilentPwaRefresh();
+            } finally {
+                isRefreshing = false;
+                updatePillVisual(0, 'hidden');
+            }
+        } else {
+            pullDistance = 0;
+            updatePillVisual(0, 'hidden');
+        }
+    }
+
+    function attachListeners() {
+        ensurePillElement();
+        document.addEventListener('touchstart', onTouchStart, { passive: true });
+        document.addEventListener('touchmove', onTouchMove, { passive: false });
+        document.addEventListener('touchend', onTouchEnd, { passive: true });
+        document.addEventListener('touchcancel', onTouchEnd, { passive: true });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', attachListeners);
+    } else {
+        attachListeners();
+    }
+
+    window.triggerSilentPwaRefresh = async function () {
+        if (isRefreshing) return;
+        isRefreshing = true;
+        updatePillVisual(PULL_THRESHOLD, 'refreshing');
+        try {
+            await performSilentPwaRefresh();
+        } finally {
+            isRefreshing = false;
+            updatePillVisual(0, 'hidden');
+        }
+    };
+})();
