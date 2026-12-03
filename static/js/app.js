@@ -40647,7 +40647,7 @@ function renderInAppAnnouncement(ann, context, isPreview) {
     }
 
     function isAtTopOfPage(target) {
-        const winY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+        const winY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || document.body.scrollTop || 0;
         if (winY > 2) return false;
         const mainContent = document.querySelector('.main-content');
         if (mainContent && mainContent.scrollTop > 2) return false;
@@ -40831,13 +40831,13 @@ function renderInAppAnnouncement(ann, context, isPreview) {
         const dy = currentY - startY;
         const dx = Math.abs(currentX - startX);
 
-        // Si el usuario sube o desliza horizontalmente, cancelar gesto
+        // Si el usuario desliza hacia arriba (para bajar en la página) o en horizontal, soltar inmediatamente el gesto
         if (dy <= 0 || (dx > dy * 1.15 && pullDistance < 12)) {
             if (pullDistance > 0) {
                 pullDistance = 0;
                 updatePillVisual(0, 'hidden');
             }
-            if (dy < -4) isPulling = false;
+            if (dy < -2 || dx > 10) isPulling = false;
             return;
         }
 
@@ -40852,8 +40852,7 @@ function renderInAppAnnouncement(ann, context, isPreview) {
         const damped = Math.min(MAX_PULL_VISUAL, dy * DAMPING);
         pullDistance = damped;
 
-        if (damped > 8) {
-            if (e.cancelable) e.preventDefault();
+        if (damped > 10) {
             updatePillVisual(damped, 'pulling');
         }
     }
@@ -40880,8 +40879,9 @@ function renderInAppAnnouncement(ann, context, isPreview) {
 
     function attachListeners() {
         ensurePillElement();
+        // Todos los listeners pasivos para nunca bloquear ni pausar el scroll nativo
         document.addEventListener('touchstart', onTouchStart, { passive: true });
-        document.addEventListener('touchmove', onTouchMove, { passive: false });
+        document.addEventListener('touchmove', onTouchMove, { passive: true });
         document.addEventListener('touchend', onTouchEnd, { passive: true });
         document.addEventListener('touchcancel', onTouchEnd, { passive: true });
     }

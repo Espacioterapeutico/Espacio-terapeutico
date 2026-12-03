@@ -251,6 +251,7 @@ body {
     font-size: 15px;
     line-height: 1.5;
     overflow-x: hidden;
+    overflow-x: clip;
 }
 
 /* ==========================================
