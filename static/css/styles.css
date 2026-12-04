@@ -241,7 +241,7 @@ button.btn-primary {
     font-family: var(--font-body);
 }
 
-html, body {
+html {
     overscroll-behavior-y: contain;
 }
 
@@ -252,6 +252,7 @@ body {
     line-height: 1.5;
     overflow-x: hidden;
     overflow-x: clip;
+    overscroll-behavior-y: auto;
 }
 
 /* ==========================================
@@ -2282,12 +2283,22 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 /* ── Reglas de Desplazamiento Global (Garantiza Scroll en Móviles) ── */
-html, body {
+html {
     height: auto !important;
     min-height: 100vh;
     overflow-x: hidden;
+    overflow-x: clip;
     overflow-y: auto !important;
+    overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+}
+body {
+    height: auto !important;
+    min-height: 100vh;
+    overflow-x: hidden;
+    overflow-x: clip;
+    overflow-y: visible !important;
+    overscroll-behavior-y: auto;
 }
 .app-layout, .main-content, .view-panel {
     height: auto !important;
