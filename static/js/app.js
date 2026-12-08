@@ -839,6 +839,34 @@ var testsCatalogDatabase = [
         instrucciones: 'Responda a cada una de las 25 preguntas marcando Sí o No con sinceridad. Tiempo estimado: 5-7 minutos.'
     },
 
+    // 9B. ABUSO DE SUSTANCIAS Y CONSUMO PROBLEMÁTICO
+    {
+        code: 'CAST',
+        name: 'CAST — Escala de Despistaje de Consumo Problemático de Cannabis',
+        siglas: 'CAST',
+        cat: 'Abuso de Sustancias / Adicciones',
+        desc: 'Cuestionario breve validado internacionalmente (Legleye et al., 2007; EMCDDA) de 6 ítems para detectar patrones de consumo de riesgo y problemático de cannabis en los últimos 12 meses.',
+        autor: 'Stéphane Legleye et al. (2007) / OFDT - EMCDDA',
+        poblacion: 'Adolescentes y Adultos (14+ años)',
+        validez: 'Cribado Clínico | Corte binario ≥ 2 (riesgo) / ≥ 4 (alto riesgo) | Puntuación 0-24',
+        itemsCount: 6,
+        isPhysical: false,
+        instrucciones: 'Responda indicando con qué frecuencia ha ocurrido cada situación relacionada con el consumo de cannabis en los últimos 12 meses. Tiempo estimado: 2-3 minutos.'
+    },
+    {
+        code: 'CUDIT-R',
+        name: 'CUDIT-R — Test de Identificación de Trastornos por Consumo de Cannabis (Revisado)',
+        siglas: 'CUDIT-R',
+        cat: 'Abuso de Sustancias / Adicciones',
+        desc: 'Cuestionario psicométrico de 8 ítems adaptado del AUDIT de la OMS (Adamson et al., 2010). Evalúa consumo peligroso y probable Trastorno por Consumo de Cannabis (DSM-5 / CIE-11) en los últimos 6 meses.',
+        autor: 'Simon J. Adamson et al. (2010)',
+        poblacion: 'Adolescentes y Adultos (15+ años)',
+        validez: 'α = 0.91 | ≥ 8 consumo de riesgo | ≥ 12 probable Trastorno por Consumo de Cannabis',
+        itemsCount: 8,
+        isPhysical: false,
+        instrucciones: 'Responda a las 8 preguntas sobre patrones de consumo de cannabis durante los últimos 6 meses. Tiempo estimado: 3-5 minutos.'
+    },
+
     // 10. ADULTO MAYOR / PSICOGERONTOLOGÍA
     {
         code: 'AtAS',
@@ -33586,7 +33614,9 @@ function selectTestForApplication(testCode) {
         'AtAS': 'AtAS — Escala de Adaptación al Envejecimiento (10 ítems)',
         'BSSC': 'BSSC — Lista de Chequeo Breve de Síntomas Sexuales (4 ítems)',
         'SPIN': 'SPIN — Inventario de Fobia Social (17 ítems)',
-        'LSAS-SR': 'LSAS-SR — Escala de Ansiedad Social de Liebowitz (48 reactivos)'
+        'LSAS-SR': 'LSAS-SR — Escala de Ansiedad Social de Liebowitz (48 reactivos)',
+        'CAST': 'CAST — Escala de Despistaje de Consumo Problemático de Cannabis (6 ítems)',
+        'CUDIT-R': 'CUDIT-R — Test de Identificación de Trastornos por Consumo de Cannabis Revisado (8 ítems)'
     };
 
     const testDataFound = (typeof testsCatalogDatabase !== 'undefined' && Array.isArray(testsCatalogDatabase))
