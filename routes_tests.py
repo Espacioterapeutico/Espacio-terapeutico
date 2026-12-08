@@ -153,6 +153,7 @@ def ensure_tests_tables(db):
     ensure_asrs_inf_definition(db)
     ensure_baars_inf_definition(db)
     ensure_wurs_definition(db)
+    ensure_tdc_tca_tests_definitions(db)
     ensure_barsit_definition(db)
     sync_existing_completed_tests_to_evoluciones(db)
 
@@ -2648,11 +2649,11 @@ def api_export_test_pdf(assignment_id):
             'MMPI-2', 'MMPI2', 'MMPI', 'ZUNG-SDS', 'HAMILTON-D', 'IDARE-STAI', 'IDARE',
             'SCL-90-R', 'BSI', 'BSI-53', 'BECK-BHS', 'BHS', 'BARSIT', 'SWLS', 'SHIM', 'IIEF-5',
             'FSFI', 'MMSE', 'ATAS', 'CUVINO', 'ABUSO-COERCITIVO', 'VIOLENCIA-ECON', 'BPRS', 'PANSS-POS', 'JUICIO-REALIDAD', 'BSSC', 'LSAS', 'LSAS-SR', 'SPIN',
-            'HBI-19', 'HBI', 'SAST', 'SAST-25', 'CAST', 'CUDIT-R', 'CUDIT'
+            'HBI-19', 'HBI', 'SAST', 'SAST-25', 'CAST', 'CUDIT-R', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT-26', 'EAT26', 'BSQ', 'BSQ-34', 'EDE-Q', 'EDEQ'
         }
 
         should_recalc = False
-        is_known_baremo = test_code in tests_with_baremo or any(k in test_code for k in ('ADHD', 'TDAH', 'BAARS', 'WURS', 'BDI', 'BAI', 'AQ', 'CAT', 'RAADS', 'MILLON', 'MMPI', 'HOLLAND', 'ZUNG', 'HAM', 'LSAS', 'SPIN', 'HBI', 'SAST', 'CAST', 'CUDIT'))
+        is_known_baremo = test_code in tests_with_baremo or any(k in test_code for k in ('ADHD', 'TDAH', 'BAARS', 'WURS', 'BDI', 'BAI', 'AQ', 'CAT', 'RAADS', 'MILLON', 'MMPI', 'HOLLAND', 'ZUNG', 'HAM', 'LSAS', 'SPIN', 'HBI', 'SAST', 'CAST', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT', 'BSQ', 'EDE'))
         if respuestas and is_known_baremo:
             if not subescalas or list(subescalas.keys()) == ['Puntuación Total'] or not data.get('clasificacion_resultado') or data.get('clasificacion_resultado') == 'Completado':
                 should_recalc = True
@@ -4783,4 +4784,332 @@ def ensure_wurs_definition(db):
             SET nombre = ?, siglas = ?, categoria = ?, descripcion = ?, instrucciones = ?, escala_opciones_json = ?, items_json = ?, reglas_correccion_json = ?
             WHERE code = 'WURS-PADRES'
         """, (wurs_nombre, wurs_siglas, wurs_cat, wurs_desc, wurs_inst, json.dumps(wurs_opciones, ensure_ascii=False), json.dumps(wurs_items, ensure_ascii=False), json.dumps(wurs_reglas, ensure_ascii=False)))
+    db.commit()
+
+
+def ensure_tdc_tca_tests_definitions(db):
+    """
+    Registra y homologa en `tests_definiciones` los 7 instrumentos validados en población latinoamericana
+    para Trastorno Dismórfico Corporal (TDC), Dismorfia Muscular y Trastornos de la Conducta Alimentaria (TCA):
+      1. BDDQ (Body Dysmorphic Disorder Questionnaire - Phillips)
+      2. DCQ (Dysmorphic Concern Questionnaire - Oosthuizen)
+      3. MDDI (Muscle Dysmorphic Disorder Inventory - Hildebrandt / Compte)
+      4. SCOFF (Cribado Breve de TCA - Morgan)
+      5. EAT-26 (Eating Attitudes Test-26 - Garner)
+      6. BSQ (Body Shape Questionnaire - 34 ítems - Cooper)
+      7. EDE-Q (Eating Disorder Examination Questionnaire 6.0 - Fairburn)
+    """
+    import json
+    cursor = db.cursor()
+
+    def upsert_test(code, nombre, siglas, categoria, desc, inst, opciones, items, reglas):
+        cursor.execute("SELECT code FROM tests_definiciones WHERE code = ?", (code,))
+        if not cursor.fetchone():
+            cursor.execute("""
+                INSERT INTO tests_definiciones (code, nombre, siglas, categoria, descripcion, instrucciones, escala_opciones_json, items_json, reglas_correccion_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (code, nombre, siglas, categoria, desc, inst, json.dumps(opciones, ensure_ascii=False), json.dumps(items, ensure_ascii=False), json.dumps(reglas, ensure_ascii=False)))
+        else:
+            cursor.execute("""
+                UPDATE tests_definiciones
+                SET nombre = ?, siglas = ?, categoria = ?, descripcion = ?, instrucciones = ?, escala_opciones_json = ?, items_json = ?, reglas_correccion_json = ?
+                WHERE code = ?
+            """, (nombre, siglas, categoria, desc, inst, json.dumps(opciones, ensure_ascii=False), json.dumps(items, ensure_ascii=False), json.dumps(reglas, ensure_ascii=False), code))
+
+    # 1. BDDQ
+    op_si_no = [
+        {"val": 0, "text": "No", "txt": "No", "valor": 0},
+        {"val": 1, "text": "Sí", "txt": "Sí", "valor": 1}
+    ]
+    items_bddq = [
+        {"id": 1, "num": 1, "texto": "¿Está usted muy preocupado/a por la apariencia de alguna(s) parte(s) de su cuerpo que considera especialmente poco atractiva(s) o defectuosa(s)?", "txt": "¿Está usted muy preocupado/a por la apariencia de alguna(s) parte(s) de su cuerpo que considera especialmente poco atractiva(s) o defectuosa(s)?", "subescala": "Preocupación", "tipo": "opcion", "opciones": op_si_no},
+        {"id": 2, "num": 2, "texto": "¿Piensa mucho en este(os) defecto(s) y desearía poder pensar menos en ello?", "txt": "¿Piensa mucho en este(os) defecto(s) y desearía poder pensar menos en ello?", "subescala": "Preocupación", "tipo": "opcion", "opciones": op_si_no},
+        {"id": 3, "num": 3, "texto": "¿Su preocupación principal respecto a su apariencia es ÚNICAMENTE no estar lo suficientemente delgado/a o sentir que está demasiado gordo/a?", "txt": "¿Su preocupación principal respecto a su apariencia es ÚNICAMENTE no estar lo suficientemente delgado/a o sentir que está demasiado gordo/a?", "subescala": "Diferencial TCA", "tipo": "opcion", "opciones": op_si_no},
+        {"id": 4, "num": 4, "texto": "¿Esta preocupación por su apariencia le ha causado frecuentemente mucha angustia, malestar o sufrimiento emocional?", "txt": "¿Esta preocupación por su apariencia le ha causado frecuentemente mucha angustia, malestar o sufrimiento emocional?", "subescala": "Interferencia", "tipo": "opcion", "opciones": op_si_no},
+        {"id": 5, "num": 5, "texto": "¿Esta preocupación ha interferido significativamente con su vida social, citas, salidas o relaciones con otras personas?", "txt": "¿Esta preocupación ha interferido significativamente con su vida social, citas, salidas o relaciones con otras personas?", "subescala": "Interferencia", "tipo": "opcion", "opciones": op_si_no},
+        {"id": 6, "num": 6, "texto": "¿Esta preocupación ha interferido significativamente con su trabajo, estudios o capacidad para cumplir con sus actividades diarias?", "txt": "¿Esta preocupación ha interferido significativamente con su trabajo, estudios o capacidad para cumplir con sus actividades diarias?", "subescala": "Interferencia", "tipo": "opcion", "opciones": op_si_no},
+        {"id": 7, "num": 7, "texto": "En promedio, ¿cuánto tiempo al día dedica a pensar en su(s) defecto(s) percibido(s) o a realizar conductas como mirarse al espejo, camuflarse, compararse o buscar aprobación?", "txt": "En promedio, ¿cuánto tiempo al día dedica a pensar en su(s) defecto(s) percibido(s) o a realizar conductas como mirarse al espejo, camuflarse, compararse o buscar aprobación?", "subescala": "Tiempo Diario", "tipo": "opcion", "opciones": [
+            {"val": 0, "text": "Menos de 1 hora al día", "txt": "Menos de 1 hora al día", "valor": 0},
+            {"val": 1, "text": "Entre 1 y 3 horas al día", "txt": "Entre 1 y 3 horas al día", "valor": 1},
+            {"val": 2, "text": "Más de 3 horas al día", "txt": "Más de 3 horas al día", "valor": 2}
+        ]}
+    ]
+    upsert_test(
+        'BDDQ',
+        'BDDQ — Cuestionario de Cribado de Trastorno Dismórfico Corporal (Phillips)',
+        'BDDQ',
+        'Imagen Corporal y Conducta Alimentaria',
+        'Cuestionario breve de cribado (Katharine A. Phillips; validado en Colombia y México) para detectar señales de alerta de Trastorno Dismórfico Corporal (TDC) y diferenciarlo de preocupación exclusiva por peso/TCA.',
+        'Por favor, responda con sinceridad a las siguientes 7 preguntas sobre cómo percibe su apariencia física y cuánto impacta en su vida diaria.',
+        op_si_no, items_bddq,
+        {"tipo": "cribado_phillips", "criterio_positivo": "Q1=1, Q2=1, (Q4|Q5|Q6)=1, Q7>=1, Q3=0"}
+    )
+
+    # 2. DCQ
+    op_dcq = [
+        {"val": 0, "text": "0 - Nada / En absoluto", "txt": "Nada / En absoluto", "valor": 0},
+        {"val": 1, "text": "1 - Igual que la mayoría de la gente", "txt": "Igual que la mayoría", "valor": 1},
+        {"val": 2, "text": "2 - Más que la mayoría de la gente", "txt": "Más que la mayoría", "valor": 2},
+        {"val": 3, "text": "3 - Mucho más que la mayoría de la gente", "txt": "Mucho más que la mayoría", "valor": 3}
+    ]
+    dcq_texts = [
+        "¿Alguna vez ha estado muy preocupado/a por algún aspecto de su apariencia física?",
+        "¿Se ha considerado alguna vez malformado/a o desfigurado/a en alguna parte de su cuerpo?",
+        "¿Ha considerado alguna vez que su cuerpo funciona mal de alguna forma (por ejemplo, mal olor corporal, sudoración excesiva, etc.)?",
+        "¿Ha consultado o sentido deseos de consultar a cirujanos estéticos, dermatólogos u otros médicos por estos defectos percibidos?",
+        "¿Le han dicho otras personas que usted es normal, pero a pesar de eso no logra creerles?",
+        "¿Ha dedicado mucho tiempo a preocuparse por un defecto en su apariencia o funcionamiento corporal?",
+        "¿Ha dedicado mucho tiempo a intentar cubrir, disimular u ocultar algún defecto percibido en su apariencia?"
+    ]
+    items_dcq = [{"id": i+1, "num": i+1, "texto": t, "txt": t, "subescala": "Preocupación Dismórfica", "tipo": "opcion"} for i, t in enumerate(dcq_texts)]
+    upsert_test(
+        'DCQ',
+        'DCQ — Cuestionario de Preocupación Dismórfica (Oosthuizen et al.)',
+        'DCQ',
+        'Imagen Corporal y Conducta Alimentaria',
+        'Escala breve de 7 ítems (Oosthuizen et al., 1998; validada en población hispana/LatAm, α = 0.80-0.88) que mide la severidad de preocupaciones dismórficas en un continuo (0-21 pts, corte sensible >= 9, estricto >= 14).',
+        'Indique en qué medida ha experimentado cada una de las siguientes situaciones en comparación con la mayoría de las personas.',
+        op_dcq, items_dcq,
+        {"escala": "0-3", "max": 21, "corte_sensible": 9, "corte_estricto": 14}
+    )
+
+    # 3. MDDI
+    op_mddi = [
+        {"val": 1, "text": "1 - Nunca", "txt": "Nunca", "valor": 1},
+        {"val": 2, "text": "2 - Raramente", "txt": "Raramente", "valor": 2},
+        {"val": 3, "text": "3 - A veces", "txt": "A veces", "valor": 3},
+        {"val": 4, "text": "4 - A menudo", "txt": "A menudo", "valor": 4},
+        {"val": 5, "text": "5 - Siempre", "txt": "Siempre", "valor": 5}
+    ]
+    mddi_texts = [
+        ("Creo que mi cuerpo es demasiado pequeño.", "Deseo de Tamaño"),
+        ("Uso ropa holgada para que la gente no pueda ver mi cuerpo.", "Intolerancia a la Apariencia"),
+        ("Odio mi cuerpo.", "Intolerancia a la Apariencia"),
+        ("Desearía poder volverme más musculoso/a.", "Deseo de Tamaño"),
+        ("Creo que mi pecho es demasiado pequeño.", "Deseo de Tamaño"),
+        ("Creo que mis piernas son demasiado delgadas.", "Deseo de Tamaño"),
+        ("Siento que tengo demasiada grasa corporal.", "Intolerancia a la Apariencia"),
+        ("Desearía que mis brazos fueran más grandes.", "Deseo de Tamaño"),
+        ("Me siento muy avergonzado/a cuando dejo que la gente vea mi cuerpo.", "Intolerancia a la Apariencia"),
+        ("Siento ansiedad cuando pierdo uno o más días de entrenamiento.", "Deterioro Funcional"),
+        ("Rechazo actividades sociales con amigos o familia debido a mi horario de entrenamiento.", "Deterioro Funcional"),
+        ("Me siento deprimido/a cuando pierdo uno o más días de entrenamiento.", "Deterioro Funcional"),
+        ("Pierdo oportunidades de conocer gente nueva debido a mi horario de entrenamiento.", "Deterioro Funcional")
+    ]
+    items_mddi = [{"id": i+1, "num": i+1, "texto": t, "txt": t, "subescala": sub, "tipo": "opcion"} for i, (t, sub) in enumerate(mddi_texts)]
+    upsert_test(
+        'MDDI',
+        'MDDI — Inventario de Dismorfia Muscular / Vigorexia (Hildebrandt / Compte)',
+        'MDDI',
+        'Imagen Corporal y Conducta Alimentaria',
+        'Inventario validado en Latinoamérica (Compte et al., Argentina; ω > 0.80) de 13 ítems que evalúa Deseo de Tamaño, Intolerancia a la Apariencia y Deterioro Funcional (corte clínico >= 39 puntos).',
+        'Indique con qué frecuencia experimenta cada uno de los siguientes pensamientos o conductas relacionados con su cuerpo y entrenamiento.',
+        op_mddi, items_mddi,
+        {"escala": "1-5", "min": 13, "max": 65, "corte_clinico": 39}
+    )
+
+    # 4. SCOFF
+    scoff_texts = [
+        "¿Se provoca el vómito porque se siente demasiado lleno/a?",
+        "¿Le preocupa haber perdido el control sobre la cantidad de comida que ingiere?",
+        "¿Ha perdido recientemente más de 6 kilogramos en un período de 3 meses?",
+        "¿Cree que está gordo/a aunque los demás digan que está demasiado delgado/a?",
+        "¿Diría que la comida domina su vida?"
+    ]
+    items_scoff = [{"id": i+1, "num": i+1, "texto": t, "txt": t, "subescala": "Cribado TCA", "tipo": "opcion"} for i, t in enumerate(scoff_texts)]
+    upsert_test(
+        'SCOFF',
+        'SCOFF — Cuestionario Breve de Cribado de Trastornos de la Conducta Alimentaria',
+        'SCOFF',
+        'Imagen Corporal y Conducta Alimentaria',
+        'Herramienta ultrarrápida de 5 preguntas Sí/No (Morgan et al., 1999; validada en Colombia, Chile, Perú y México) para detectar señales de alerta de TCA (punto de corte >= 2 respuestas afirmativas).',
+        'Responda Sí o No a las siguientes 5 preguntas breves sobre su relación actual con la alimentación y su cuerpo.',
+        op_si_no, items_scoff,
+        {"escala": "0-1", "max": 5, "corte_clinico": 2}
+    )
+
+    # 5. EAT-26
+    op_eat26 = [
+        {"val": 0, "text": "Nunca", "txt": "Nunca", "valor": 0},
+        {"val": 1, "text": "Raramente", "txt": "Raramente", "valor": 1},
+        {"val": 2, "text": "A veces", "txt": "A veces", "valor": 2},
+        {"val": 3, "text": "A menudo", "txt": "A menudo", "valor": 3},
+        {"val": 4, "text": "Muy a menudo", "txt": "Muy a menudo", "valor": 4},
+        {"val": 5, "text": "Siempre", "txt": "Siempre", "valor": 5}
+    ]
+    eat26_texts = [
+        ("Me aterroriza la idea de tener sobrepeso.", "Dieta"),
+        ("Evito comer cuando tengo hambre.", "Control Oral"),
+        ("Me preocupo mucho por la comida.", "Bulimia"),
+        ("He tenido atracones de comida en los que sentí que no podía parar.", "Bulimia"),
+        ("Corto mis alimentos en trozos muy pequeños.", "Control Oral"),
+        ("Conozco las calorías que tienen los alimentos que como.", "Dieta"),
+        ("Evito especialmente los alimentos con alto contenido de carbohidratos (pan, arroz, papas, etc.).", "Dieta"),
+        ("Siento que los demás preferirían que yo comiera más.", "Control Oral"),
+        ("Vomito después de haber comido.", "Bulimia"),
+        ("Me siento muy culpable después de comer.", "Dieta"),
+        ("Me preocupa el deseo de estar más delgado/a.", "Dieta"),
+        ("Pienso en quemar calorías cuando hago ejercicio.", "Dieta"),
+        ("Los demás piensan que estoy demasiado delgado/a.", "Control Oral"),
+        ("Me preocupa la idea de tener grasa en mi cuerpo.", "Dieta"),
+        ("Tardo más tiempo que los demás en terminar de comer.", "Control Oral"),
+        ("Evito los alimentos que contienen azúcar.", "Dieta"),
+        ("Como alimentos dietéticos o bajos en calorías.", "Dieta"),
+        ("Siento que la comida controla mi vida.", "Bulimia"),
+        ("Demuestro autocontrol en relación con la comida.", "Control Oral"),
+        ("Siento que los demás me presionan para que coma.", "Control Oral"),
+        ("Dedico demasiado tiempo y pensamientos a la comida.", "Bulimia"),
+        ("Me siento incómodo/a después de comer dulces.", "Dieta"),
+        ("Me comprometo a hacer dietas.", "Dieta"),
+        ("Me gusta sentir el estómago vacío.", "Dieta"),
+        ("Tengo el impulso de vomitar después de las comidas.", "Bulimia"),
+        ("Disfruto probando comidas nuevas y sabrosas.", "Bulimia (Inverso)")
+    ]
+    items_eat26 = [{"id": i+1, "num": i+1, "texto": t, "txt": t, "subescala": sub, "tipo": "opcion"} for i, (t, sub) in enumerate(eat26_texts)]
+    upsert_test(
+        'EAT-26',
+        'EAT-26 — Test de Actitudes Alimentarias (Garner et al.)',
+        'EAT-26',
+        'Imagen Corporal y Conducta Alimentaria',
+        'Cuestionario estándar de tamizaje de TCA (Garner et al., 1982; ampliamente validado en Colombia, México, Argentina, Chile y Perú). 26 ítems en 3 factores: Dieta, Bulimia/Preocupación por la Comida y Control Oral (corte clínico >= 20 pts).',
+        'Lea cuidadosamente cada afirmación y marque la opción que mejor describa la frecuencia con que le ocurre.',
+        op_eat26, items_eat26,
+        {"baremacion": "garner_000123", "item_inverso": 26, "max": 78, "corte_clinico": 20}
+    )
+
+    # 6. BSQ (34 ítems)
+    op_bsq = [
+        {"val": 1, "text": "1 - Nunca", "txt": "Nunca", "valor": 1},
+        {"val": 2, "text": "2 - Es raro / Raramente", "txt": "Raramente", "valor": 2},
+        {"val": 3, "text": "3 - A veces", "txt": "A veces", "valor": 3},
+        {"val": 4, "text": "4 - A menudo", "txt": "A menudo", "valor": 4},
+        {"val": 5, "text": "5 - Muy a menudo", "txt": "Muy a menudo", "valor": 5},
+        {"val": 6, "text": "6 - Siempre", "txt": "Siempre", "valor": 6}
+    ]
+    bsq_texts = [
+        "Cuando se aburre, ¿se preocupa por su figura?",
+        "¿Ha estado tan preocupado/a por su figura que ha pensado que debería ponerse a dieta?",
+        "¿Ha pensado que sus muslos, caderas o glúteos son demasiado grandes en proporción al resto de su cuerpo?",
+        "¿Ha tenido miedo de engordar o ponerse más gordo/a?",
+        "¿Le ha preocupado que su piel o carne no sea lo suficientemente firme?",
+        "Sentirse lleno/a (por ejemplo, después de una gran comida), ¿le ha hecho sentirse gordo/a?",
+        "¿Se ha sentido tan mal con su figura que ha llegado a llorar?",
+        "¿Ha evitado correr o hacer ejercicio por miedo a que su piel/carne se mueva o tiemble?",
+        "Estar con personas delgadas, ¿le ha hecho tomar conciencia o preocuparse por su figura?",
+        "¿Le ha preocupado que sus muslos se ensanchen cuando se sienta?",
+        "El solo hecho de comer una pequeña cantidad de alimento, ¿le ha hecho sentirse gordo/a?",
+        "Al fijarse en la figura de otras personas, ¿la ha comparado con la suya desfavorablemente?",
+        "Pensar en su figura, ¿ha interferido en su capacidad para concentrarse (al ver TV, leer o conversar)?",
+        "Estar desnudo/a (por ejemplo, al bañarse), ¿le ha hecho sentirse gordo/a?",
+        "¿Ha evitado llevar ropa que marque especialmente su figura?",
+        "¿Se ha imaginado cortando partes carnosas o con grasa de su cuerpo?",
+        "Comer dulces, pasteles u otros alimentos altos en calorías, ¿le ha hecho sentirse gordo/a?",
+        "¿Ha dejado de ir a eventos sociales (como fiestas) porque se sentía mal con su figura?",
+        "¿Se ha sentido excesivamente grande o redondeado/a?",
+        "¿Se ha sentido avergonzado/a de su propio cuerpo?",
+        "La preocupación por su figura, ¿le ha llevado a ponerse a dieta?",
+        "¿Se ha sentido más contento/a con su figura cuando tiene el estómago vacío (por ejemplo, en la mañana)?",
+        "¿Ha pensado que la figura que tiene se debe a su falta de autocontrol?",
+        "¿Le ha preocupado que otras personas vean rollitos o grasa alrededor de su cintura o abdomen?",
+        "¿Ha sentido que no es justo que otras personas sean más delgadas que usted?",
+        "¿Ha vomitado para sentirse más delgado/a?",
+        "Cuando está en compañía de otros, ¿le ha preocupado ocupar demasiado espacio (en un sofá o transporte)?",
+        "¿Le ha preocupado que su piel tenga aspecto de «piel de naranja» o celulitis?",
+        "Verse reflejado/a en un espejo o escaparate, ¿le ha hecho sentirse mal con su figura?",
+        "¿Se ha pellizcado zonas de su cuerpo para comprobar cuánta grasa tiene?",
+        "¿Ha evitado situaciones donde la gente pudiera ver su cuerpo (piscinas, playas, vestidores)?",
+        "¿Ha tomado laxantes para sentirse más delgado/a?",
+        "¿Se ha sentido especialmente consciente de su figura al estar en compañía de otras personas?",
+        "La preocupación por su figura, ¿le ha hecho pensar que debería hacer ejercicio?"
+    ]
+    items_bsq = [{"id": i+1, "num": i+1, "texto": t, "txt": t, "subescala": "Imagen Corporal", "tipo": "opcion"} for i, t in enumerate(bsq_texts)]
+    upsert_test(
+        'BSQ',
+        'BSQ — Cuestionario de Figura Corporal (Body Shape Questionnaire - 34 ítems)',
+        'BSQ',
+        'Imagen Corporal y Conducta Alimentaria',
+        'Escala de 34 ítems (Cooper et al., 1987; validada en México, Colombia y Argentina, α > 0.90) que mide insatisfacción corporal, miedo a engordar y evitación en las últimas 4 semanas (<81 normal, 81-110 leve, 111-140 moderada, >140 extrema).',
+        'Indique con qué frecuencia se ha sentido de la siguiente manera respecto a su aspecto físico durante las ÚLTIMAS 4 SEMANAS.',
+        op_bsq, items_bsq,
+        {"escala": "1-6", "min": 34, "max": 204, "cortes": {"normal": "<81", "leve": "81-110", "moderada": "111-140", "extrema": ">140"}}
+    )
+
+    # 7. EDE-Q 6.0 (28 ítems - últimos 28 días)
+    op_edeq_dias = [
+        {"val": 0, "text": "0 - Ningún día", "txt": "Ningún día", "valor": 0},
+        {"val": 1, "text": "1 - 1 a 5 días", "txt": "1-5 días", "valor": 1},
+        {"val": 2, "text": "2 - 6 a 12 días", "txt": "6-12 días", "valor": 2},
+        {"val": 3, "text": "3 - 13 a 15 días", "txt": "13-15 días", "valor": 3},
+        {"val": 4, "text": "4 - 16 a 22 días", "txt": "16-22 días", "valor": 4},
+        {"val": 5, "text": "5 - 23 a 27 días", "txt": "23-27 días", "valor": 5},
+        {"val": 6, "text": "6 - Todos los días", "txt": "Todos los días", "valor": 6}
+    ]
+    op_edeq_freq = [
+        {"val": 0, "text": "0 veces (Ninguna)", "txt": "0 veces", "valor": 0},
+        {"val": 2, "text": "1 a 3 veces", "txt": "1-3 veces", "valor": 2},
+        {"val": 5, "text": "4 a 7 veces", "txt": "4-7 veces", "valor": 5},
+        {"val": 11, "text": "8 a 14 veces", "txt": "8-14 veces", "valor": 11},
+        {"val": 18, "text": "15 o más veces", "txt": "15+ veces", "valor": 18}
+    ]
+    op_edeq_intensidad = [
+        {"val": 0, "text": "0 - Nada en absoluto", "txt": "Nada en absoluto", "valor": 0},
+        {"val": 1, "text": "1 - Muy poco", "txt": "Muy poco", "valor": 1},
+        {"val": 2, "text": "2 - Ligeramente", "txt": "Ligeramente", "valor": 2},
+        {"val": 3, "text": "3 - Moderadamente", "txt": "Moderadamente", "valor": 3},
+        {"val": 4, "text": "4 - Bastante", "txt": "Bastante", "valor": 4},
+        {"val": 5, "text": "5 - Mucho", "txt": "Mucho", "valor": 5},
+        {"val": 6, "text": "6 - Muchísimo / Extremadamente", "txt": "Extremadamente", "valor": 6}
+    ]
+    op_edeq_secreto = [
+        {"val": 0, "text": "0 - Ninguna vez", "txt": "Ninguna vez", "valor": 0},
+        {"val": 1, "text": "1 - Pocas veces", "txt": "Pocas veces", "valor": 1},
+        {"val": 2, "text": "2 - Menos de la mitad de las veces", "txt": "Menos de la mitad", "valor": 2},
+        {"val": 3, "text": "3 - La mitad de las veces", "txt": "La mitad", "valor": 3},
+        {"val": 4, "text": "4 - Más de la mitad de las veces", "txt": "Más de la mitad", "valor": 4},
+        {"val": 5, "text": "5 - Casi todas las veces", "txt": "Casi siempre", "valor": 5},
+        {"val": 6, "text": "6 - Todas las veces", "txt": "Todas las veces", "valor": 6}
+    ]
+
+    edeq_specs = [
+        (1, "¿Ha intentado deliberadamente limitar la cantidad de comida que ingiere para influir en su figura o peso?", "Restricción", op_edeq_dias),
+        (2, "¿Ha pasado largos períodos de tiempo (8 horas o más despierto/a) sin comer nada para influir en su figura o peso?", "Restricción", op_edeq_dias),
+        (3, "¿Ha intentado excluir de su dieta alimentos que le gustan para influir en su figura o peso?", "Restricción", op_edeq_dias),
+        (4, "¿Ha intentado seguir reglas estrictas respecto a su alimentación (ej. límite de calorías) para influir en su figura o peso?", "Restricción", op_edeq_dias),
+        (5, "¿Ha tenido un deseo definido de tener el estómago completamente vacío con el objetivo de influir en su figura o peso?", "Restricción", op_edeq_dias),
+        (6, "¿Ha tenido un deseo definido de tener un abdomen totalmente plano?", "Preocupación Figura", op_edeq_dias),
+        (7, "Pensar en la comida, comer o en calorías, ¿le ha dificultado mucho concentrarse en cosas que le interesan?", "Preocupación Comida", op_edeq_dias),
+        (8, "Pensar en su figura o peso, ¿le ha dificultado mucho concentrarse en cosas que le interesan?", "Preocupación Figura/Peso", op_edeq_dias),
+        (9, "¿Ha tenido miedo claro de perder el control sobre su alimentación?", "Preocupación Comida", op_edeq_dias),
+        (10, "¿Ha tenido miedo claro de poder aumentar de peso?", "Preocupación Figura", op_edeq_dias),
+        (11, "¿Se ha sentido gordo/a?", "Preocupación Figura", op_edeq_dias),
+        (12, "¿Ha tenido un fuerte deseo de perder peso?", "Preocupación Peso", op_edeq_dias),
+        (13, "En los últimos 28 días, ¿cuántas veces ha comido lo que otras personas considerarían una cantidad inusualmente grande de comida?", "Conductas (28 días)", op_edeq_freq),
+        (14, "En esas ocasiones, ¿cuántas veces tuvo la sensación de haber perdido el control sobre su alimentación (atracones)?", "Conductas (28 días)", op_edeq_freq),
+        (15, "En los últimos 28 días, ¿en cuántos DÍAS ocurrieron episodios de comer en exceso con sensación de pérdida de control?", "Conductas (28 días)", op_edeq_freq),
+        (16, "En los últimos 28 días, ¿cuántas veces se provocó el vómito como medio para controlar su figura o peso?", "Conductas (28 días)", op_edeq_freq),
+        (17, "En los últimos 28 días, ¿cuántas veces tomó laxantes como medio para controlar su figura o peso?", "Conductas (28 días)", op_edeq_freq),
+        (18, "En los últimos 28 días, ¿cuántas veces hizo ejercicio de forma intensa o compulsiva para controlar su peso, figura o quemar calorías?", "Conductas (28 días)", op_edeq_freq),
+        (19, "En los últimos 28 días, ¿en cuántos días ha comido a escondidas o en secreto?", "Preocupación Comida", op_edeq_dias),
+        (20, "¿En qué proporción de las veces que ha comido se ha sentido culpable (sintió que hizo algo malo) por el efecto en su peso o figura?", "Preocupación Comida", op_edeq_secreto),
+        (21, "En los últimos 28 días, ¿qué tan preocupado/a ha estado de que otras personas lo/la vean comer?", "Preocupación Comida", op_edeq_intensidad),
+        (22, "¿En qué medida ha influido su PESO en cómo piensa o se juzga a sí mismo/a como persona?", "Preocupación Peso", op_edeq_intensidad),
+        (23, "¿En qué medida ha influido su FIGURA CORPORAL en cómo piensa o se juzga a sí mismo/a como persona?", "Preocupación Figura", op_edeq_intensidad),
+        (24, "¿Cuánto le molestaría si se le pidiera pesarse una vez a la semana (ni más ni menos) durante las próximas 4 semanas?", "Preocupación Peso", op_edeq_intensidad),
+        (25, "¿Qué tan insatisfecho/a ha estado con su PESO?", "Preocupación Peso", op_edeq_intensidad),
+        (26, "¿Qué tan insatisfecho/a ha estado con su FIGURA CORPORAL?", "Preocupación Figura", op_edeq_intensidad),
+        (27, "¿Qué tan incómodo/a se ha sentido al ver su cuerpo (en el espejo, en un escaparate, al desvestirse o bañarse)?", "Preocupación Figura", op_edeq_intensidad),
+        (28, "¿Qué tan incómodo/a se ha sentido de que otros vean su figura o cuerpo (en vestidores, piscinas o con ropa ajustada)?", "Preocupación Figura", op_edeq_intensidad)
+    ]
+    items_edeq = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub, "tipo": "opcion", "opciones": ops} for n, t, sub, ops in edeq_specs]
+    upsert_test(
+        'EDE-Q',
+        'EDE-Q 6.0 — Cuestionario de Examen de Trastornos de la Conducta Alimentaria (Fairburn)',
+        'EDE-Q',
+        'Imagen Corporal y Conducta Alimentaria',
+        'Cuestionario estándar de oro de 28 ítems (Fairburn & Beglin; validado en México UNAM, Chile y Argentina) sobre los últimos 28 días. Evalúa Restricción, Preocupación por Comida, Figura y Peso + frecuencia de atracones/purgas.',
+        'Las siguientes preguntas se refieren ÚNICAMENTE a las últimas 4 semanas (últimos 28 días). Por favor, lea cada pregunta cuidadosamente y marque la respuesta que mejor refleje su experiencia.',
+        op_edeq_dias, items_edeq,
+        {"escala_actitudinal": "0-6", "corte_cribado": 2.8, "corte_severo": 4.0, "subescalas": ["Restricción", "Preocupación Comida", "Preocupación Figura", "Preocupación Peso"]}
+    )
+
     db.commit()

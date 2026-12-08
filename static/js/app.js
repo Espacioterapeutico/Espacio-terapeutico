@@ -867,6 +867,99 @@ var testsCatalogDatabase = [
         instrucciones: 'Responda a las 8 preguntas sobre patrones de consumo de cannabis durante los últimos 6 meses. Tiempo estimado: 3-5 minutos.'
     },
 
+    // 9C. IMAGEN CORPORAL, DISMORFIA (TDC) Y CONDUCTA ALIMENTARIA (TCA)
+    {
+        code: 'BDDQ',
+        name: 'BDDQ — Cuestionario de Cribado de Trastorno Dismórfico Corporal (Phillips)',
+        siglas: 'BDDQ',
+        cat: 'Imagen Corporal y Conducta Alimentaria',
+        desc: 'Cuestionario breve de cribado (Katharine A. Phillips; validado en Colombia y México) de 7 ítems para detectar Trastorno Dismórfico Corporal (TDC), impacto cotidiano y diagnóstico diferencial con TCA.',
+        autor: 'Katharine A. Phillips, M.D.',
+        poblacion: 'Adolescentes y Adultos (15+ años)',
+        validez: 'α = 0.89 (LatAm) | Cribado positivo oficial de alta sensibilidad',
+        itemsCount: 7,
+        isPhysical: false,
+        instrucciones: 'Responda con sinceridad las 7 preguntas sobre preocupación por la apariencia física, tiempo diario dedicado e interferencia cotidiana. Tiempo estimado: 2-3 minutos.'
+    },
+    {
+        code: 'DCQ',
+        name: 'DCQ — Cuestionario de Preocupación Dismórfica (Oosthuizen et al.)',
+        siglas: 'DCQ',
+        cat: 'Imagen Corporal y Conducta Alimentaria',
+        desc: 'Escala breve unidimensional de 7 ítems (Oosthuizen et al., 1998; validada en población hispanohablante y latinoamericana) que evalúa la severidad de preocupaciones dismórficas y conductas de camuflaje.',
+        autor: 'P. Oosthuizen, T. Lambert & D. Castle (1998)',
+        poblacion: 'Adolescentes y Adultos (15+ años)',
+        validez: 'α = 0.80–0.88 | Corte sensible ≥ 9 | Corte clínico estricto ≥ 14 (0-21 pts)',
+        itemsCount: 7,
+        isPhysical: false,
+        instrucciones: 'Indique en qué medida ha experimentado cada situación en comparación con la mayoría de las personas (escala 0 a 3). Tiempo estimado: 2-3 minutos.'
+    },
+    {
+        code: 'MDDI',
+        name: 'MDDI — Inventario de Dismorfia Muscular / Vigorexia (Hildebrandt / Compte)',
+        siglas: 'MDDI',
+        cat: 'Imagen Corporal y Conducta Alimentaria',
+        desc: 'Inventario de 13 ítems validado en Latinoamérica (Compte et al., Argentina) para evaluar Dismorfia Muscular en 3 dimensiones: Deseo de Tamaño, Intolerancia a la Apariencia y Deterioro Funcional.',
+        autor: 'Hildebrandt et al. (2004) / Validación LatAm: Compte et al.',
+        poblacion: 'Adolescentes y Adultos (16+ años)',
+        validez: 'ω > 0.80 | Punto de corte clínico ≥ 39 pts (13-65 pts)',
+        itemsCount: 13,
+        isPhysical: false,
+        instrucciones: 'Seleccione con qué frecuencia experimenta cada pensamiento o conducta vinculada a su cuerpo y entrenamiento (1=Nunca a 5=Siempre). Tiempo estimado: 3-5 minutos.'
+    },
+    {
+        code: 'SCOFF',
+        name: 'SCOFF — Cuestionario Breve de Cribado de TCA (Morgan et al.)',
+        siglas: 'SCOFF',
+        cat: 'Imagen Corporal y Conducta Alimentaria',
+        desc: 'Cuestionario ultrarrápido de 5 preguntas Sí/No (Morgan et al., 1999; validado en Colombia, Chile, Perú y México) para tamizaje inicial de Trastornos de la Conducta Alimentaria.',
+        autor: 'John F. Morgan et al. (1999)',
+        poblacion: 'Adolescentes y Adultos (14+ años)',
+        validez: 'Cribado rápido validado en LatAm | Punto de corte ≥ 2 respuestas afirmativas',
+        itemsCount: 5,
+        isPhysical: false,
+        instrucciones: 'Responda Sí o No a las 5 preguntas breves sobre relación con la comida y percepción corporal. Tiempo estimado: 1-2 minutos.'
+    },
+    {
+        code: 'EAT-26',
+        name: 'EAT-26 — Test de Actitudes Alimentarias (Garner et al.)',
+        siglas: 'EAT-26',
+        cat: 'Imagen Corporal y Conducta Alimentaria',
+        desc: 'Instrumento de tamizaje de TCA más validado en Latinoamérica (Colombia, México, Argentina, Chile y Perú). 26 ítems en 3 factores: Dieta, Bulimia/Preocupación por la Comida y Control Oral.',
+        autor: 'David M. Garner et al. (1982)',
+        poblacion: 'Adolescentes y Adultos (14+ años)',
+        validez: 'Baremación oficial Garner (0-78 pts) | Punto de corte clínico ≥ 20',
+        itemsCount: 26,
+        isPhysical: false,
+        instrucciones: 'Marque la frecuencia con que experimenta cada actitud o conducta alimentaria (Nunca a Siempre). Tiempo estimado: 5-8 minutos.'
+    },
+    {
+        code: 'BSQ',
+        name: 'BSQ — Cuestionario de Figura Corporal (Body Shape Questionnaire - 34 ítems)',
+        siglas: 'BSQ',
+        cat: 'Imagen Corporal y Conducta Alimentaria',
+        desc: 'Escala clásica de 34 ítems (Cooper et al., 1987; validada en México, Colombia y Argentina) que mide insatisfacción con la silueta, miedo a engordar y evitación corporal en las últimas 4 semanas.',
+        autor: 'Peter J. Cooper et al. (1987)',
+        poblacion: 'Adolescentes y Adultos (15+ años)',
+        validez: 'α > 0.90 | <81 Normal | 81-110 Leve | 111-140 Moderada | >140 Extrema',
+        itemsCount: 34,
+        isPhysical: false,
+        instrucciones: 'Indique con qué frecuencia se ha sentido así respecto a su figura corporal durante las últimas 4 semanas (1=Nunca a 6=Siempre). Tiempo estimado: 8-10 minutos.'
+    },
+    {
+        code: 'EDE-Q',
+        name: 'EDE-Q 6.0 — Cuestionario de Examen de Trastornos de la Conducta Alimentaria',
+        siglas: 'EDE-Q',
+        cat: 'Imagen Corporal y Conducta Alimentaria',
+        desc: 'Evaluación estándar de oro de 28 ítems (Fairburn & Beglin; validado en México UNAM, Chile y Argentina) sobre los últimos 28 días: Restricción, Preocupación por Comida, Figura y Peso + frecuencia de atracones/purgas.',
+        autor: 'Christopher G. Fairburn & Sarah J. Beglin (2008)',
+        poblacion: 'Adolescentes y Adultos (15+ años)',
+        validez: 'Subescalas 0-6 | Corte cribado ≥ 2.80 | Corte clínico severo ≥ 4.00',
+        itemsCount: 28,
+        isPhysical: false,
+        instrucciones: 'Responda pensando únicamente en los últimos 28 días (4 semanas) sobre hábitos alimentarios, figura, peso y episodios conductuales. Tiempo estimado: 8-12 minutos.'
+    },
+
     // 10. ADULTO MAYOR / PSICOGERONTOLOGÍA
     {
         code: 'AtAS',
@@ -33616,7 +33709,14 @@ function selectTestForApplication(testCode) {
         'SPIN': 'SPIN — Inventario de Fobia Social (17 ítems)',
         'LSAS-SR': 'LSAS-SR — Escala de Ansiedad Social de Liebowitz (48 reactivos)',
         'CAST': 'CAST — Escala de Despistaje de Consumo Problemático de Cannabis (6 ítems)',
-        'CUDIT-R': 'CUDIT-R — Test de Identificación de Trastornos por Consumo de Cannabis Revisado (8 ítems)'
+        'CUDIT-R': 'CUDIT-R — Test de Identificación de Trastornos por Consumo de Cannabis Revisado (8 ítems)',
+        'BDDQ': 'BDDQ — Cuestionario de Cribado de Trastorno Dismórfico Corporal (7 ítems)',
+        'DCQ': 'DCQ — Cuestionario de Preocupación Dismórfica (7 ítems)',
+        'MDDI': 'MDDI — Inventario de Dismorfia Muscular / Vigorexia (13 ítems)',
+        'SCOFF': 'SCOFF — Cuestionario Breve de Cribado de TCA (5 ítems)',
+        'EAT-26': 'EAT-26 — Test de Actitudes Alimentarias (26 ítems)',
+        'BSQ': 'BSQ — Cuestionario de Figura Corporal (34 ítems)',
+        'EDE-Q': 'EDE-Q 6.0 — Examen de Trastornos de la Conducta Alimentaria (28 ítems)',
     };
 
     const testDataFound = (typeof testsCatalogDatabase !== 'undefined' && Array.isArray(testsCatalogDatabase))

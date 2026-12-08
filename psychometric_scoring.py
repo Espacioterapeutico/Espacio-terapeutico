@@ -2142,6 +2142,34 @@ def calculate_test_scoring(test_code, answers, patient_info=None, db=None):
     elif code in ('ADOS-2-M4', 'ADOS-M4', 'ADOS-2', 'ADOS2', 'ADOS'):
         return process_ados2_mod4_scoring(answers)
 
+    # 41. BDDQ (Cribado Trastorno Dismórfico Corporal - Phillips)
+    elif code in ('BDDQ', 'BDDQ-AS', 'BDDQ-DV', 'TDC-BDDQ'):
+        return process_bddq_scoring(answers)
+
+    # 42. DCQ (Dysmorphic Concern Questionnaire - Oosthuizen)
+    elif code in ('DCQ', 'TDC-DCQ'):
+        return process_dcq_scoring(answers)
+
+    # 43. MDDI (Muscle Dysmorphic Disorder Inventory - Hildebrandt / Compte)
+    elif code in ('MDDI', 'MDDI-13', 'DISMORFIA-MUSCULAR'):
+        return process_mddi_scoring(answers)
+
+    # 44. SCOFF (Cribado Breve de TCA - Morgan)
+    elif code in ('SCOFF', 'TCA-SCOFF'):
+        return process_scoff_scoring(answers)
+
+    # 45. EAT-26 (Eating Attitudes Test-26 - Garner)
+    elif code in ('EAT-26', 'EAT26', 'EAT'):
+        return process_eat26_scoring(answers)
+
+    # 46. BSQ (Body Shape Questionnaire - 34 ítems - Cooper)
+    elif code in ('BSQ', 'BSQ-34', 'BSQ34'):
+        return process_bsq_scoring(answers)
+
+    # 47. EDE-Q (Eating Disorder Examination Questionnaire 6.0 - Fairburn)
+    elif code in ('EDE-Q', 'EDEQ', 'EDE-Q-6', 'EDEQ-6'):
+        return process_edeq_scoring(answers)
+
     # Fallback genérico
     else:
         try:
@@ -2436,3 +2464,538 @@ def process_ados2_mod4_scoring(answers):
     return float(total_alg), subscales_dict, classification, interpretation
 
 
+
+
+# =========================================================================
+# 41. BDDQ (BODY DYSMORPHIC DISORDER QUESTIONNAIRE - K. PHILLIPS)
+# =========================================================================
+def process_bddq_scoring(answers):
+    """
+    BDDQ (Body Dysmorphic Disorder Questionnaire - Katharine A. Phillips).
+    Cribado rápido de TDC (validado en Colombia y México).
+    Ítems:
+      1: ¿Está muy preocupado/a por la apariencia de alguna(s) parte(s) de su cuerpo que considera poco atractiva(s)? (0=No, 1=Sí)
+      2: ¿Piensa mucho en estos defectos y desearía poder pensar menos en ellos? (0=No, 1=Sí)
+      3: ¿Su preocupación principal es únicamente no estar lo suficientemente delgado/a o estar demasiado gordo/a? (0=No, 1=Sí -> diferencial TCA)
+      4: ¿Esta preocupación le causa malestar, angustia o sufrimiento significativo? (0=No, 1=Sí)
+      5: ¿Interfiere con su vida social, relaciones o actividades cotidianas? (0=No, 1=Sí)
+      6: ¿Interfiere con su trabajo, estudios o desempeño diario? (0=No, 1=Sí)
+      7: ¿Cuánto tiempo al día dedica a pensar en su apariencia o realizar rituales (espejo, camuflaje, comprobar)? (0=<1h, 1=1-3h, 2=>3h)
+    Criterio oficial Phillips:
+      Positivo para TDC si: Q1=1 AND Q2=1 AND (Q4=1 OR Q5=1 OR Q6=1) AND Q7>=1 AND Q3=0.
+      Si Q3=1 con criterios positivos: Alerta diferencial hacia TCA (Trastorno de Conducta Alimentaria).
+    """
+    ans_map = _extract_answer_map(answers)
+    q1 = ans_map.get(1, 0)
+    q2 = ans_map.get(2, 0)
+    q3_peso = ans_map.get(3, 0)
+    q4 = ans_map.get(4, 0)
+    q5 = ans_map.get(5, 0)
+    q6 = ans_map.get(6, 0)
+    q7_tiempo = ans_map.get(7, 0)
+
+    has_preocupacion = (q1 >= 1 and q2 >= 1)
+    has_deterioro = (q4 >= 1 or q5 >= 1 or q6 >= 1)
+    has_tiempo = (q7_tiempo >= 1)
+    impacto_count = (1 if q4 >= 1 else 0) + (1 if q5 >= 1 else 0) + (1 if q6 >= 1 else 0)
+
+    total_score = float((1 if q1 >= 1 else 0) + (1 if q2 >= 1 else 0) + impacto_count + q7_tiempo)
+
+    if has_preocupacion and has_deterioro and has_tiempo and q3_peso == 0:
+        classification = "Cribado Positivo para Probable Trastorno Dismórfico Corporal (TDC)"
+        alerta = "severo"
+        criterio = "Cumple todos los criterios de cribado BDDQ de Phillips (preocupación + malestar/interferencia + >= 1h/día, no restringido solo al peso)."
+    elif has_preocupacion and has_deterioro and has_tiempo and q3_peso >= 1:
+        classification = "Cribado Positivo con Foco Exclusivo en Peso/Figura (Evaluar Diferencial TCA)"
+        alerta = "moderado"
+        criterio = "Presenta preocupación intensa e impacto diario, pero centrado únicamente en el peso/figura; se recomienda evaluar TCA (EAT-26 / EDE-Q / BSQ)."
+    elif has_preocupacion and (has_deterioro or has_tiempo):
+        classification = "Preocupación Corporal Subclínica / En Riesgo"
+        alerta = "leve"
+        criterio = "Existen indicadores de preocupación por la apariencia con impacto parcial, sin completar el cribado positivo pleno."
+    else:
+        classification = "Cribado Negativo para TDC"
+        alerta = "normal"
+        criterio = "Sin indicadores significativos de Trastorno Dismórfico Corporal."
+
+    tiempo_lbl = {0: "Menos de 1 hora/día", 1: "Entre 1 y 3 horas/día", 2: "Más de 3 horas/día"}.get(q7_tiempo, "No especificado")
+
+    subscales_dict = {
+        "Preocupación por Defectos Percibidos (Ítems 1-2)": {
+            "pd": f"{(1 if q1 >= 1 else 0) + (1 if q2 >= 1 else 0)} / 2",
+            "baremo": "Requiere 2/2 (Sí en ambos)",
+            "nivel": "Presente" if has_preocupacion else "Ausente / Parcial",
+            "criterio": "Preocupación recurrente y difícil de controlar por rasgos físicos" if has_preocupacion else "Sin preocupación intrusiva marcada",
+            "alerta": "severo" if has_preocupacion else "normal"
+        },
+        "Malestar e Interferencia Funcional (Ítems 4-6)": {
+            "pd": f"{impacto_count} / 3 áreas",
+            "baremo": "Criterio clínico >= 1 área afectada",
+            "nivel": "Significativo" if has_deterioro else "Sin interferencia",
+            "criterio": "Impacto en malestar emocional, vida social o desempeño laboral/académico" if has_deterioro else "Sin deterioro funcional reportado",
+            "alerta": "severo" if impacto_count >= 2 else ("moderado" if impacto_count == 1 else "normal")
+        },
+        "Tiempo Diario Dedicado (Ítem 7)": {
+            "pd": tiempo_lbl,
+            "baremo": "Umbral clínico >= 1 hora/día",
+            "nivel": "Clínicamente Elevado" if has_tiempo else "Bajo (< 1h)",
+            "criterio": "Cumple criterio temporal DSM-5 (>= 1 hora diaria)" if has_tiempo else "Por debajo del umbral temporal",
+            "alerta": "severo" if q7_tiempo >= 2 else ("moderado" if q7_tiempo == 1 else "normal")
+        },
+        "Criterio Diferencial Peso/Figura (Ítem 3)": {
+            "pd": "Sí (foco en peso)" if q3_peso >= 1 else "No (rasgos específicos)",
+            "baremo": "Descarte de TCA exclusivo",
+            "nivel": "Orientar a evaluación TCA" if q3_peso >= 1 else "Compatible con TDC",
+            "criterio": "Si el foco es solo peso/grasa corporal, descartar primero un TCA" if q3_peso >= 1 else "Preocupación no limitada al peso corporal",
+            "alerta": "moderado" if q3_peso >= 1 else "normal"
+        }
+    }
+
+    interpretation = (
+        f"INFORME DE CRIBADO BDDQ (BODY DYSMORPHIC DISORDER QUESTIONNAIRE — PHILLIPS):\n"
+        f"• Resultado del Cribado: {classification}.\n"
+        f"• Tiempo diario dedicado a la apariencia: {tiempo_lbl}.\n"
+        f"• Áreas de impacto reportadas: {impacto_count} de 3.\n"
+        f"• Criterio Clínico: {criterio}\n\n"
+        f"Nota Clínica: El BDDQ es un instrumento de tamizaje altamente sensible. Un resultado positivo debe confirmarse mediante entrevista clínica diagnóstica según criterios DSM-5."
+    )
+    return total_score, subscales_dict, classification, interpretation
+
+
+# =========================================================================
+# 42. DCQ (DYSMORPHIC CONCERN QUESTIONNAIRE - OOSTHUIZEN ET AL., 1998)
+# =========================================================================
+def process_dcq_scoring(answers):
+    """
+    DCQ - Dysmorphic Concern Questionnaire (Oosthuizen et al., 1998).
+    7 ítems, escala 0 a 3 (Total 0 a 21 puntos).
+    Puntos de corte clínicos:
+      0 - 8: Preocupación dismórfica baja / dentro de límites normativos
+      9 - 13: Preocupación dismórfica moderada / cribado sensible positivo (>= 9)
+      14 - 21: Preocupación dismórfica severa / alta probabilidad de TDC (>= 14)
+    """
+    ans_map = _extract_answer_map(answers)
+    total = sum(ans_map.get(i, 0) for i in range(1, 8))
+
+    if total >= 14:
+        classification = "Preocupación Dismórfica Severa (Alta Probabilidad de TDC)"
+        alerta = "severo"
+        criterio = "Supera el punto de corte estricto (>= 14). Alta probabilidad clínica de Trastorno Dismórfico Corporal."
+    elif total >= 9:
+        classification = "Preocupación Dismórfica Clínicamente Significativa (Cribado Positivo)"
+        alerta = "moderado"
+        criterio = "Supera el punto de corte sensible (>= 9). Se recomienda exploración clínica dirigida a TDC."
+    elif total >= 5:
+        classification = "Preocupación Corporal Leve / Subclínica"
+        alerta = "leve"
+        criterio = "Insatisfacción o autoobservación moderada sin alcanzar umbral clínico de dismorfia."
+    else:
+        classification = "Sin Preocupación Dismórfica Significativa"
+        alerta = "normal"
+        criterio = "Puntuación dentro de parámetros normativos esperables."
+
+    subscales_dict = {
+        "Puntuación Global DCQ (7 ítems)": {
+            "pd": f"{total} / 21",
+            "baremo": "Corte sensible >= 9 | Corte clínico estricto >= 14",
+            "nivel": classification,
+            "criterio": criterio,
+            "alerta": alerta
+        }
+    }
+
+    interpretation = (
+        f"INFORME PSICOMÉTRICO DCQ (DYSMORPHIC CONCERN QUESTIONNAIRE):\n"
+        f"• Puntuación Total: {total} / 21 puntos.\n"
+        f"• Clasificación Clínica: {classification}.\n"
+        f"• Interpretación: {criterio}"
+    )
+    return float(total), subscales_dict, classification, interpretation
+
+
+# =========================================================================
+# 43. MDDI (MUSCLE DYSMORPHIC DISORDER INVENTORY - HILDEBRANDT / COMPTE)
+# =========================================================================
+def process_mddi_scoring(answers):
+    """
+    MDDI (Muscle Dysmorphic Disorder Inventory - Hildebrandt et al., 2004; validación argentina Compte et al.).
+    13 ítems, escala Likert 1 (Nunca) a 5 (Siempre). Total: 13 a 65 puntos.
+    Subescalas:
+      - Deseo de Tamaño (Drive for Size): ítems 1, 4, 5, 6, 8 (5 a 25)
+      - Intolerancia a la Apariencia (Appearance Intolerance): ítems 2, 3, 7, 9 (4 a 20)
+      - Deterioro Funcional (Functional Impairment): ítems 10, 11, 12, 13 (4 a 20)
+    Punto de corte clínico oficial: >= 39 puntos (riesgo clínico de Dismorfia Muscular).
+    """
+    ans_map = _extract_answer_map(answers)
+    dfs_items = [1, 4, 5, 6, 8]
+    ai_items = [2, 3, 7, 9]
+    fi_items = [10, 11, 12, 13]
+
+    dfs = sum(ans_map.get(i, 1) for i in dfs_items)
+    ai = sum(ans_map.get(i, 1) for i in ai_items)
+    fi = sum(ans_map.get(i, 1) for i in fi_items)
+    total = dfs + ai + fi
+
+    if total >= 39:
+        classification = "Riesgo Clínico Elevado de Dismorfia Muscular (MDDI >= 39)"
+        alerta = "severo"
+        criterio = "Supera el punto de corte clínico (>= 39). Presencia significativa de sintomatología compatible con Dismorfia Muscular."
+    elif total >= 31:
+        classification = "Sintomatología Moderada / Zona de Riesgo de Dismorfia Muscular"
+        alerta = "moderado"
+        criterio = "Preocupación marcada por la musculatura y rigidez en el entrenamiento en zona límite."
+    else:
+        classification = "Sin Indicadores Clínicos de Dismorfia Muscular (< 31)"
+        alerta = "normal"
+        criterio = "Relación con la musculatura y el ejercicio dentro de rangos esperables."
+
+    subscales_dict = {
+        "Deseo de Tamaño Muscular (Drive for Size)": {
+            "pd": f"{dfs} / 25",
+            "baremo": "Elevado >= 16",
+            "nivel": "Elevado" if dfs >= 16 else ("Moderado" if dfs >= 12 else "Normal"),
+            "criterio": "Deseo intenso de mayor volumen muscular o percepción de ser demasiado pequeño" if dfs >= 16 else "Parámetros habituales",
+            "alerta": "severo" if dfs >= 16 else ("moderado" if dfs >= 12 else "normal")
+        },
+        "Intolerancia a la Apariencia": {
+            "pd": f"{ai} / 20",
+            "baremo": "Elevado >= 13",
+            "nivel": "Elevado" if ai >= 13 else ("Moderado" if ai >= 10 else "Normal"),
+            "criterio": "Rechazo, ansiedad o evitación de exponer el cuerpo" if ai >= 13 else "Parámetros habituales",
+            "alerta": "severo" if ai >= 13 else ("moderado" if ai >= 10 else "normal")
+        },
+        "Deterioro Funcional": {
+            "pd": f"{fi} / 20",
+            "baremo": "Elevado >= 13",
+            "nivel": "Elevado" if fi >= 13 else ("Moderado" if fi >= 10 else "Normal"),
+            "criterio": "Interferencia del entrenamiento con la vida social, laboral o bienestar emocional" if fi >= 13 else "Parámetros habituales",
+            "alerta": "severo" if fi >= 13 else ("moderado" if fi >= 10 else "normal")
+        },
+        "Puntuación Total MDDI": {
+            "pd": f"{total} / 65",
+            "baremo": "Punto de corte clínico >= 39",
+            "nivel": classification,
+            "criterio": criterio,
+            "alerta": alerta
+        }
+    }
+
+    interpretation = (
+        f"INFORME PSICOMÉTRICO MDDI (INVENTARIO DE DISMORFIA MUSCULAR):\n"
+        f"• Puntuación Total: {total} / 65 puntos (Punto de corte clínico >= 39).\n"
+        f"• Clasificación: {classification}.\n"
+        f"• Desglose por Factores: Deseo de Tamaño ({dfs}/25), Intolerancia a la Apariencia ({ai}/20), Deterioro Funcional ({fi}/20).\n\n"
+        f"Conclusión Clínica: {criterio}"
+    )
+    return float(total), subscales_dict, classification, interpretation
+
+
+# =========================================================================
+# 44. SCOFF (CRIBADO BREVE DE TCA - MORGAN ET AL., 1999)
+# =========================================================================
+def process_scoff_scoring(answers):
+    """
+    SCOFF (Morgan et al., 1999; validado en Colombia y Latinoamérica).
+    5 preguntas dicotómicas (0=No, 1=Sí). Total: 0 a 5.
+    Punto de corte oficial: >= 2 respuestas 'Sí' indica probable TCA.
+    """
+    ans_map = _extract_answer_map(answers)
+    total = sum(1 for i in range(1, 6) if ans_map.get(i, 0) >= 1)
+
+    if total >= 2:
+        classification = "Cribado Positivo para Probable TCA (SCOFF >= 2)"
+        alerta = "severo"
+        criterio = "Supera el umbral de tamizaje (>= 2 respuestas afirmativas). Se recomienda evaluación diagnóstica ampliada (EAT-26 / EDE-Q y entrevista clínica)."
+    elif total == 1:
+        classification = "Señal de Alerta Aislada (SCOFF = 1)"
+        alerta = "leve"
+        criterio = "No alcanza el punto de corte positivo, pero se sugiere indagar el indicador afirmativo en entrevista."
+    else:
+        classification = "Cribado Negativo para TCA (SCOFF = 0)"
+        alerta = "normal"
+        criterio = "Sin indicadores de alerta en el tamizaje rápido de conducta alimentaria."
+
+    subscales_dict = {
+        "Puntuación Total SCOFF (5 ítems)": {
+            "pd": f"{total} / 5",
+            "baremo": "Punto de corte clínico >= 2",
+            "nivel": classification,
+            "criterio": criterio,
+            "alerta": alerta
+        }
+    }
+
+    interpretation = (
+        f"INFORME DE TAMIZAJE SCOFF (TRASTORNOS DE LA CONDUCTA ALIMENTARIA):\n"
+        f"• Respuestas Afirmativas: {total} / 5 (Corte positivo >= 2).\n"
+        f"• Clasificación: {classification}.\n"
+        f"• Recomendación: {criterio}"
+    )
+    return float(total), subscales_dict, classification, interpretation
+
+
+# =========================================================================
+# 45. EAT-26 (EATING ATTITUDES TEST-26 - GARNER ET AL., 1982)
+# =========================================================================
+def process_eat26_scoring(answers):
+    """
+    EAT-26 (Garner et al., 1982; validado en Colombia, México, Argentina, Chile y Perú).
+    26 ítems Likert (valores crudos 0=Nunca, 1=Raramente, 2=A veces, 3=A menudo, 4=Muy a menudo, 5=Siempre).
+    Baremación oficial Garner:
+      - Ítems 1 a 25: 0,1,2 -> 0 pts | 3 -> 1 pt | 4 -> 2 pts | 5 -> 3 pts
+      - Ítem 26 (inverso): 5,4,3 -> 0 pts | 2 -> 1 pt | 1 -> 2 pts | 0 -> 3 pts
+    Subescalas:
+      - Dieta (13 ítems): 1, 6, 7, 10, 11, 12, 14, 16, 17, 22, 23, 24, 25 (0 a 39)
+      - Bulimia y Preocupación por la Comida (6 ítems): 3, 4, 9, 18, 21, 26 (0 a 18)
+      - Control Oral (7 ítems): 2, 5, 8, 13, 15, 19, 20 (0 a 21)
+    Total: 0 a 78 puntos. Punto de corte oficial: >= 20 puntos.
+    """
+    ans_map = _extract_answer_map(answers)
+
+    def score_item(num):
+        raw = ans_map.get(num, 0)
+        if num == 26:
+            # Inverso: Nunca(0)=3, Raramente(1)=2, A veces(2)=1, A menudo/Muy a menudo/Siempre=0
+            return {0: 3, 1: 2, 2: 1}.get(raw, 0)
+        else:
+            # Directo: Siempre(5)=3, Muy a menudo(4)=2, A menudo(3)=1, resto=0
+            return {5: 3, 4: 2, 3: 1}.get(raw, 0)
+
+    dieta_items = [1, 6, 7, 10, 11, 12, 14, 16, 17, 22, 23, 24, 25]
+    bulimia_items = [3, 4, 9, 18, 21, 26]
+    control_items = [2, 5, 8, 13, 15, 19, 20]
+
+    dieta = sum(score_item(i) for i in dieta_items)
+    bulimia = sum(score_item(i) for i in bulimia_items)
+    control = sum(score_item(i) for i in control_items)
+    total = dieta + bulimia + control
+
+    if total >= 20:
+        classification = "Riesgo Clínico Significativo de TCA (EAT-26 >= 20)"
+        alerta = "severo"
+        criterio = "Supera el punto de corte oficial de Garner (>= 20). Alta presencia de actitudes alimentarias de riesgo; se recomienda entrevista clínica diagnóstica."
+    elif total >= 12:
+        classification = "Actitudes Alimentarias en Zona de Alerta / Subclínico (12-19 pts)"
+        alerta = "moderado"
+        criterio = "Presencia moderada de preocupación por dietas o control alimentario sin alcanzar el punto de corte diagnóstico."
+    else:
+        classification = "Bajo Riesgo de Conducta Alimentaria Disfuncional (< 12 pts)"
+        alerta = "normal"
+        criterio = "Actitudes hacia la alimentación dentro de parámetros esperables."
+
+    subscales_dict = {
+        "Dieta y Restricción (13 ítems)": {
+            "pd": f"{dieta} / 39",
+            "baremo": "Elevado >= 12",
+            "nivel": "Elevado" if dieta >= 12 else ("Moderado" if dieta >= 7 else "Normal"),
+            "criterio": "Evitación de alimentos calóricos y preocupación por adelgazar" if dieta >= 12 else "Parámetros habituales",
+            "alerta": "severo" if dieta >= 12 else ("moderado" if dieta >= 7 else "normal")
+        },
+        "Bulimia y Preocupación por la Comida (6 ítems)": {
+            "pd": f"{bulimia} / 18",
+            "baremo": "Elevado >= 6",
+            "nivel": "Elevado" if bulimia >= 6 else ("Moderado" if bulimia >= 3 else "Normal"),
+            "criterio": "Pensamientos intrusivos sobre comida, atracones o impulsos purgativos" if bulimia >= 6 else "Parámetros habituales",
+            "alerta": "severo" if bulimia >= 6 else ("moderado" if bulimia >= 3 else "normal")
+        },
+        "Control Oral (7 ítems)": {
+            "pd": f"{control} / 21",
+            "baremo": "Elevado >= 6",
+            "nivel": "Elevado" if control >= 6 else ("Moderado" if control >= 3 else "Normal"),
+            "criterio": "Autocontrol rígido sobre la ingesta y percepción de presión externa para comer" if control >= 6 else "Parámetros habituales",
+            "alerta": "severo" if control >= 6 else ("moderado" if control >= 3 else "normal")
+        },
+        "Puntuación Global EAT-26": {
+            "pd": f"{total} / 78",
+            "baremo": "Punto de corte oficial >= 20",
+            "nivel": classification,
+            "criterio": criterio,
+            "alerta": alerta
+        }
+    }
+
+    interpretation = (
+        f"INFORME PSICOMÉTRICO EAT-26 (EATING ATTITUDES TEST — GARNER):\n"
+        f"• Puntuación Total: {total} / 78 puntos (Corte clínico >= 20).\n"
+        f"• Clasificación: {classification}.\n"
+        f"• Subescalas: Dieta ({dieta}/39), Bulimia y Preocupación por la Comida ({bulimia}/18), Control Oral ({control}/21).\n\n"
+        f"Conclusión Clínica: {criterio}"
+    )
+    return float(total), subscales_dict, classification, interpretation
+
+
+# =========================================================================
+# 46. BSQ (BODY SHAPE QUESTIONNAIRE - 34 ÍTEMS - COOPER ET AL., 1987)
+# =========================================================================
+def process_bsq_scoring(answers):
+    """
+    BSQ (Body Shape Questionnaire - 34 ítems - Cooper et al., 1987; validado en México, Colombia y Argentina).
+    Escala Likert 1 (Nunca) a 6 (Siempre). Total: 34 a 204 puntos.
+    Puntos de corte oficiales (Cooper & Taylor):
+      < 81: Sin preocupación por la imagen corporal
+      81 - 110: Preocupación leve por la imagen corporal
+      111 - 140: Preocupación moderada por la imagen corporal
+      > 140: Preocupación extrema / clínicamente severa
+    """
+    ans_map = _extract_answer_map(answers)
+    total = sum(ans_map.get(i, 1) for i in range(1, 35))
+
+    if total > 140:
+        classification = "Preocupación Extrema por la Imagen Corporal (> 140 pts)"
+        alerta = "severo"
+        criterio = "Insatisfacción corporal severa con alto malestar emocional y conductas de evitación; fuerte marcador de vulnerabilidad a TCA."
+    elif total >= 111:
+        classification = "Preocupación Moderada por la Imagen Corporal (111-140 pts)"
+        alerta = "moderado"
+        criterio = "Insatisfacción significativa con la silueta que impacta la autoestima y relación con el cuerpo."
+    elif total >= 81:
+        classification = "Preocupación Leve por la Imagen Corporal (81-110 pts)"
+        alerta = "leve"
+        criterio = "Incomodidad corporal leve o situacional sin deterioro clínico severo."
+    else:
+        classification = "Sin Preocupación Significativa por la Imagen Corporal (< 81 pts)"
+        alerta = "normal"
+        criterio = "Relación con la imagen y figura corporal dentro de parámetros saludables."
+
+    subscales_dict = {
+        "Puntuación Global BSQ (34 ítems)": {
+            "pd": f"{total} / 204",
+            "baremo": "<81 Normal | 81-110 Leve | 111-140 Moderada | >140 Extrema",
+            "nivel": classification,
+            "criterio": criterio,
+            "alerta": alerta
+        }
+    }
+
+    interpretation = (
+        f"INFORME PSICOMÉTRICO BSQ (CUESTIONARIO DE FIGURA CORPORAL — 34 ÍTEMS):\n"
+        f"• Puntuación Total: {total} / 204 puntos.\n"
+        f"• Clasificación Clínica: {classification}.\n"
+        f"• Interpretación: {criterio}"
+    )
+    return float(total), subscales_dict, classification, interpretation
+
+
+# =========================================================================
+# 47. EDE-Q (EATING DISORDER EXAMINATION QUESTIONNAIRE 6.0 - FAIRBURN)
+# =========================================================================
+def process_edeq_scoring(answers):
+    """
+    EDE-Q 6.0 (Fairburn & Beglin, 2008; validado en México UNAM, Chile y Argentina).
+    28 ítems evaluando los últimos 28 días:
+      - 22 ítems actitudinales (escala 0 a 6) agrupados en 4 subescalas (promedio 0.00 a 6.00):
+          * Restricción (5 ítems): 1, 2, 3, 4, 5
+          * Preocupación por la Comida (5 ítems): 7, 9, 19, 20, 21
+          * Preocupación por la Figura (8 ítems): 6, 8, 10, 11, 23, 26, 27, 28
+          * Preocupación por el Peso (5 ítems): 8, 12, 22, 24, 25
+      - 6 ítems conductuales de frecuencia en los últimos 28 días (13-18):
+          13: Episodios de comer en exceso
+          14: Episodios con sensación de pérdida de control (atracones)
+          15: Días con atracones
+          16: Episodios de vómito autoinducido
+          17: Episodios de uso de laxantes
+          18: Episodios de ejercicio compulsivo para controlar peso/figura
+      - Puntuación Global: promedio de las 4 subescalas (0.00 a 6.00).
+        Corte clínico comunitario >= 2.80 | Corte clínico severo >= 4.00.
+    """
+    ans_map = _extract_answer_map(answers)
+
+    def avg_items(idxs):
+        vals = [ans_map.get(i, 0) for i in idxs]
+        return round(sum(vals) / len(vals), 2) if vals else 0.0
+
+    restriccion = avg_items([1, 2, 3, 4, 5])
+    comida = avg_items([7, 9, 19, 20, 21])
+    figura = avg_items([6, 8, 10, 11, 23, 26, 27, 28])
+    peso = avg_items([8, 12, 22, 24, 25])
+    global_score = round((restriccion + comida + figura + peso) / 4.0, 2)
+
+    # Conductas de frecuencia (ítems 13-18)
+    atracones_control = ans_map.get(14, 0)
+    vomito = ans_map.get(16, 0)
+    laxantes = ans_map.get(17, 0)
+    ejercicio_comp = ans_map.get(18, 0)
+    has_purga_o_atracon = (atracones_control >= 4 or vomito >= 1 or laxantes >= 1 or ejercicio_comp >= 4)
+
+    if global_score >= 4.0 or (global_score >= 2.8 and has_purga_o_atracon):
+        classification = "Psicopatología Alimentaria Clínicamente Significativa (EDE-Q Elevado)"
+        alerta = "severo"
+        criterio = "Supera el umbral clínico de gravedad del EDE-Q (o combina puntuación elevada con conductas de atracón/purga en los últimos 28 días)."
+    elif global_score >= 2.8 or has_purga_o_atracon:
+        classification = "Riesgo Clínico Moderado de TCA (EDE-Q >= 2.8 / Conductas de Alerta)"
+        alerta = "moderado"
+        criterio = "Supera el punto de corte de cribado comunitario (>= 2.8) o reporta episodios conductuales relevantes en los últimos 28 días."
+    elif global_score >= 1.8:
+        classification = "Preocupación Alimentaria o Corporal Leve"
+        alerta = "leve"
+        criterio = "Indicadores leves de restricción o preocupación por peso/figura sin alcanzar umbral clínico."
+    else:
+        classification = "Dentro de Parámetros Normativos (EDE-Q Bajo)"
+        alerta = "normal"
+        criterio = "Sin indicadores significativos de psicopatología alimentaria en los últimos 28 días."
+
+    def sub_lvl(val):
+        if val >= 4.0: return "Clínicamente Elevado", "severo"
+        if val >= 2.8: return "Moderado / Alerta", "moderado"
+        if val >= 1.8: return "Leve", "leve"
+        return "Normal", "normal"
+
+    r_lvl, r_al = sub_lvl(restriccion)
+    c_lvl, c_al = sub_lvl(comida)
+    f_lvl, f_al = sub_lvl(figura)
+    p_lvl, p_al = sub_lvl(peso)
+
+    subscales_dict = {
+        "Restricción Alimentaria (Ítems 1-5)": {
+            "pd": f"{restriccion:.2f} / 6.00",
+            "baremo": "Alerta >= 2.80 | Severo >= 4.00",
+            "nivel": r_lvl,
+            "criterio": "Intentos deliberados de limitar la ingesta, ayunos o reglas dietéticas rígidas",
+            "alerta": r_al
+        },
+        "Preocupación por la Comida (Ítems 7,9,19-21)": {
+            "pd": f"{comida:.2f} / 6.00",
+            "baremo": "Alerta >= 2.80 | Severo >= 4.00",
+            "nivel": c_lvl,
+            "criterio": "Pensamientos intrusivos sobre calorías, miedo a perder el control y culpa al comer",
+            "alerta": c_al
+        },
+        "Preocupación por la Figura (8 ítems)": {
+            "pd": f"{figura:.2f} / 6.00",
+            "baremo": "Alerta >= 2.80 | Severo >= 4.00",
+            "nivel": f_lvl,
+            "criterio": "Importancia excesiva de la silueta en la autovaloración y malestar corporal",
+            "alerta": f_al
+        },
+        "Preocupación por el Peso (5 ítems)": {
+            "pd": f"{peso:.2f} / 6.00",
+            "baremo": "Alerta >= 2.80 | Severo >= 4.00",
+            "nivel": p_lvl,
+            "criterio": "Deseo intenso de perder peso e impacto del peso en la autoestima",
+            "alerta": p_al
+        },
+        "Conductas de Riesgo (Últimos 28 días)": {
+            "pd": f"Atracones: {atracones_control} | Vómito: {vomito} | Laxantes: {laxantes} | Ejerc. comp.: {ejercicio_comp}",
+            "baremo": "Frecuencia reportada en últimos 28 días",
+            "nivel": "Presencia de Conductas Compensatorias/Atracón" if has_purga_o_atracon else "Sin conductas frecuentes",
+            "criterio": "Requiere exploración clínica inmediata de frecuencia e impacto médico" if has_purga_o_atracon else "Sin conductas purgativas o atracones frecuentes",
+            "alerta": "severo" if (vomito >= 1 or laxantes >= 1) else ("moderado" if has_purga_o_atracon else "normal")
+        },
+        "Puntuación Global EDE-Q": {
+            "pd": f"{global_score:.2f} / 6.00",
+            "baremo": "Cribado >= 2.80 | Clínico Severo >= 4.00",
+            "nivel": classification,
+            "criterio": criterio,
+            "alerta": alerta
+        }
+    }
+
+    interpretation = (
+        f"INFORME PSICOMÉTRICO EDE-Q 6.0 (EATING DISORDER EXAMINATION QUESTIONNAIRE — 28 DÍAS):\n"
+        f"• Puntuación Global: {global_score:.2f} / 6.00.\n"
+        f"• Clasificación Clínica: {classification}.\n"
+        f"• Subescalas: Restricción ({restriccion:.2f}), Preocupación Comida ({comida:.2f}), Preocupación Figura ({figura:.2f}), Preocupación Peso ({peso:.2f}).\n"
+        f"• Frecuencia Conductual (28 días): Atracones con pérdida de control={atracones_control}, Vómito={vomito}, Laxantes={laxantes}, Ejercicio compulsivo={ejercicio_comp}.\n\n"
+        f"Conclusión Clínica: {criterio}"
+    )
+    return float(global_score), subscales_dict, classification, interpretation
