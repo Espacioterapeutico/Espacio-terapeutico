@@ -419,8 +419,9 @@ def make_wa_http_request(method, endpoint, json_data=None, timeout=60, user_id=N
     url = f"{WHATSAPP_SERVICE_URL.rstrip('/')}/{endpoint.lstrip('/')}"
     
     # 🔒 CANDADO UNIVERSAL DE DEDUPLICACIÓN
+    lock_key_acquired = None
     if method.upper() == 'POST':
-        acquired, _ = check_and_acquire_wa_lock(endpoint, json_data, bypass_dedup=bypass_dedup)
+        acquired, lock_key_acquired = check_and_acquire_wa_lock(endpoint, json_data, bypass_dedup=bypass_dedup)
         if not acquired:
             return MockDeduplicatedResponse("Mensaje idéntico bloqueado por candado de deduplicación")
 
@@ -445,12 +446,34 @@ def make_wa_http_request(method, endpoint, json_data=None, timeout=60, user_id=N
         if 'options' not in json_data:
             json_data['options'] = {'linkPreview': False}
 
+    def _release_dedup_lock():
+        if not lock_key_acquired:
+            return
+        try:
+            _db_rel = get_raw_db()
+            _db_rel.execute("DELETE FROM whatsapp_dedup_locks WHERE lock_key = ?", (lock_key_acquired,))
+            _db_rel.commit()
+            _db_rel.close()
+        except Exception:
+            pass
+
     s = requests.Session()
     s.trust_env = False
     if method.upper() == 'GET':
         return s.get(url, params=params, headers=headers, timeout=timeout)
     else:
-        return s.post(url, json=json_data, params=params, headers=headers, timeout=timeout)
+        try:
+            resp = s.post(url, json=json_data, params=params, headers=headers, timeout=timeout)
+            # Si Render estaba despertando (502/503/504), reintentar una vez tras breve pausa
+            if resp.status_code in (502, 503, 504):
+                time.sleep(3)
+                resp = s.post(url, json=json_data, params=params, headers=headers, timeout=timeout)
+            if resp.status_code != 200:
+                _release_dedup_lock()
+            return resp
+        except Exception:
+            _release_dedup_lock()
+            raise
 
 @notificaciones_bp.route('/api/whatsapp/sync-session', methods=['GET', 'POST', 'DELETE'])
 def handle_whatsapp_session_sync():
@@ -649,6 +672,7 @@ def admin_message_templates_render():
     try:
         cursor.execute("""
             SELECT a.id, a.paciente_id, a.fecha, a.hora, a.hora_paciente, a.tipo_consulta,
+                   a.token_confirmacion,
                    p.nombres, p.apellidos, p.telefono, p.zona_horaria
             FROM agenda_finanzas a
             JOIN pacientes p ON a.paciente_id = p.id
@@ -658,6 +682,19 @@ def admin_message_templates_render():
         if not appt:
             return jsonify({'error': 'Cita no encontrada.'}), 404
         appt = dict(appt)
+
+        # Garantizar token de confirmación único para la cita
+        import secrets
+        token_conf = (appt.get('token_confirmacion') or '').strip()
+        if not token_conf:
+            token_conf = secrets.token_urlsafe(16)
+            try:
+                cursor.execute("UPDATE agenda_finanzas SET token_confirmacion = ? WHERE id = ?", (token_conf, appt['id']))
+                db.commit()
+            except Exception:
+                pass
+        domain_host = get_public_base_url()
+        link_confirmacion = f"{domain_host}/cita/confirmar/{token_conf}"
             
         key = f"msg_{template_type}"
         psic_key = f"{key}_{user_id}"
@@ -669,7 +706,9 @@ def admin_message_templates_render():
         template = row['valor'] if row else ""
         
         if not template:
-            if template_type == 'agendada':
+            if template_type == 'confirmacion':
+                template = "Hola {nombre}, espero te encuentres muy bien. Te escribo para confirmar nuestra próxima sesión agendada para el *{fecha}* a las *{hora}* en modalidad *{modalidad}*.\n\n📍 *Confirma, reprograma o cancela tu cita aquí:*\n{link_confirmacion}\n\n¡Gracias!"
+            elif template_type == 'agendada':
                 template = "Hola {nombre}, se ha agendado exitosamente tu sesión para el *{fecha}* a las *{hora}* en modalidad *{modalidad}*. ¡Nos vemos pronto!"
             elif template_type == 'cancelacion_no_conf':
                 template = "Saludos *{nombre}*, espero estés bien. No he recibido tu confirmación de la cita para el *{fecha}* a las *{hora}*, por ende procedemos a cancelarla. En caso de que desees volver a agendar:\n{link_agendar}"
@@ -741,9 +780,14 @@ def admin_message_templates_render():
                                    .replace("{compromisos}", tareas)\
                                    .replace("{link_agendar}", link_agendar)\
                                    .replace("{link_reagendar}", link_agendar)\
-                                   .replace("{slug_link}", link_agendar)
+                                   .replace("{slug_link}", link_agendar)\
+                                   .replace("{link_confirmacion}", link_confirmacion)\
+                                   .replace("{enlace_confirmacion}", link_confirmacion)\
+                                   .replace("{link_cita}", link_confirmacion)
         if psic_name:
             rendered_message = rendered_message.replace("{psicologo}", psic_name).replace("{terapeuta}", psic_name)
+        if template_type == 'confirmacion' and link_confirmacion not in rendered_message:
+            rendered_message = rendered_message.rstrip() + f"\n\n📍 *Confirma o gestiona tu cita aquí:*\n{link_confirmacion}"
                                    
         phone_cleaned = "".join([c for c in appt['telefono'] or "" if c.isdigit()])
         if phone_cleaned and not phone_cleaned.startswith("58") and len(phone_cleaned) == 10:
