@@ -307,11 +307,12 @@ except Exception:
     pass
 
 class MockDeduplicatedResponse:
-    """Respuesta simulada exitosa cuando un mensaje duplicado es bloqueado por el candado."""
+    """Respuesta simulada cuando un mensaje duplicado es bloqueado por el candado."""
     def __init__(self, message="Mensaje idéntico bloqueado por candado de deduplicación"):
         self.status_code = 200
         self.ok = True
-        self.text = json.dumps({'status': 'duplicate_blocked', 'message': message, 'success': True})
+        self.is_deduplicated = True
+        self.text = json.dumps({'status': 'duplicate_blocked', 'message': message, 'success': False, 'deduplicated': True})
     def json(self):
         return {'status': 'duplicate_blocked', 'message': 'Mensaje idéntico bloqueado por candado de deduplicación', 'success': True}
 
@@ -1299,11 +1300,13 @@ def _execute_whatsapp_reminders_inner(db=None):
             print(f"[CRON-WA]   Llamando make_wa_http_request POST /send phone={c_phone} user_id={psych_id} url={WHATSAPP_SERVICE_URL}", flush=True)
             r = make_wa_http_request('POST', '/send', json_data={'phone': c_phone, 'text': mensaje_texto}, timeout=45, user_id=psych_id)
             print(f"[CRON-WA]   Respuesta de Render: status_code={r.status_code if r else 'None'}, body={r.text[:300] if r else 'None'}", flush=True)
-            if r and r.status_code == 200:
+            if r and r.status_code == 200 and not getattr(r, 'is_deduplicated', False):
                 cursor.execute("UPDATE agenda_finanzas SET confirmacion_enviada_wa = 1 WHERE id = ?", (cita['id'],))
                 db.commit()
                 enviados_confirmaciones.append({'cita_id': cita['id'], 'paciente': pat_name, 'phone': phone, 'tipo': 'confirmacion'})
                 print(f"[CRON-WA]   OK: Confirmación ENVIADA con éxito a {pat_name}", flush=True)
+            elif r and getattr(r, 'is_deduplicated', False):
+                print(f"[CRON-WA]   OMITIDO (candado dedup activo, NO se marca como enviado): {pat_name}", flush=True)
             else:
                 err_msg = f'HTTP {r.status_code if r else "None"}'
                 if r:
@@ -1407,10 +1410,12 @@ def _execute_whatsapp_reminders_inner(db=None):
                 from routes_herramientas import clean_phone_number
                 c_phone = clean_phone_number(phone)
                 r = make_wa_http_request('POST', '/send', json_data={'phone': c_phone, 'text': mensaje_texto}, timeout=45, user_id=psych_id)
-                if r and r.status_code == 200:
+                if r and r.status_code == 200 and not getattr(r, 'is_deduplicated', False):
                     cursor.execute("UPDATE agenda_finanzas SET recordatorio_enviado_wa = 1 WHERE id = ?", (cita['id'],))
                     db.commit()
                     enviados_recordatorios.append({'cita_id': cita['id'], 'paciente': pat_name, 'phone': phone, 'tipo': 'recordatorio'})
+                elif r and getattr(r, 'is_deduplicated', False):
+                    print(f"[CRON-WA]   Recordatorio omitido por candado dedup (NO se marca enviado): {pat_name}", flush=True)
                 else:
                     err_msg = 'Timeout de microservicio'
                     if r:
