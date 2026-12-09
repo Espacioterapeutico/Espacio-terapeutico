@@ -4423,11 +4423,17 @@ async function fetchAvailableHours(dateStr) {
                     const therapistDate = isoVal.substring(0, 10);
                     const therapistHour = slotObj.hora_literal || isoVal.substring(11, 16);
                     
+                    const currentSelectedMod = (modalitySelect && modalitySelect.value) ? modalitySelect.value : 'Online';
+                    const slotModList = Array.isArray(slotObj.modalidades) && slotObj.modalidades.length > 0
+                        ? slotObj.modalidades
+                        : [slotObj.modalidad || currentSelectedMod];
                     localSlots.push({
                         displayTime: localTimeStr,
                         valFecha: therapistDate,
                         valHora: therapistHour,
-                        modalidades: slotObj.modalidades || ['Online']
+                        modalidad: slotObj.modalidad || slotModList[0] || currentSelectedMod,
+                        perfilId: slotObj.perfil_id || slotObj.id || '',
+                        modalidades: slotModList
                     });
                 }
             });
@@ -4471,23 +4477,16 @@ async function fetchAvailableHours(dateStr) {
                     patHoraInput.dataset.horaPaciente = converted.timeStr;
                     document.getElementById('pat-submit-req-btn').disabled = false;
                     
-                    // Actualizar dinámicamente las opciones de modalidad permitidas para esta hora
+                    // Mantener las opciones de modalidad del selector sin sobreescribirlas con 'Online'
                     const modSelect = document.getElementById('pat-req-modalidad');
-                    const prevVal = modSelect.value;
-                    modSelect.innerHTML = '';
-                    slot.modalidades.forEach(m => {
-                        const opt = document.createElement('option');
-                        opt.value = m;
-                        opt.textContent = m;
-                        if (window.cachedPatientModalidadesMap && window.cachedPatientModalidadesMap[m]) {
-                            opt.dataset.desc = window.cachedPatientModalidadesMap[m].descripcion || '';
-                        }
-                        modSelect.appendChild(opt);
-                    });
-                    if (prevVal) {
-                        const match = slot.modalidades.find(m => m.trim().toLowerCase() === prevVal.trim().toLowerCase());
-                        if (match) {
-                            modSelect.value = match;
+                    if (modSelect && slot.modalidad) {
+                        const targetLower = slot.modalidad.trim().toLowerCase();
+                        const existingOpt = Array.from(modSelect.options).find(o =>
+                            (slot.perfilId && o.dataset.profileId && String(o.dataset.profileId) === String(slot.perfilId)) ||
+                            o.value.trim().toLowerCase() === targetLower
+                        );
+                        if (existingOpt) {
+                            modSelect.value = existingOpt.value;
                         }
                     }
                     if (typeof updatePatientBookingModalityDescription === 'function') {
