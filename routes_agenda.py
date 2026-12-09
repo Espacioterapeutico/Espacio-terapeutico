@@ -1440,6 +1440,32 @@ def update_agenda_event_status(event_id):
         elif estado == 'Confirmada':
             updates.append("confirmada = 1")
             _update_google_calendar_status_bg(event_id, 'confirmada')
+
+        # Si se está confirmando una cita (desde Centro de Confirmaciones o Dashboard),
+        # reactivarla si estaba cancelada/reprogramada y reiniciar su estado de evolución
+        if (confirmada is not None and int(confirmada) == 1) or estado == 'Confirmada':
+            prev_estado_pago = str(cita.get('estado_pago') or '').strip()
+            was_cancelled_or_reprog = prev_estado_pago.lower().startswith('cancelada') or prev_estado_pago.lower() == 'reprogramada'
+            if was_cancelled_or_reprog and (estado_pago is None or str(estado_pago).strip() == ''):
+                updates.append("estado_pago = 'Agendada'")
+                updates.append("control_uso = 'No consumida'")
+                try:
+                    if not cita.get('monto') or float(cita.get('monto') or 0) == 0.0:
+                        _m_rest, _mon_rest = get_appointment_fee(cursor, cita['paciente_id'], cita.get('creado_por_user_id') or session.get('user_id') or 1, cita.get('tipo_consulta'))
+                        if _m_rest and float(_m_rest) > 0:
+                            updates.append("monto = ?")
+                            params.append(_m_rest)
+                            updates.append("moneda = ?")
+                            params.append(_mon_rest)
+                except Exception:
+                    pass
+            try:
+                cursor.execute("PRAGMA table_info(agenda_finanzas)")
+                _af_cols = {c[1] for c in cursor.fetchall()}
+                if 'descartar_evolucion' in _af_cols:
+                    updates.append("descartar_evolucion = 0")
+            except Exception:
+                pass
         
     if not updates:
         return jsonify({'success': True, 'message': 'Sin cambios'}), 200
@@ -1447,10 +1473,27 @@ def update_agenda_event_status(event_id):
     params.append(event_id)
     sql = f"UPDATE agenda_finanzas SET {', '.join(updates)} WHERE id = ?"
     cursor.execute(sql, params)
-    db.commit()
-    
+
     is_confirming = (confirmada == 1 or estado == 'Confirmada')
     is_cancelling = bool(target_cancellation)
+
+    if is_confirming:
+        # Eliminar notas automáticas de cancelación/reprogramación en sesiones para que vuelva a aparecer
+        # en Próximas Consultas y habilite el botón de Evolucionar (sin tocar evoluciones reales 'Realizada')
+        try:
+            cursor.execute("""
+                DELETE FROM sesiones
+                WHERE agenda_id = ?
+                  AND (estado IS NULL OR LOWER(TRIM(estado)) != 'realizada')
+            """, (event_id,))
+        except Exception as _del_ses_err:
+            print("Aviso al reiniciar evolución en confirmación:", _del_ses_err)
+        try:
+            cursor.execute("DELETE FROM citas_canceladas_log WHERE agenda_id = ?", (event_id,))
+        except Exception:
+            pass
+
+    db.commit()
 
     if is_cancelling:
         try:
