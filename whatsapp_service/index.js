@@ -450,7 +450,8 @@ app.get('/status', (req, res) => {
         user_id: userId,
         status: session.connectionStatus,
         phone: session.connectedPhone,
-        has_qr: !!session.currentQR
+        has_qr: !!session.currentQR,
+        bot_version: '6.7.24-lidfix'
     });
 });
 
@@ -560,11 +561,22 @@ app.post('/send', async (req, res) => {
                 console.error(`[User ${userId}] Error sendMessage (intento ${attempt + 1}, jid=${currentJid}):`, sendErr?.message, sendErr?.data || '');
                 const isKeyError = errMsg.includes('key') || errMsg.includes('decrypt') || errMsg.includes('session') || errMsg.includes('signal');
                 const isBadReq = errMsg.includes('bad-request');
-                if (attempt < MAX_SEND_RETRIES && isBadReq && altFoundJid && currentJid !== altFoundJid) {
-                    console.warn(`[User ${userId}] Reintentando con JID alternativo retornado por onWhatsApp: ${altFoundJid}`);
-                    currentJid = altFoundJid;
-                    await _negotiatePresence(currentJid);
-                } else if (attempt < MAX_SEND_RETRIES && (isKeyError || isBadReq)) {
+                if (attempt < MAX_SEND_RETRIES && isBadReq && !currentJid.endsWith('@lid')) {
+                    let lidCandidate = altFoundJid;
+                    if (!lidCandidate) {
+                        try {
+                            const cachedLid = await session.sock.signalRepository?.lidMapping?.getLIDForPN?.(rawNum);
+                            if (cachedLid) lidCandidate = String(cachedLid).includes('@') ? String(cachedLid) : `${cachedLid}@lid`;
+                        } catch (_) {}
+                    }
+                    if (lidCandidate && lidCandidate !== currentJid) {
+                        console.warn(`[User ${userId}] Reintentando con JID LID: ${lidCandidate}`);
+                        currentJid = lidCandidate;
+                        await _negotiatePresence(currentJid);
+                        continue;
+                    }
+                }
+                if (attempt < MAX_SEND_RETRIES && (isKeyError || isBadReq)) {
                     console.warn(`[User ${userId}] Reintento ${attempt + 1}/${MAX_SEND_RETRIES} por ${sendErr.message}`);
                     await _negotiatePresence(currentJid);
                     await new Promise(resolve => setTimeout(resolve, 2500));
