@@ -862,8 +862,8 @@ def send_manual_whatsapp_reminder(cita_id):
                 print("Error setting orange dot GC:", e)
             return jsonify({'success': f'Recordatorio de WhatsApp enviado con éxito a {phone}.', 'phone': phone})
         else:
-            res_data = r.json() if r else {}
-            return jsonify({'error': res_data.get('error', 'Error al enviar mensaje por WhatsApp.')}), r.status_code if r else 500
+            res_data = r.json() if r is not None else {}
+            return jsonify({'error': res_data.get('error', 'Error al enviar mensaje por WhatsApp.')}), r.status_code if r is not None else 500
     except Exception as e:
         return jsonify({'error': f'Error conectando con microservicio de WhatsApp: {str(e)}'}), 500
 def send_booking_notification_wa(agenda_id, psicologo_id=None):
@@ -1299,17 +1299,17 @@ def _execute_whatsapp_reminders_inner(db=None):
             c_phone = clean_phone_number(phone)
             print(f"[CRON-WA]   Llamando make_wa_http_request POST /send phone={c_phone} user_id={psych_id} url={WHATSAPP_SERVICE_URL}", flush=True)
             r = make_wa_http_request('POST', '/send', json_data={'phone': c_phone, 'text': mensaje_texto}, timeout=45, user_id=psych_id)
-            print(f"[CRON-WA]   Respuesta de Render: status_code={r.status_code if r else 'None'}, body={r.text[:300] if r else 'None'}", flush=True)
-            if r and r.status_code == 200 and not getattr(r, 'is_deduplicated', False):
+            print(f"[CRON-WA]   Respuesta de Render: status_code={r.status_code if r is not None else 'None'}, body={r.text[:300] if r is not None else 'None'}", flush=True)
+            if r is not None and r.status_code == 200 and not getattr(r, 'is_deduplicated', False):
                 cursor.execute("UPDATE agenda_finanzas SET confirmacion_enviada_wa = 1 WHERE id = ?", (cita['id'],))
                 db.commit()
                 enviados_confirmaciones.append({'cita_id': cita['id'], 'paciente': pat_name, 'phone': phone, 'tipo': 'confirmacion'})
                 print(f"[CRON-WA]   OK: Confirmación ENVIADA con éxito a {pat_name}", flush=True)
-            elif r and getattr(r, 'is_deduplicated', False):
+            elif r is not None and getattr(r, 'is_deduplicated', False):
                 print(f"[CRON-WA]   OMITIDO (candado dedup activo, NO se marca como enviado): {pat_name}", flush=True)
             else:
-                err_msg = f'HTTP {r.status_code if r else "None"}'
-                if r:
+                err_msg = f'HTTP {r.status_code if r is not None else "None"}'
+                if r is not None:
                     try: err_msg = r.json().get('error', r.text[:200])
                     except: err_msg = r.text[:200]
                 errores.append({'cita_id': cita['id'], 'paciente': pat_name, 'phone': phone, 'error': err_msg})
@@ -1410,15 +1410,15 @@ def _execute_whatsapp_reminders_inner(db=None):
                 from routes_herramientas import clean_phone_number
                 c_phone = clean_phone_number(phone)
                 r = make_wa_http_request('POST', '/send', json_data={'phone': c_phone, 'text': mensaje_texto}, timeout=45, user_id=psych_id)
-                if r and r.status_code == 200 and not getattr(r, 'is_deduplicated', False):
+                if r is not None and r.status_code == 200 and not getattr(r, 'is_deduplicated', False):
                     cursor.execute("UPDATE agenda_finanzas SET recordatorio_enviado_wa = 1 WHERE id = ?", (cita['id'],))
                     db.commit()
                     enviados_recordatorios.append({'cita_id': cita['id'], 'paciente': pat_name, 'phone': phone, 'tipo': 'recordatorio'})
-                elif r and getattr(r, 'is_deduplicated', False):
+                elif r is not None and getattr(r, 'is_deduplicated', False):
                     print(f"[CRON-WA]   Recordatorio omitido por candado dedup (NO se marca enviado): {pat_name}", flush=True)
                 else:
                     err_msg = 'Timeout de microservicio'
-                    if r:
+                    if r is not None:
                         try: err_msg = r.json().get('error', r.text)
                         except: err_msg = r.text
                     errores.append({'cita_id': cita['id'], 'paciente': pat_name, 'phone': phone, 'error': err_msg})

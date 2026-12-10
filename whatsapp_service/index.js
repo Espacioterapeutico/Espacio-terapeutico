@@ -509,18 +509,18 @@ app.post('/send', async (req, res) => {
         }
 
         let targetJid = cleanPhone.endsWith('@s.whatsapp.net') ? cleanPhone : `${cleanPhone}@s.whatsapp.net`;
+        let altFoundJid = null;
         const rawNum = cleanPhone.replace('@s.whatsapp.net', '');
         
         try {
             const onWa = await session.sock.onWhatsApp(rawNum);
             if (Array.isArray(onWa) && onWa.length > 0 && onWa[0].exists) {
                 const foundJid = onWa[0].jid;
-                // Si onWhatsApp retorna un JID regular (@s.whatsapp.net), usarlo.
-                // Si retorna un LID (@lid), forzar siempre @s.whatsapp.net para evitar 'Esperando el mensaje' por cifrado de identidad
                 if (foundJid && foundJid.endsWith('@s.whatsapp.net')) {
                     targetJid = foundJid;
                 } else {
                     targetJid = `${cleanPhone}@s.whatsapp.net`;
+                    if (foundJid && foundJid !== targetJid) altFoundJid = foundJid;
                 }
             } else {
                 return res.status(400).json({ error: `El número ${phone} (+${rawNum}) no está registrado en WhatsApp.` });
@@ -534,35 +534,42 @@ app.post('/send', async (req, res) => {
         }
 
         // Negociar presencia y sesión de claves criptográficas antes del envío para evitar 'Esperando mensaje'
-        const _negotiatePresence = async () => {
+        const _negotiatePresence = async (jidToUse) => {
             try {
-                await session.sock.presenceSubscribe(targetJid).catch(() => {});
-                await session.sock.sendPresenceUpdate('composing', targetJid).catch(() => {});
-                await new Promise(resolve => setTimeout(resolve, 2000)); // ↑ 800ms → 2000ms: más tiempo para negociar claves Signal
-                await session.sock.sendPresenceUpdate('paused', targetJid).catch(() => {});
+                await session.sock.presenceSubscribe(jidToUse).catch(() => {});
+                await session.sock.sendPresenceUpdate('composing', jidToUse).catch(() => {});
+                await new Promise(resolve => setTimeout(resolve, 1200));
+                await session.sock.sendPresenceUpdate('paused', jidToUse).catch(() => {});
             } catch (_presErr) {}
         };
-        await _negotiatePresence();
+        await _negotiatePresence(targetJid);
 
-        // Envío con reintentos automáticos si falla por error de claves (protocolo Signal)
+        // Envío con reintentos automáticos si falla por error de claves (protocolo Signal) o bad-request con JID alternativo
         let sentMsg = null;
         let lastSendErr = null;
+        let currentJid = targetJid;
         const MAX_SEND_RETRIES = 2;
         for (let attempt = 0; attempt <= MAX_SEND_RETRIES; attempt++) {
             try {
-                sentMsg = await session.sock.sendMessage(targetJid, { text: text, linkPreview: false });
+                sentMsg = await session.sock.sendMessage(currentJid, { text: text });
                 lastSendErr = null;
                 break; // Éxito → salir del loop
             } catch (sendErr) {
                 lastSendErr = sendErr;
                 const errMsg = String(sendErr?.message || '').toLowerCase();
+                console.error(`[User ${userId}] Error sendMessage (intento ${attempt + 1}, jid=${currentJid}):`, sendErr?.message, sendErr?.data || '');
                 const isKeyError = errMsg.includes('key') || errMsg.includes('decrypt') || errMsg.includes('session') || errMsg.includes('signal');
-                if (attempt < MAX_SEND_RETRIES && isKeyError) {
-                    console.warn(`[User ${userId}] Reintento ${attempt + 1}/${MAX_SEND_RETRIES} por error de claves: ${sendErr.message}`);
-                    await _negotiatePresence(); // Re-negociar antes del reintento
-                    await new Promise(resolve => setTimeout(resolve, 3000));
+                const isBadReq = errMsg.includes('bad-request');
+                if (attempt < MAX_SEND_RETRIES && isBadReq && altFoundJid && currentJid !== altFoundJid) {
+                    console.warn(`[User ${userId}] Reintentando con JID alternativo retornado por onWhatsApp: ${altFoundJid}`);
+                    currentJid = altFoundJid;
+                    await _negotiatePresence(currentJid);
+                } else if (attempt < MAX_SEND_RETRIES && (isKeyError || isBadReq)) {
+                    console.warn(`[User ${userId}] Reintento ${attempt + 1}/${MAX_SEND_RETRIES} por ${sendErr.message}`);
+                    await _negotiatePresence(currentJid);
+                    await new Promise(resolve => setTimeout(resolve, 2500));
                 } else {
-                    break; // No es error de claves o se agotaron los reintentos
+                    break;
                 }
             }
         }
