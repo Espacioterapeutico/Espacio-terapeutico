@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Microservicio sidecar para WhatsApp Web QR y Webhooks de Mi Consultorio",
   "main": "index.js",
+  "engines": {
+    "node": ">=20.18.0"
+  },
   "scripts": {
     "start": "node --max-old-space-size=384 index.js"
   },
