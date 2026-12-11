@@ -6,12 +6,20 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 
-const {
-    default: makeWASocket,
-    useMultiFileAuthState,
-    DisconnectReason,
-    fetchLatestBaileysVersion
-} = require('@whiskeysockets/baileys');
+let makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion;
+let _baileysReadyPromise = null;
+async function ensureBaileysLoaded() {
+    if (makeWASocket) return;
+    if (!_baileysReadyPromise) {
+        _baileysReadyPromise = import('@whiskeysockets/baileys').then((mod) => {
+            makeWASocket = mod.default || mod.makeWASocket;
+            useMultiFileAuthState = mod.useMultiFileAuthState;
+            DisconnectReason = mod.DisconnectReason;
+            fetchLatestBaileysVersion = mod.fetchLatestBaileysVersion;
+        });
+    }
+    await _baileysReadyPromise;
+}
 
 const app = express();
 app.use(cors());
@@ -258,6 +266,7 @@ async function connectToWhatsAppUser(userId, forceNew = false) {
         // Cargar mensajes previos desde disco para responder de inmediato a reintentos de Signal/E2EE
         loadMessageStoreFromDisk(key);
 
+        await ensureBaileysLoaded();
         const { state, saveCreds } = await useMultiFileAuthState(userAuthDir);
         const { version } = await fetchLatestBaileysVersion();
 
@@ -451,7 +460,7 @@ app.get('/status', (req, res) => {
         status: session.connectionStatus,
         phone: session.connectedPhone,
         has_qr: !!session.currentQR,
-        bot_version: '6.7.24-lidfix'
+        bot_version: '7.2.0-stable'
     });
 });
 
@@ -660,8 +669,9 @@ process.on('unhandledRejection', (reason, promise) => {
     console.error('❌ Promesa rechazada no manejada:', reason);
 });
 
-app.listen(PORT, () => {
-    console.log(`🚀 Microservicio WhatsApp Multi-Tenant corriendo en puerto ${PORT}`);
+ensureBaileysLoaded().then(() => {
+    app.listen(PORT, () => {
+        console.log(`🚀 Microservicio WhatsApp Multi-Tenant (Baileys 7.2.0) corriendo en puerto ${PORT}`);
     // Conectar sesiones existentes en disco
     try {
         if (fs.existsSync(AUTH_BASE_DIR)) {
@@ -684,4 +694,8 @@ app.listen(PORT, () => {
             await axios.get(`${SELF_URL.replace(/\/+$/, '')}/status?user_id=1`, { timeout: 10000 });
         } catch(e) {}
     }, 4 * 60 * 1000); // Ping cada 4 minutos
+    });
+}).catch((err) => {
+    console.error('❌ Error fatal cargando @whiskeysockets/baileys 7.2.0:', err);
+    process.exit(1);
 });
