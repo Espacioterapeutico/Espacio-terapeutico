@@ -141,26 +141,38 @@ def get_rule_description(rule_type, rule_value):
     return f"{rule_val} hora(s) antes de la cita"
 
 def create_auto_cancellation_session(db, patient_id, appt_id, fecha, modalidad, estado, motivo):
-    """Registra o actualiza el estado de sesión cancelada en la tabla sesiones."""
+    """Registra o actualiza el estado de sesión cancelada/reprogramada en la tabla sesiones."""
     try:
+        try:
+            from app import encrypt_clinical_text
+        except Exception:
+            encrypt_clinical_text = lambda t: t or ""
+
         cursor = db.cursor()
-        cursor.execute("SELECT id, estado, resumen, tareas_asignadas FROM sesiones WHERE paciente_id = ? AND fecha = ?", (patient_id, fecha))
+        if appt_id:
+            cursor.execute("SELECT id, estado, resumen, tareas_asignadas FROM sesiones WHERE agenda_id = ? OR (paciente_id = ? AND fecha = ?)", (appt_id, patient_id, fecha))
+        else:
+            cursor.execute("SELECT id, estado, resumen, tareas_asignadas FROM sesiones WHERE paciente_id = ? AND fecha = ?", (patient_id, fecha))
         s_row = cursor.fetchone()
+        enc_motivo = encrypt_clinical_text(motivo)
         if s_row:
             # Si la sesión ya fue realizada o tiene notas/tareas reales, no sobreescribir
             is_realizada = s_row['estado'] == 'Realizada'
             has_tasks = bool(s_row['tareas_asignadas'] and s_row['tareas_asignadas'].strip())
             res_str = str(s_row['resumen'] or '')
-            has_human_notes = bool(res_str and 'cancelada automáticamente' not in res_str.lower())
+            has_human_notes = bool(res_str and 'cancelada automáticamente' not in res_str.lower() and 'reprogram' not in res_str.lower())
             if is_realizada or has_tasks or has_human_notes:
                 return
 
-            cursor.execute("UPDATE sesiones SET estado = ?, resumen_paciente = ? WHERE id = ?", (estado, motivo, s_row['id']))
+            cursor.execute(
+                "UPDATE sesiones SET agenda_id = COALESCE(agenda_id, ?), estado = ?, resumen = ?, resumen_paciente = ? WHERE id = ?",
+                (appt_id, estado, enc_motivo, enc_motivo, s_row['id'])
+            )
         else:
             cursor.execute("""
-                INSERT INTO sesiones (paciente_id, fecha, modalidad, estado, resumen_paciente)
-                VALUES (?, ?, ?, ?, ?)
-            """, (patient_id, fecha, modalidad, estado, motivo))
+                INSERT INTO sesiones (paciente_id, agenda_id, fecha, modalidad, estado, resumen, resumen_paciente)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+            """, (patient_id, appt_id, fecha, modalidad, estado, enc_motivo, enc_motivo))
         db.commit()
     except Exception as ex:
         print("Error en create_auto_cancellation_session:", ex)

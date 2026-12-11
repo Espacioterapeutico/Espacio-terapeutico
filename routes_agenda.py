@@ -3125,6 +3125,11 @@ def accion_cita_publica():
                     referencia = CASE WHEN referencia IS NULL OR referencia = '' THEN 'Solicitud de reprogramación por consultante' ELSE referencia || ' | Solicitud de reprogramación por consultante' END
                 WHERE id = ?
             """, (appt_id,))
+            create_auto_cancellation_session(
+                db, cita['paciente_id'], appt_id, cita['fecha'], cita['tipo_consulta'],
+                'Reprogramada',
+                f"Paciente reprogramó la consulta ({cita['fecha']} a las {cita['hora']})."
+            )
             template = cfg_rows.get(f'msg_reprogramacion_{psych_id}') or cfg_rows.get('msg_reprogramacion')
             if not template:
                 template = (

@@ -8848,7 +8848,7 @@ function renderAgendaCompactUI(events, listContainer, nextConsultation) {
                 if (e.descartar_evolucion == 1 || e.descartar_evolucion === true) return false;
                 if (!e.hora || e.hora === '00:00' || e.tipo_consulta === 'Paquete Prepagado' || e.tipo_consulta === 'Prepago') return false;
                 const est = String(e.estado_pago || '').toLowerCase();
-                if (est.includes('cancelada')) return false;
+                if (est.includes('cancelada') || est.includes('reprogramada')) return false;
                 return e.fecha <= todayStr;
             });
 
