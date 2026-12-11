@@ -22692,6 +22692,30 @@ function renderPublicProfileRates(therapistData, selectedCountryOverride = null)
     section.style.display = 'block';
 }
 
+let _currentHonorariosSubTab = 'pais';
+
+function switchHonorariosSubTab(subTab) {
+    _currentHonorariosSubTab = subTab === 'paciente' ? 'paciente' : 'pais';
+    const panelPais = document.getElementById('honorarios-panel-pais');
+    const panelPac = document.getElementById('honorarios-panel-paciente');
+    const btnPais = document.getElementById('btn-honorarios-pais');
+    const btnPac = document.getElementById('btn-honorarios-paciente');
+
+    if (_currentHonorariosSubTab === 'pais') {
+        if (panelPais) panelPais.classList.remove('hide');
+        if (panelPac) panelPac.classList.add('hide');
+        if (btnPais) { btnPais.classList.remove('btn-secondary'); btnPais.classList.add('btn-primary'); }
+        if (btnPac) { btnPac.classList.remove('btn-primary'); btnPac.classList.add('btn-secondary'); }
+        loadCountryRatesTable();
+    } else {
+        if (panelPais) panelPais.classList.add('hide');
+        if (panelPac) panelPac.classList.remove('hide');
+        if (btnPac) { btnPac.classList.remove('btn-secondary'); btnPac.classList.add('btn-primary'); }
+        if (btnPais) { btnPais.classList.remove('btn-primary'); btnPais.classList.add('btn-secondary'); }
+        loadPatientRatesTable();
+    }
+}
+
 let allPatientRatesData = [];
 
 async function loadPatientRatesTable() {
@@ -22701,11 +22725,14 @@ async function loadPatientRatesTable() {
     try {
         const res = await fetch('/api/admin/patients-rates-list');
         const patients = await res.json();
+        if (!res.ok) {
+            throw new Error((patients && patients.error) ? patients.error : 'Error al cargar pacientes');
+        }
         allPatientRatesData = Array.isArray(patients) ? patients : [];
         renderPatientRatesTable();
     } catch (err) {
         console.error('Error loading patient rates:', err);
-        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--danger);">Error al cargar pacientes.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--danger);padding:1rem;">Error al cargar pacientes: ${err.message || 'Intenta recargar'}</td></tr>`;
     }
 }
 

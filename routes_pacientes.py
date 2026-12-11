@@ -295,6 +295,13 @@ def get_patients():
     
     from app import ensure_fcm_table_and_columns
     ensure_fcm_table_and_columns(cursor)
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+            db.commit()
+    except Exception:
+        pass
 
     if psic_id is not None:
         cursor.execute("""
@@ -2590,6 +2597,13 @@ def sync_patient_fcm():
     cursor = db.cursor()
     from app import ensure_fcm_table_and_columns
     ensure_fcm_table_and_columns(cursor)
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+            db.commit()
+    except Exception:
+        pass
     
     now_str = datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
     ua = (request.headers.get('User-Agent') or '')[:150]

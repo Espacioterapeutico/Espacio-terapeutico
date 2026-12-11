@@ -104,6 +104,13 @@ def get_patient_summary(patient_id):
     db = get_db()
     cursor = db.cursor()
     ensure_sesiones_columns(cursor)
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+            db.commit()
+    except Exception:
+        pass
     psic_id = get_psicologo_id_filter()
     
     if psic_id is not None:
@@ -415,6 +422,13 @@ def manage_sessions():
     db = get_db()
     cursor = db.cursor()
     ensure_sesiones_columns(cursor)
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+            db.commit()
+    except Exception:
+        pass
     psic_id = get_psicologo_id_filter()
     from app import decrypt_clinical_text, encrypt_clinical_text, sync_patient_to_firebase
 
@@ -579,6 +593,13 @@ def update_session_detail(session_id):
     db = get_db()
     cursor = db.cursor()
     ensure_sesiones_columns(cursor)
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+            db.commit()
+    except Exception:
+        pass
     from app import decrypt_clinical_text, encrypt_clinical_text
     
     if request.method == 'GET':
@@ -774,6 +795,13 @@ def get_therapist_tasks():
     db = get_db()
     cursor = db.cursor()
     ensure_sesiones_columns(cursor)
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+            db.commit()
+    except Exception:
+        pass
     psic_id = get_psicologo_id_filter()
     from app import decrypt_clinical_text
     
@@ -819,6 +847,13 @@ def toggle_therapist_task(session_id):
     db = get_db()
     cursor = db.cursor()
     ensure_sesiones_columns(cursor)
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+            db.commit()
+    except Exception:
+        pass
     psic_id = get_psicologo_id_filter()
     
     try:

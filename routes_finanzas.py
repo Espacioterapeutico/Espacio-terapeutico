@@ -535,13 +535,20 @@ def get_patients_rates_list():
     try:
         db = get_db()
         cursor = db.cursor()
+        try:
+            cursor.execute("PRAGMA table_info(pacientes)")
+            if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+                db.commit()
+        except Exception:
+            pass
         psicologo_id = session.get('user_id')
         cursor.execute("""
             SELECT id, nombres, apellidos, cedula, pais, ciudad, etiqueta,
                    costo_personalizado, moneda_personalizada,
                    costo_paquete_personalizado, sesiones_paquete_personalizado
             FROM pacientes
-            WHERE psicologo_id = ?
+            WHERE psicologo_id = ? OR psicologo_id IS NULL
             ORDER BY apellidos ASC, nombres ASC
         """, (psicologo_id,))
         patients = [dict(p) for p in cursor.fetchall()]
