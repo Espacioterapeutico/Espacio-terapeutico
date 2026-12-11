@@ -22277,7 +22277,7 @@ window.resetTestData = async function() {
 // TABLA SIMPLIFICADA DE HONORARIOS POR PACIENTE
 // ==========================================
 
-const MONEDAS_DISPONIBLES = ['USD', 'EUR', 'BSD', 'ARS', 'COP', 'CLP', 'MXN', 'DOP', 'PEN', 'UYU', 'VES'];
+const MONEDAS_DISPONIBLES = ['USD', 'EUR', 'VES', 'BSD', 'PEN', 'COP', 'CLP', 'ARS', 'MXN', 'DOP', 'UYU', 'CRC', 'BRL', 'CAD', 'GBP', 'PYG', 'BOB'];
 
 let allCountryRatesData = [];
 
@@ -22636,8 +22636,16 @@ function renderPublicProfileRates(therapistData, selectedCountryOverride = null)
     const currencySymbol = (cur) => {
         const c = (cur || 'USD').toUpperCase();
         if (c === 'EUR') return '€';
-        if (c === 'BSD') return 'Bs. ';
+        if (c === 'GBP') return '£';
+        if (c === 'BSD' || c === 'VES') return 'Bs. ';
         if (c === 'PEN') return 'S/ ';
+        if (c === 'DOP') return 'RD$';
+        if (c === 'UYU') return '$U ';
+        if (c === 'CRC') return '₡';
+        if (c === 'BRL') return 'R$ ';
+        if (c === 'CAD') return 'CA$';
+        if (c === 'PYG') return '₲';
+        if (c === 'BOB') return 'Bs ';
         return '$';
     };
 
