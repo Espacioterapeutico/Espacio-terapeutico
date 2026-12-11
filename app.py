@@ -1209,6 +1209,8 @@ def init_db():
             cursor.execute("ALTER TABLE pacientes ADD COLUMN pais TEXT")
         if 'ciudad' not in cols_pac:
             cursor.execute("ALTER TABLE pacientes ADD COLUMN ciudad TEXT")
+        if 'etiqueta' not in cols_pac:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
         if 'terminos_aceptados' not in cols_pac:
             cursor.execute("ALTER TABLE pacientes ADD COLUMN terminos_aceptados INTEGER DEFAULT 0")
         if 'fecha_aceptacion_terminos' not in cols_pac:
@@ -4591,6 +4593,16 @@ def index(slug=None):
                 try:
                     from routes_admin import serialize_public_therapist_dict
                     t_dict = serialize_public_therapist_dict(psych)
+                    if t_dict.get('mostrar_tarifas_publicas'):
+                        cursor.execute("""
+                            SELECT id, pais, modalidad, costo_individual, costo_paquete, sesiones_paquete, moneda
+                            FROM tarifas_pais
+                            WHERE psicologo_id = ?
+                            ORDER BY pais ASC, modalidad ASC
+                        """, (psych['id'],))
+                        t_dict['tarifas_pais'] = [dict(r) for r in cursor.fetchall()]
+                    else:
+                        t_dict['tarifas_pais'] = []
                     initial_therapist_data_json = json.dumps(t_dict)
                 except Exception:
                     initial_therapist_data_json = None

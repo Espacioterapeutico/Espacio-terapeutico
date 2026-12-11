@@ -6382,6 +6382,51 @@ async function loadPatients() {
     }
 }
 
+function renderPatientTagBadge(etiqueta) {
+    const tag = String(etiqueta || '').trim();
+    if (!tag) return '';
+    const low = tag.toLowerCase();
+    let bg = '#f1f5f9', color = '#334155', border = '#cbd5e1';
+    if (low.includes('uptaeb') || low.includes('univ') || low.includes('estudiant')) {
+        bg = '#eff6ff'; color = '#1d4ed8'; border = '#bfdbfe';
+    } else if (low.includes('public') || low.includes('públic')) {
+        bg = '#f0fdf4'; color = '#15803d'; border = '#bbf7d0';
+    } else if (low.includes('privad')) {
+        bg = '#fdf4ff'; color = '#86198f'; border = '#f0abfc';
+    } else if (low.includes('beca') || low.includes('social')) {
+        bg = '#fffbeb'; color = '#b45309'; border = '#fde68a';
+    } else if (low.includes('convenio') || low.includes('seguro')) {
+        bg = '#faf5ff'; color = '#7e22ce'; border = '#e9d5ff';
+    }
+    const safe = tag.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return `<span style="display: inline-block; background: ${bg}; color: ${color}; border: 1px solid ${border}; font-size: 0.72rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; margin-left: 6px;">🏷️ ${safe}</span>`;
+}
+
+function populateTagFilterSelect(selectId, items, getter) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const prevVal = sel.value || '';
+    const tagSet = new Map();
+    (items || []).forEach(item => {
+        const t = String(getter(item) || '').trim();
+        if (t) {
+            const key = t.toLowerCase();
+            if (!tagSet.has(key)) tagSet.set(key, t);
+        }
+    });
+    const sorted = Array.from(tagSet.values()).sort((a, b) => a.localeCompare(b, 'es'));
+    let html = '<option value="">🏷️ Todas las etiquetas</option>';
+    sorted.forEach(t => {
+        const safe = t.replace(/"/g, '&quot;');
+        html += `<option value="${safe}">🏷️ ${t}</option>`;
+    });
+    html += '<option value="__sin_etiqueta__">⚪ Sin etiqueta</option>';
+    sel.innerHTML = html;
+    if (prevVal && [...sel.options].some(o => o.value === prevVal)) {
+        sel.value = prevVal;
+    }
+}
+
 let currentPatientsPage = 1;
 const PATIENTS_PER_PAGE = 6;
 
@@ -6390,12 +6435,20 @@ function renderPatientsTable(list) {
     if (!tbody) return;
     tbody.innerHTML = '';
     
+    populateTagFilterSelect('patient-table-tag-filter', list, p => p.etiqueta);
+
     const input = document.getElementById('patient-table-search-input');
     const query = input ? input.value : '';
+    const tagFilter = document.getElementById('patient-table-tag-filter')?.value || '';
 
     const filtered = (list || []).filter(p => {
+        if (tagFilter === '__sin_etiqueta__') {
+            if ((p.etiqueta || '').trim() !== '') return false;
+        } else if (tagFilter) {
+            if ((p.etiqueta || '').trim().toLowerCase() !== tagFilter.toLowerCase()) return false;
+        }
         if (!query || !query.trim()) return true;
-        const fullText = `${p.cedula || ''} ${p.nombres || ''} ${p.apellidos || ''} ${p.residencia_actual || ''}`;
+        const fullText = `${p.cedula || ''} ${p.nombres || ''} ${p.apellidos || ''} ${p.residencia_actual || ''} ${p.etiqueta || ''}`;
         return matchesSearchQuery(fullText, query);
     });
 
@@ -6433,9 +6486,11 @@ function renderPatientsTable(list) {
             ? `<span style="display: inline-block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; font-size: 0.72rem; font-weight: 700; padding: 2px 6px; border-radius: 6px; margin-left: 6px;" title="App instalada y vinculada en su teléfono móvil">📱 App Activa</span>`
             : `<span style="display: inline-block; background: #f8fafc; color: #94a3b8; border: 1px solid #e2e8f0; font-size: 0.72rem; font-weight: 600; padding: 2px 6px; border-radius: 6px; margin-left: 6px;" title="Sin app móvil vinculada (notificaciones por WhatsApp o Web)">⚪ Sin App</span>`;
 
+        const badgeTag = renderPatientTagBadge(p.etiqueta);
+
         tr.innerHTML = `
             <td><strong>${p.cedula || 'N/A'}</strong></td>
-            <td><strong>${p.nombres || ''} ${p.apellidos || ''}</strong> ${badgeOrigen} ${badgeEstado} ${badgeApp}</td>
+            <td><strong>${p.nombres || ''} ${p.apellidos || ''}</strong> ${badgeTag} ${badgeOrigen} ${badgeEstado} ${badgeApp}</td>
             <td>${p.edad || 'N/A'}</td>
             <td>${p.genero || 'N/A'}</td>
             <td>${loc}</td>
@@ -6581,6 +6636,8 @@ function openNewPatientModal() {
     
     const pEstado = document.getElementById('p-estado');
     if (pEstado) pEstado.value = 'Activo';
+    const pEtiqueta = document.getElementById('p-etiqueta');
+    if (pEtiqueta) pEtiqueta.value = '';
     
     if (typeof togglePatientPkgInputs === 'function') togglePatientPkgInputs();
     
@@ -6607,6 +6664,8 @@ async function openEditPatientModal(patientId) {
         document.getElementById('p-genero').value = p.genero || '';
         const pEstado = document.getElementById('p-estado');
         if (pEstado) pEstado.value = p.estado || 'Activo';
+        const pEtiqueta = document.getElementById('p-etiqueta');
+        if (pEtiqueta) pEtiqueta.value = p.etiqueta || '';
         document.getElementById('p-pronombre').value = p.pronombre || '';
         document.getElementById('p-fecha-nac').value = p.fecha_nacimiento || '';
         document.getElementById('p-lugar-nac').value = p.lugar_nacimiento || '';
@@ -6739,6 +6798,7 @@ async function handlePatientSubmit(e) {
         cedula: document.getElementById('p-cedula').value,
         edad: document.getElementById('p-edad').value,
         estado: document.getElementById('p-estado') ? document.getElementById('p-estado').value : 'Activo',
+        etiqueta: document.getElementById('p-etiqueta') ? document.getElementById('p-etiqueta').value.trim() : '',
         genero: document.getElementById('p-genero').value,
         pronombre: document.getElementById('p-pronombre').value,
         fecha_nacimiento: document.getElementById('p-fecha-nac').value,
@@ -7422,7 +7482,9 @@ function applySessionsFilters(resetPage = false) {
 
     const timeline = document.getElementById('sessions-timeline');
     if (!timeline) return;
+    populateTagFilterSelect('session-filter-etiqueta', currentSessionsList, s => s.paciente_etiqueta);
     const modalityFilter = document.getElementById('session-filter-modalidad')?.value || '';
+    const tagFilter = document.getElementById('session-filter-etiqueta')?.value || '';
     const searchInput = document.getElementById('session-search-patient');
     const searchQuery = searchInput ? searchInput.value.toLowerCase().trim() : '';
     const countLabel = document.getElementById('session-filter-count');
@@ -7431,10 +7493,10 @@ function applySessionsFilters(resetPage = false) {
     
     let filteredList = [...currentSessionsList];
     
-    // 1. Filtrar por búsqueda de texto (nombre, apellido, cédula)
+    // 1. Filtrar por búsqueda de texto (nombre, apellido, cédula, etiqueta)
     if (searchQuery) {
         filteredList = filteredList.filter(s => {
-            const fullText = `${s.cedula || ''} ${s.nombres || ''} ${s.apellidos || ''}`;
+            const fullText = `${s.cedula || ''} ${s.nombres || ''} ${s.apellidos || ''} ${s.paciente_etiqueta || ''}`;
             return matchesSearchQuery(fullText, searchQuery);
         });
     }
@@ -7442,6 +7504,13 @@ function applySessionsFilters(resetPage = false) {
     // 2. Filtrar por modalidad
     if (modalityFilter) {
         filteredList = filteredList.filter(s => s.modalidad === modalityFilter);
+    }
+
+    // 3. Filtrar por etiqueta del paciente
+    if (tagFilter === '__sin_etiqueta__') {
+        filteredList = filteredList.filter(s => !(s.paciente_etiqueta || '').trim());
+    } else if (tagFilter) {
+        filteredList = filteredList.filter(s => (s.paciente_etiqueta || '').trim().toLowerCase() === tagFilter.toLowerCase());
     }
     
     // Ordenar por fecha descendente (la más reciente primero)
@@ -7471,7 +7540,8 @@ function applySessionsFilters(resetPage = false) {
         const offlineBadge = s.is_offline_pending 
             ? `<span class="badge" style="background:#fef3c7; color:#92400e; border: 1px solid #fde68a; font-size:0.72rem; padding: 2px 7px; border-radius: 4px; margin-left: 6px;">⏳ Guardada sin conexión (Pendiente de sincronizar)</span>` 
             : '';
-        const pacName = s.nombres ? `<h4>${s.nombres} ${s.apellidos} ${offlineBadge}</h4>` : '';
+        const tagBadge = renderPatientTagBadge(s.paciente_etiqueta);
+        const pacName = s.nombres ? `<h4>${s.nombres} ${s.apellidos} ${tagBadge} ${offlineBadge}</h4>` : '';
         const statusClass = s.estado === 'Realizada' ? 'badge-success' : (s.estado === 'Cancelada con aviso' || s.estado === 'Reprogramada' ? 'badge-info' : 'badge-danger');
         
         // Renderizado del adjunto
@@ -16106,6 +16176,7 @@ function switchFinanceTab(tabId) {
     if (tabId === 'verificaciones') {
         loadNotifiedPayments();
     } else if (tabId === 'honorarios') {
+        loadCountryRatesTable();
         loadPatientRatesTable();
     } else if (tabId === 'prepagadas') {
         loadPrepaidConsultationsTable();
@@ -22208,6 +22279,419 @@ window.resetTestData = async function() {
 
 const MONEDAS_DISPONIBLES = ['USD', 'EUR', 'BSD', 'ARS', 'COP', 'CLP', 'MXN', 'DOP', 'PEN', 'UYU', 'VES'];
 
+let allCountryRatesData = [];
+
+async function populateCountryRateModalities() {
+    const sel = document.getElementById('cr-modalidad');
+    if (!sel) return;
+    const currentVal = sel.value || 'Online';
+    const baseOpts = ['Online', 'Presencial'];
+    try {
+        if (typeof fetchPsychologistProfiles === 'function') {
+            const profiles = await fetchPsychologistProfiles();
+            if (Array.isArray(profiles)) {
+                profiles.forEach(p => {
+                    const name = (p.nombre || p.name || '').trim();
+                    if (name && !baseOpts.some(b => b.toLowerCase() === name.toLowerCase())) {
+                        baseOpts.push(name);
+                    }
+                });
+            }
+        }
+    } catch (e) { /* fallback to baseOpts */ }
+    sel.innerHTML = baseOpts.map(m => `<option value="${m.replace(/"/g, '&quot;')}">${m}</option>`).join('');
+    if (baseOpts.includes(currentVal)) sel.value = currentVal;
+}
+
+function updateCountryRatesPublicBadge(isPublic) {
+    const toggle = document.getElementById('country-rates-public-toggle');
+    const badge = document.getElementById('country-rates-public-badge');
+    if (toggle) toggle.checked = !!isPublic;
+    if (badge) {
+        badge.textContent = isPublic ? 'Visible' : 'Oculto';
+        badge.style.background = isPublic ? '#16a34a' : '#64748b';
+    }
+}
+
+async function loadCountryRatesTable() {
+    const tbody = document.getElementById('country-rates-table-body');
+    if (!tbody) return;
+    populateCountryRateModalities();
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:1.25rem;color:var(--text-muted);">Cargando tarifas generales...</td></tr>';
+    try {
+        const [ratesRes, visRes] = await Promise.all([
+            fetch('/api/admin/country-rates'),
+            fetch('/api/admin/country-rates/visibility')
+        ]);
+        const rates = await ratesRes.json();
+        allCountryRatesData = Array.isArray(rates) ? rates : [];
+        if (visRes.ok) {
+            const vis = await visRes.json();
+            updateCountryRatesPublicBadge(!!vis.mostrar_tarifas_publicas);
+        }
+        renderCountryRatesTable();
+    } catch (err) {
+        console.error('Error loading country rates:', err);
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--danger);padding:1rem;">Error al cargar tarifas generales.</td></tr>';
+    }
+}
+
+function renderCountryRatesTable() {
+    const tbody = document.getElementById('country-rates-table-body');
+    if (!tbody) return;
+    if (!Array.isArray(allCountryRatesData) || allCountryRatesData.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:1.25rem;color:var(--text-muted);">Aún no has configurado tarifas generales por país. Agrega tu primera tarifa arriba (por ejemplo: Venezuela Presencial, Venezuela Online, Internacional Online).</td></tr>';
+        return;
+    }
+    tbody.innerHTML = allCountryRatesData.map(r => {
+        const cur = r.moneda || 'USD';
+        const indStr = r.costo_individual != null ? `${Number(r.costo_individual).toFixed(2)} ${cur}` : '—';
+        let paqStr = '<span style="color:var(--text-muted);">—</span>';
+        if (r.costo_paquete != null && Number(r.costo_paquete) > 0) {
+            const ses = r.sesiones_paquete ? ` (${r.sesiones_paquete} sesiones)` : '';
+            paqStr = `<strong>${Number(r.costo_paquete).toFixed(2)} ${cur}</strong><span style="font-size:0.78rem;color:var(--text-muted);">${ses}</span>`;
+        }
+        const modLower = (r.modalidad || '').toLowerCase();
+        const modColor = modLower.includes('presencial') ? '#7c3aed' : '#0284c7';
+        const modBg = modLower.includes('presencial') ? 'rgba(124,58,237,0.12)' : 'rgba(2,132,199,0.12)';
+        return `
+        <tr style="border-bottom: 1px solid var(--border-color);">
+            <td style="padding: 0.65rem 0.75rem; font-weight: 700;">${r.pais || ''}</td>
+            <td style="padding: 0.65rem 0.75rem;">
+                <span style="display:inline-block;padding:0.18rem 0.55rem;border-radius:999px;font-size:0.76rem;font-weight:700;background:${modBg};color:${modColor};">${r.modalidad || ''}</span>
+            </td>
+            <td style="padding: 0.65rem 0.75rem; text-align: right; font-weight: 700;">${indStr}</td>
+            <td style="padding: 0.65rem 0.75rem; text-align: right;">${paqStr}</td>
+            <td style="padding: 0.65rem 0.75rem; text-align: center; font-weight: 600;">${cur}</td>
+            <td style="padding: 0.65rem 0.75rem; text-align: center; white-space: nowrap;">
+                <button type="button" class="btn btn-sm btn-secondary" onclick="editCountryRateRow(${r.id})" style="padding: 0.25rem 0.55rem; font-size: 0.76rem; margin-right: 0.25rem;">✏️ Editar</button>
+                <button type="button" class="btn btn-sm" onclick="deleteCountryRateRow(${r.id})" style="padding: 0.25rem 0.55rem; font-size: 0.76rem; background: rgba(239,68,68,0.12); color: #dc2626; border: 1px solid rgba(239,68,68,0.3);">🗑️</button>
+            </td>
+        </tr>`;
+    }).join('');
+}
+
+async function saveCountryRateFromUI(event) {
+    if (event) event.preventDefault();
+    const pais = document.getElementById('cr-pais')?.value?.trim();
+    const modalidad = document.getElementById('cr-modalidad')?.value?.trim();
+    const costo_individual = document.getElementById('cr-individual')?.value;
+    const costo_paquete = document.getElementById('cr-paquete')?.value;
+    const sesiones_paquete = document.getElementById('cr-sesiones')?.value;
+    const moneda = document.getElementById('cr-moneda')?.value || 'USD';
+    const statusEl = document.getElementById('country-rates-status');
+
+    if (!pais || !modalidad || costo_individual === '' || costo_individual == null) {
+        if (typeof showToast === 'function') showToast('Completa país, modalidad y costo individual.', 'error');
+        return;
+    }
+
+    try {
+        const res = await fetch('/api/admin/country-rates', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                pais,
+                modalidad,
+                costo_individual: Number(costo_individual),
+                costo_paquete: costo_paquete !== '' ? Number(costo_paquete) : null,
+                sesiones_paquete: sesiones_paquete !== '' ? parseInt(sesiones_paquete, 10) : null,
+                moneda
+            })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error guardando tarifa');
+        if (typeof showToast === 'function') showToast('✅ Tarifa general guardada.', 'success');
+        if (statusEl) {
+            statusEl.textContent = '✅ Tarifa guardada correctamente.';
+            statusEl.className = 'status-msg success mt-2';
+            setTimeout(() => statusEl.classList.add('hide'), 3000);
+        }
+        document.getElementById('cr-individual').value = '';
+        document.getElementById('cr-paquete').value = '';
+        document.getElementById('cr-sesiones').value = '';
+        await loadCountryRatesTable();
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al guardar tarifa.', 'error');
+    }
+}
+
+function editCountryRateRow(rateId) {
+    const r = allCountryRatesData.find(item => item.id === rateId);
+    if (!r) return;
+    const paisSel = document.getElementById('cr-pais');
+    if (paisSel) {
+        if (![...paisSel.options].some(o => o.value === r.pais)) {
+            const opt = document.createElement('option');
+            opt.value = r.pais;
+            opt.textContent = r.pais;
+            paisSel.appendChild(opt);
+        }
+        paisSel.value = r.pais;
+    }
+    const modSel = document.getElementById('cr-modalidad');
+    if (modSel) {
+        if (![...modSel.options].some(o => o.value === r.modalidad)) {
+            const opt = document.createElement('option');
+            opt.value = r.modalidad;
+            opt.textContent = r.modalidad;
+            modSel.appendChild(opt);
+        }
+        modSel.value = r.modalidad;
+    }
+    if (document.getElementById('cr-individual')) document.getElementById('cr-individual').value = r.costo_individual != null ? r.costo_individual : '';
+    if (document.getElementById('cr-paquete')) document.getElementById('cr-paquete').value = r.costo_paquete != null ? r.costo_paquete : '';
+    if (document.getElementById('cr-sesiones')) document.getElementById('cr-sesiones').value = r.sesiones_paquete != null ? r.sesiones_paquete : '';
+    if (document.getElementById('cr-moneda')) document.getElementById('cr-moneda').value = r.moneda || 'USD';
+    document.getElementById('cr-individual')?.focus();
+}
+
+async function deleteCountryRateRow(rateId) {
+    const confirmed = typeof showConfirmModal === 'function'
+        ? await showConfirmModal('¿Eliminar esta tarifa general por país?', 'Eliminar Tarifa')
+        : confirm('¿Eliminar esta tarifa general por país?');
+    if (!confirmed) return;
+    try {
+        const res = await fetch(`/api/admin/country-rates/${rateId}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error al eliminar');
+        if (typeof showToast === 'function') showToast('🗑️ Tarifa eliminada.', 'success');
+        await loadCountryRatesTable();
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al eliminar tarifa.', 'error');
+    }
+}
+
+async function togglePublicCountryRatesVisibility(isChecked) {
+    try {
+        const res = await fetch('/api/admin/country-rates/visibility', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mostrar_tarifas_publicas: !!isChecked })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo actualizar');
+        updateCountryRatesPublicBadge(!!data.mostrar_tarifas_publicas);
+        if (typeof showToast === 'function') {
+            showToast(
+                data.mostrar_tarifas_publicas
+                    ? '🌐 Tarifas generales ahora visibles en tu Perfil Público.'
+                    : '🔒 Tarifas generales ocultas en tu Perfil Público.',
+                'success'
+            );
+        }
+    } catch (err) {
+        updateCountryRatesPublicBadge(!isChecked);
+        if (typeof showToast === 'function') showToast(err.message || 'Error actualizando visibilidad.', 'error');
+    }
+}
+
+let _currentPublicProfileRatesTherapist = null;
+
+function normalizeCountryName(str) {
+    return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim()
+        .toLowerCase();
+}
+
+function detectVisitorCountryFromTimezone() {
+    try {
+        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+        const map = {
+            'America/Caracas': 'Venezuela',
+            'America/Bogota': 'Colombia',
+            'America/Santiago': 'Chile',
+            'America/Punta_Arenas': 'Chile',
+            'America/Argentina/Buenos_Aires': 'Argentina',
+            'America/Argentina/Cordoba': 'Argentina',
+            'America/Argentina/Mendoza': 'Argentina',
+            'America/Buenos_Aires': 'Argentina',
+            'America/Mexico_City': 'México',
+            'America/Monterrey': 'México',
+            'America/Cancun': 'México',
+            'America/Tijuana': 'México',
+            'America/Merida': 'México',
+            'America/Lima': 'Perú',
+            'America/Guayaquil': 'Ecuador',
+            'Europe/Madrid': 'España',
+            'Atlantic/Canary': 'España',
+            'America/New_York': 'Estados Unidos',
+            'America/Chicago': 'Estados Unidos',
+            'America/Denver': 'Estados Unidos',
+            'America/Los_Angeles': 'Estados Unidos',
+            'America/Miami': 'Estados Unidos',
+            'America/Phoenix': 'Estados Unidos',
+            'America/Panama': 'Panamá',
+            'America/Santo_Domingo': 'República Dominicana',
+            'America/Montevideo': 'Uruguay',
+            'America/Costa_Rica': 'Costa Rica',
+            'America/Sao_Paulo': 'Brasil',
+            'Europe/Lisbon': 'Portugal',
+            'America/Toronto': 'Canadá',
+            'America/Vancouver': 'Canadá',
+            'America/Montreal': 'Canadá',
+            'America/Asuncion': 'Paraguay',
+            'America/La_Paz': 'Bolivia',
+            'America/Guatemala': 'Guatemala',
+            'America/El_Salvador': 'El Salvador',
+            'America/Tegucigalpa': 'Honduras',
+            'America/Managua': 'Nicaragua'
+        };
+        if (map[tz]) return map[tz];
+        if (tz.startsWith('America/Argentina/')) return 'Argentina';
+        if (tz.startsWith('America/Mexico') || tz.startsWith('Mexico/')) return 'México';
+    } catch (e) {}
+    return 'Internacional';
+}
+
+function onPublicProfileCountryChange(countryVal) {
+    if (_currentPublicProfileRatesTherapist) {
+        renderPublicProfileRates(_currentPublicProfileRatesTherapist, countryVal);
+    }
+}
+
+function renderPublicProfileRates(therapistData, selectedCountryOverride = null) {
+    const section = document.getElementById('pub-profile-rates-section');
+    const grid = document.getElementById('pub-profile-rates-grid');
+    const selector = document.getElementById('pub-profile-country-selector');
+    const subtitle = document.getElementById('pub-profile-rates-subtitle');
+    if (!section || !grid) return;
+
+    _currentPublicProfileRatesTherapist = therapistData;
+    const rates = Array.isArray(therapistData && therapistData.tarifas_pais) ? therapistData.tarifas_pais : [];
+    const isVisible = Boolean(therapistData && therapistData.mostrar_tarifas_publicas);
+
+    if (!isVisible || rates.length === 0) {
+        section.style.display = 'none';
+        return;
+    }
+
+    const psychCountryRaw = (therapistData.pais || '').trim();
+    const psychCountryNorm = normalizeCountryName(psychCountryRaw);
+    const detectedCountry = selectedCountryOverride || detectVisitorCountryFromTimezone();
+    const detectedNorm = normalizeCountryName(detectedCountry);
+
+    // Poblar selector con países disponibles + el país detectado
+    const uniqueCountries = [];
+    const seenNorms = new Set();
+    const addCountryOpt = (c) => {
+        const clean = String(c || '').trim();
+        const n = normalizeCountryName(clean);
+        if (!clean || seenNorms.has(n)) return;
+        seenNorms.add(n);
+        uniqueCountries.push(clean);
+    };
+    rates.forEach(r => addCountryOpt(r.pais));
+    if (detectedCountry && !seenNorms.has(detectedNorm)) {
+        addCountryOpt(detectedCountry);
+    }
+    if (!seenNorms.has('internacional')) {
+        addCountryOpt('Internacional');
+    }
+
+    if (selector) {
+        selector.innerHTML = uniqueCountries.map(c => {
+            const label = normalizeCountryName(c) === 'internacional' ? 'Internacional (Otros países)' : c;
+            const sel = normalizeCountryName(c) === detectedNorm ? 'selected' : '';
+            return `<option value="${c.replace(/"/g, '&quot;')}" ${sel}>${label}</option>`;
+        }).join('');
+    }
+
+    const isSameCountryAsPsych = psychCountryNorm && detectedNorm === psychCountryNorm;
+
+    // Buscar tarifas para el país seleccionado
+    let matchedRates = rates.filter(r => normalizeCountryName(r.pais) === detectedNorm);
+    let usedFallback = false;
+
+    if (matchedRates.length === 0) {
+        matchedRates = rates.filter(r => ['internacional', 'general', 'otros', 'otros paises'].includes(normalizeCountryName(r.pais)));
+        usedFallback = true;
+    }
+
+    // Si el visitante NO está en el mismo país que el psicólogo, filtrar para mostrar solo modalidades Online/no presenciales
+    if (!isSameCountryAsPsych && matchedRates.length > 0) {
+        const onlineOnly = matchedRates.filter(r => !normalizeCountryName(r.modalidad).includes('presencial'));
+        if (onlineOnly.length > 0) {
+            matchedRates = onlineOnly;
+        }
+    }
+
+    if (matchedRates.length === 0) {
+        section.style.display = 'none';
+        return;
+    }
+
+    if (subtitle) {
+        if (isSameCountryAsPsych) {
+            subtitle.textContent = `Tarifas vigentes para ${detectedCountry} (consulta presencial y online).`;
+        } else if (usedFallback) {
+            subtitle.textContent = `Tarifas internacionales vigentes para atención online desde ${detectedCountry === 'Internacional' ? 'tu ubicación' : detectedCountry}.`;
+        } else {
+            subtitle.textContent = `Tarifas vigentes para atención online en ${detectedCountry}.`;
+        }
+    }
+
+    const currencySymbol = (cur) => {
+        const c = (cur || 'USD').toUpperCase();
+        if (c === 'EUR') return '€';
+        if (c === 'BSD') return 'Bs. ';
+        if (c === 'PEN') return 'S/ ';
+        return '$';
+    };
+
+    grid.innerHTML = matchedRates.map(r => {
+        const cur = (r.moneda || 'USD').toUpperCase();
+        const sym = currencySymbol(cur);
+        const modStr = r.modalidad || 'Online';
+        const isPres = normalizeCountryName(modStr).includes('presencial');
+        const icon = isPres ? '🏢' : '💻';
+        const badgeBg = isPres ? 'rgba(124, 58, 237, 0.12)' : 'rgba(2, 132, 199, 0.12)';
+        const badgeColor = isPres ? '#6d28d9' : '#0369a1';
+        const indCost = r.costo_individual != null ? Number(r.costo_individual) : 0;
+        const indFormatted = Number.isInteger(indCost) ? indCost.toString() : indCost.toFixed(2);
+
+        let packageHtml = '';
+        if (r.costo_paquete != null && Number(r.costo_paquete) > 0) {
+            const paqCost = Number(r.costo_paquete);
+            const paqFormatted = Number.isInteger(paqCost) ? paqCost.toString() : paqCost.toFixed(2);
+            const ses = r.sesiones_paquete ? Number(r.sesiones_paquete) : null;
+            const perSession = (ses && ses > 0) ? ` · ${sym}${(paqCost / ses).toFixed(2)} c/u` : '';
+            const sesLabel = ses ? `Paquete de ${ses} sesiones` : 'Paquete de sesiones';
+            packageHtml = `
+                <div style="margin-top: 0.75rem; padding-top: 0.7rem; border-top: 1px dashed #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                    <div>
+                        <div style="font-size: 0.76rem; font-weight: 700; color: #0f766e;">📦 ${sesLabel}</div>
+                        <div style="font-size: 0.72rem; color: #64748b;">Ahorro en sesiones prepagadas${perSession}</div>
+                    </div>
+                    <div style="font-size: 1.08rem; font-weight: 800; color: #0f766e; white-space: nowrap;">${sym}${paqFormatted} <span style="font-size: 0.72rem; font-weight: 700;">${cur}</span></div>
+                </div>
+            `;
+        }
+
+        return `
+            <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 1.05rem 1.15rem; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04); display: flex; flex-direction: column; justify-content: space-between;">
+                <div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.65rem;">
+                        <span style="display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.25rem 0.65rem; border-radius: 999px; font-size: 0.78rem; font-weight: 700; background: ${badgeBg}; color: ${badgeColor};">
+                            ${icon} ${modStr}
+                        </span>
+                        <span style="font-size: 0.74rem; font-weight: 600; color: #64748b;">${r.pais || ''}</span>
+                    </div>
+                    <div style="font-size: 0.78rem; color: #64748b; font-weight: 600;">Consulta Individual</div>
+                    <div style="font-size: 1.55rem; font-weight: 800; color: #0f172a; line-height: 1.2; margin-top: 0.1rem;">
+                        ${sym}${indFormatted} <span style="font-size: 0.85rem; font-weight: 700; color: #475569;">${cur}</span>
+                    </div>
+                </div>
+                ${packageHtml}
+            </div>
+        `;
+    }).join('');
+
+    section.style.display = 'block';
+}
+
 let allPatientRatesData = [];
 
 async function loadPatientRatesTable() {
@@ -22243,7 +22727,7 @@ function renderPatientRatesTable() {
 
     const filtered = allPatientRatesData.filter(p => {
         if (!query) return true;
-        const fullText = `${p.cedula || ''} ${p.nombres || ''} ${p.apellidos || ''}`;
+        const fullText = `${p.cedula || ''} ${p.nombres || ''} ${p.apellidos || ''} ${p.etiqueta || ''} ${p.pais || ''}`;
         return matchesSearchQuery(fullText, query);
     });
 
@@ -22257,11 +22741,12 @@ function renderPatientRatesTable() {
         const costoIndStr = p.costo_personalizado != null ? Number(p.costo_personalizado).toFixed(2) : '—';
         const costoPaqStr = p.costo_paquete_personalizado != null ? Number(p.costo_paquete_personalizado).toFixed(2) : '—';
         const sesionesStr = p.sesiones_paquete_personalizado != null ? p.sesiones_paquete_personalizado : '—';
-        const cedulaStr = p.cedula ? `<span style="display:block; font-size:0.75rem; color:var(--text-muted); font-weight:normal;">C.I: ${p.cedula}</span>` : '';
+        const cedulaStr = p.cedula ? `<span style="display:block; font-size:0.75rem; color:var(--text-muted); font-weight:normal;">C.I: ${p.cedula}${p.pais ? ' · ' + p.pais : ''}</span>` : (p.pais ? `<span style="display:block; font-size:0.75rem; color:var(--text-muted); font-weight:normal;">${p.pais}</span>` : '');
+        const tagBadge = typeof renderPatientTagBadge === 'function' ? renderPatientTagBadge(p.etiqueta) : '';
         return `
         <tr id="prt-row-${p.id}" style="border-bottom: 1px solid var(--border-color);">
             <td style="padding: 0.65rem 0.75rem; font-weight: 600;">
-                ${p.nombres || ''} ${p.apellidos || ''}
+                ${p.nombres || ''} ${p.apellidos || ''} ${tagBadge}
                 ${cedulaStr}
             </td>
             <td style="padding: 0.65rem 0.75rem; text-align: right;">
@@ -30031,6 +30516,9 @@ async function loadDedicatedTherapistProfile(slug) {
                     </div>`;
             }
         }
+
+        // Renderizar tarifas públicas según país detectado (si está habilitado)
+        renderPublicProfileRates(t);
 
         // Renderizar sección destacada de Instagram debajo de "Conóceme"
         const igSection = document.getElementById('pub-profile-ig-section');

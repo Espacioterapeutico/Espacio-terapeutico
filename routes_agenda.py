@@ -202,17 +202,62 @@ def convert_time_tz_to_vet(fecha_str, hora_str, source_tz_str):
         return norm_f, norm_h
 
 def get_appointment_fee(cursor, patient_id, psicologo_id=None, modalidad=None):
-    """Calcula la tarifa (monto y moneda) para una consulta."""
+    """Calcula la tarifa (monto y moneda) para una consulta:
+    1. Tarifa personalizada del paciente (si > 0)
+    2. Tarifa general por país y modalidad (tarifas_pais), con respaldo a 'Internacional'
+    3. Costo del perfil de horario configurado
+    4. Fallback 35 USD
+    """
+    import unicodedata
+    def _norm(s):
+        if not s: return ''
+        return ''.join(c for c in unicodedata.normalize('NFD', str(s).strip().lower()) if unicodedata.category(c) != 'Mn')
+
     monto = 0.0
     moneda = 'USD'
+    pat_pais = ''
     if patient_id:
-        cursor.execute("SELECT costo_personalizado, moneda_personalizada FROM pacientes WHERE id = ?", (patient_id,))
+        cursor.execute("SELECT costo_personalizado, moneda_personalizada, pais, psicologo_id FROM pacientes WHERE id = ?", (patient_id,))
         row = cursor.fetchone()
         if row:
             if row['costo_personalizado'] is not None and row['costo_personalizado'] > 0:
                 monto = float(row['costo_personalizado'])
             if row['moneda_personalizada']:
                 moneda = row['moneda_personalizada']
+            pat_pais = (row['pais'] or '').strip()
+            if not psicologo_id and row['psicologo_id']:
+                psicologo_id = row['psicologo_id']
+
+    # 2. Buscar tarifa general por país + modalidad en tarifas_pais
+    if monto == 0.0 and psicologo_id:
+        try:
+            cursor.execute("SELECT pais, modalidad, costo_individual, moneda FROM tarifas_pais WHERE psicologo_id = ?", (psicologo_id,))
+            rates = [dict(r) for r in cursor.fetchall()]
+            if rates:
+                mod_norm = _norm(modalidad or 'Online')
+                pais_norm = _norm(pat_pais)
+                def _mod_matches(r_mod):
+                    rm = _norm(r_mod)
+                    if not rm or not mod_norm: return True
+                    return rm == mod_norm or rm in mod_norm or mod_norm in rm
+
+                matched = None
+                if pais_norm:
+                    for r in rates:
+                        if _norm(r['pais']) == pais_norm and _mod_matches(r['modalidad']):
+                            matched = r
+                            break
+                if not matched:
+                    for r in rates:
+                        if _norm(r['pais']) in ('internacional', 'general', 'otros', 'otros paises', 'todos') and _mod_matches(r['modalidad']):
+                            matched = r
+                            break
+                if matched and matched.get('costo_individual') is not None and float(matched['costo_individual']) > 0:
+                    monto = float(matched['costo_individual'])
+                    moneda = matched.get('moneda') or moneda
+        except Exception:
+            pass
+
     if (monto == 0.0 or not moneda or moneda == '$') and psicologo_id:
         try:
             cursor.execute("SELECT configuracion_horarios_visual FROM usuarios WHERE id = ?", (psicologo_id,))

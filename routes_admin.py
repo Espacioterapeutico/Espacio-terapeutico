@@ -3102,7 +3102,8 @@ def serialize_public_therapist_dict(psych):
         'fuera_jornada_recargo_moneda': cfg_vis.get('fuera_jornada_recargo_moneda', 'USD'),
         'fuera_jornada_perfiles': fuera_jornada_perfiles,
         'fuera_jornada_bloqueos': fuera_jornada_bloqueos,
-        'duracion_default': duracion_default
+        'duracion_default': duracion_default,
+        'mostrar_tarifas_publicas': bool(cfg_vis.get('mostrar_tarifas_publicas', False))
     }
 
 @admin_bp.route('/api/public/therapist/<path:slug>', methods=['GET'])
@@ -3127,6 +3128,17 @@ def get_public_therapist_profile(slug):
         return jsonify({'error': 'Psicólogo no encontrado.'}), 404
 
     t_data = serialize_public_therapist_dict(psych)
+    if t_data.get('mostrar_tarifas_publicas'):
+        try:
+            cursor.execute("""
+                SELECT id, pais, modalidad, costo_individual, costo_paquete, sesiones_paquete, moneda
+                FROM tarifas_pais WHERE psicologo_id = ? ORDER BY pais, modalidad
+            """, (psych['id'],))
+            t_data['tarifas_pais'] = [dict(r) for r in cursor.fetchall()]
+        except Exception:
+            t_data['tarifas_pais'] = []
+    else:
+        t_data['tarifas_pais'] = []
     resp = jsonify(t_data)
     resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
     return resp

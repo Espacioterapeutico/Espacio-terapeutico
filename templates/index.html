@@ -1334,6 +1334,27 @@
                     </div>
                 </div>
 
+                <!-- TARIFAS Y PAQUETES SEGÚN PAÍS (SOLO SI EL PSICÓLOGO LO ACTIVA) -->
+                <div id="pub-profile-rates-section" class="prof-glass-card" style="margin-top: 1.35rem; display: none;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.85rem;">
+                        <div>
+                            <h3 class="prof-pane-title" style="font-family: var(--font-title, 'Outfit', sans-serif); font-size: 1.22rem; color: var(--prof-accent); margin: 0; font-weight: 800; display: flex; align-items: center; gap: 0.45rem;">
+                                <span>💳</span> Honorarios y Paquetes
+                            </h3>
+                            <p id="pub-profile-rates-subtitle" style="margin: 0.2rem 0 0 0; font-size: 0.84rem; color: #64748b;">Tarifas adaptadas a tu ubicación actual.</p>
+                        </div>
+                        <div style="display: inline-flex; align-items: center; gap: 0.45rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 999px; padding: 0.3rem 0.75rem;">
+                            <span style="font-size: 0.78rem; color: #475569; font-weight: 600;">📍 País:</span>
+                            <select id="pub-profile-country-selector" onchange="onPublicProfileCountryChange(this.value)" style="border: none; background: transparent; font-size: 0.82rem; font-weight: 700; color: #0f172a; cursor: pointer; outline: none;">
+                                <!-- Opciones dinámicas -->
+                            </select>
+                        </div>
+                    </div>
+                    <div id="pub-profile-rates-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.85rem;">
+                        <!-- Tarjetas dinámicas de tarifas individuales y paquetes -->
+                    </div>
+                </div>
+
                 <!-- REGISTRO DE CONSULTANTE AL FINAL -->
                 <div style="margin-top: 1.75rem; background: var(--prof-soft); border: 1.5px solid var(--prof-border); border-radius: 20px; text-align: center; padding: 1.5rem 1.25rem; display: flex; flex-direction: column; align-items: center; gap: 0.5rem;">
                     <h4 style="font-family: var(--font-title, 'Outfit', sans-serif); font-size: 1.1rem; color: var(--prof-accent); margin: 0; font-weight: 800;">¿Ya eres consultante o deseas abrir tu expediente clínico?</h4>
@@ -3570,8 +3591,14 @@
                             </div>
                             <div class="form-group mb-0" style="flex: 1; min-width: 140px;">
                                 <label for="session-filter-modalidad" style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.2rem; display: block;">Modalidad</label>
-                                <select id="session-filter-modalidad" onchange="applySessionsFilters()" style="width: 100%; padding: 0.4rem 0.6rem; font-size: 0.85rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-weight: 600;">
+                                <select id="session-filter-modalidad" onchange="applySessionsFilters(true)" style="width: 100%; padding: 0.4rem 0.6rem; font-size: 0.85rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-weight: 600;">
                                     <option value="">Todas las modalidades</option>
+                                </select>
+                            </div>
+                            <div class="form-group mb-0" style="flex: 1; min-width: 140px;">
+                                <label for="session-filter-etiqueta" style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.2rem; display: block;">🏷️ Etiqueta</label>
+                                <select id="session-filter-etiqueta" onchange="applySessionsFilters(true)" style="width: 100%; padding: 0.4rem 0.6rem; font-size: 0.85rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-weight: 600;">
+                                    <option value="">Todas las etiquetas</option>
                                 </select>
                             </div>
                             <div id="session-filter-count" style="font-size: 0.78rem; font-weight: 700; color: var(--primary-color); padding: 0.35rem 0.6rem; background: rgba(152,75,128,0.08); border-radius: 6px; white-space: nowrap; align-self: flex-end; height: fit-content; text-align: center;">
@@ -3587,9 +3614,12 @@
 
                     <!-- Pestaña 2: Historias Clínicas (Tabla de Pacientes) -->
                     <div id="exp-content-historias" class="exp-tab-content hide">
-                        <div class="card mb-3" style="padding: 0.75rem 1.1rem; display: flex; align-items: center; gap: 0.75rem; background: white; border-radius: var(--radius-md); box-shadow: var(--shadow-sm); border: 1.5px solid var(--border-color);">
+                        <div class="card mb-3" style="padding: 0.75rem 1.1rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; background: white; border-radius: var(--radius-md); box-shadow: var(--shadow-sm); border: 1.5px solid var(--border-color);">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 18px; height: 18px; color: var(--primary-color); flex-shrink: 0;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                            <input type="text" id="patient-table-search-input" placeholder="🔍 Buscar consultante por Nombre, Apellido o Cédula en la lista..." oninput="filterPatientsTableByInput()" style="flex: 1; border: none; outline: none; font-size: 0.95rem; background: transparent; color: var(--text-dark);">
+                            <input type="text" id="patient-table-search-input" placeholder="🔍 Buscar consultante por Nombre, Apellido, Cédula o Etiqueta..." oninput="filterPatientsTableByInput()" style="flex: 1; min-width: 200px; border: none; outline: none; font-size: 0.95rem; background: transparent; color: var(--text-dark);">
+                            <select id="patient-table-tag-filter" onchange="filterPatientsTableByInput()" style="padding: 0.38rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; font-weight: 600; color: var(--text-dark); background: var(--bg-light); cursor: pointer;">
+                                <option value="">🏷️ Todas las etiquetas</option>
+                            </select>
                             <span id="patient-search-counter" style="font-size: 0.82rem; font-weight: 600; color: var(--text-muted); white-space: nowrap;"></span>
                         </div>
 
@@ -3788,9 +3818,107 @@
                     </div>
 
                     <div id="fin-card-honorarios" class="finance-tab-content hide">
+                        <!-- TABLA 1: TARIFAS GENERALES POR PAÍS Y MODALIDAD (INDIVIDUAL + PAQUETES) -->
+                        <div class="card mb-4">
+                            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                                <div>
+                                    <h3 style="margin: 0;">🌍 Tarifas Generales por País y Modalidad (Individual y Paquetes)</h3>
+                                    <p class="text-secondary" style="margin: 0.2rem 0 0 0; font-size: 0.82rem;">Define el costo base de tus consultas presenciales, online y paquetes según el país. Si un paciente no tiene tarifa personalizada abajo, heredará automáticamente la de su país.</p>
+                                </div>
+                                <label style="display: inline-flex; align-items: center; gap: 0.55rem; cursor: pointer; background: var(--bg-light); padding: 0.45rem 0.85rem; border-radius: 999px; border: 1.5px solid var(--border-color); font-size: 0.82rem; font-weight: 700;">
+                                    <input type="checkbox" id="country-rates-public-toggle" onchange="togglePublicCountryRatesVisibility(this.checked)" style="width: 16px; height: 16px; accent-color: var(--primary-color); cursor: pointer;">
+                                    <span>Mostrar en mi Perfil Público</span>
+                                    <span id="country-rates-public-badge" class="badge" style="background: #64748b; color: white; font-size: 0.7rem; padding: 0.15rem 0.5rem; border-radius: 999px;">Oculto</span>
+                                </label>
+                            </div>
+                            <div class="card-body">
+                                <form id="country-rate-form" onsubmit="saveCountryRateFromUI(event)" style="background: var(--bg-light); border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.9rem; margin-bottom: 1rem;">
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.65rem; align-items: end;">
+                                        <div>
+                                            <label for="cr-pais" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">País *</label>
+                                            <select id="cr-pais" required style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem; background: var(--card-bg); color: var(--text-dark);">
+                                                <option value="Venezuela">🇻🇪 Venezuela</option>
+                                                <option value="Internacional">🌐 Internacional (Otros países)</option>
+                                                <option value="Colombia">🇨🇴 Colombia</option>
+                                                <option value="Chile">🇨🇱 Chile</option>
+                                                <option value="Argentina">🇦🇷 Argentina</option>
+                                                <option value="México">🇲🇽 México</option>
+                                                <option value="Perú">🇵🇪 Perú</option>
+                                                <option value="Ecuador">🇪🇨 Ecuador</option>
+                                                <option value="España">🇪🇸 España</option>
+                                                <option value="Estados Unidos">🇺🇸 Estados Unidos</option>
+                                                <option value="Panamá">🇵🇦 Panamá</option>
+                                                <option value="República Dominicana">🇩🇴 República Dominicana</option>
+                                                <option value="Uruguay">🇺🇾 Uruguay</option>
+                                                <option value="Costa Rica">🇨🇷 Costa Rica</option>
+                                                <option value="Brasil">🇧🇷 Brasil</option>
+                                                <option value="Portugal">🇵🇹 Portugal</option>
+                                                <option value="Canadá">🇨🇦 Canadá</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label for="cr-modalidad" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Modalidad *</label>
+                                            <select id="cr-modalidad" required style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem; background: var(--card-bg); color: var(--text-dark);">
+                                                <option value="Online">Online</option>
+                                                <option value="Presencial">Presencial</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label for="cr-individual" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Consulta Individual *</label>
+                                            <input type="number" id="cr-individual" step="0.01" min="0" required placeholder="Ej. 30" style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                                        </div>
+                                        <div>
+                                            <label for="cr-paquete" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Costo Paquete (opc.)</label>
+                                            <input type="number" id="cr-paquete" step="0.01" min="0" placeholder="Ej. 100" style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                                        </div>
+                                        <div>
+                                            <label for="cr-sesiones" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">N° Sesiones Paq.</label>
+                                            <input type="number" id="cr-sesiones" step="1" min="2" placeholder="Ej. 4" style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                                        </div>
+                                        <div>
+                                            <label for="cr-moneda" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Moneda *</label>
+                                            <select id="cr-moneda" style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem; background: var(--card-bg); color: var(--text-dark);">
+                                                <option value="USD">USD ($)</option>
+                                                <option value="EUR">EUR (€)</option>
+                                                <option value="BSD">BSD (Bs.)</option>
+                                                <option value="COP">COP ($)</option>
+                                                <option value="CLP">CLP ($)</option>
+                                                <option value="ARS">ARS ($)</option>
+                                                <option value="MXN">MXN ($)</option>
+                                                <option value="PEN">PEN (S/)</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <button type="submit" class="btn btn-primary btn-sm" style="width: 100%; padding: 0.52rem 0.75rem; font-weight: 700;">💾 Guardar Tarifa</button>
+                                        </div>
+                                    </div>
+                                </form>
+
+                                <div style="overflow-x: auto;">
+                                    <table class="data-table" style="width: 100%; border-collapse: collapse; font-size: 0.86rem;">
+                                        <thead>
+                                            <tr>
+                                                <th style="padding: 0.6rem 0.75rem; text-align: left;">País</th>
+                                                <th style="padding: 0.6rem 0.75rem; text-align: left;">Modalidad</th>
+                                                <th style="padding: 0.6rem 0.75rem; text-align: right;">Consulta Individual</th>
+                                                <th style="padding: 0.6rem 0.75rem; text-align: right;">Paquete</th>
+                                                <th style="padding: 0.6rem 0.75rem; text-align: center;">Moneda</th>
+                                                <th style="padding: 0.6rem 0.75rem; text-align: center;">Acciones</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="country-rates-table-body">
+                                            <tr><td colspan="6" style="text-align: center; padding: 1.25rem; color: var(--text-muted);">Cargando tarifas generales...</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div id="country-rates-status" class="status-msg hide mt-2"></div>
+                            </div>
+                        </div>
+
+                        <!-- TABLA 2: HONORARIOS PERSONALIZADOS POR PACIENTE -->
                         <div class="card">
                             <div class="card-header">
-                                <h3>Honorarios y Tarifas por Paciente</h3>
+                                <h3>Honorarios y Tarifas Personalizadas por Paciente</h3>
                             </div>
                             <div class="card-body">
                                 <p class="text-secondary mb-3">Ajusta manualmente los honorarios de cada paciente. Haz clic en <strong>✏️ Editar</strong> para modificar los valores y luego en <strong>💾 Guardar</strong> para confirmar.</p>
@@ -8758,12 +8886,23 @@
                         </div>
 
                         <div class="form-row" style="background: #f8fafc; padding: 10px 14px; border-radius: 12px; border: 1.5px solid #e2e8f0; margin-bottom: 1.25rem;">
-                            <div class="form-group col-12" style="margin-bottom: 0;">
-                                <label for="p-estado" style="font-weight: 800; color: #0f172a;">🏷️ Estado del Paciente</label>
+                            <div class="form-group col-6" style="margin-bottom: 0;">
+                                <label for="p-estado" style="font-weight: 800; color: #0f172a;">🟢 Estado del Paciente</label>
                                 <select id="p-estado" class="form-control" style="font-weight: 700;">
                                     <option value="Activo">🟢 Activo</option>
                                     <option value="De Alta">⚪ De Alta (Alta Voluntaria / Finalizado)</option>
                                 </select>
+                            </div>
+                            <div class="form-group col-6" style="margin-bottom: 0;">
+                                <label for="p-etiqueta" style="font-weight: 800; color: #0f172a;">🏷️ Etiqueta / Categoría (ej. Privado, UPTAEB, Público)</label>
+                                <input type="text" id="p-etiqueta" class="form-control" placeholder="Ej. Privado, UPTAEB, Público, Convenio..." style="font-weight: 600;">
+                                <div style="display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.4rem;">
+                                    <button type="button" onclick="document.getElementById('p-etiqueta').value='Privado'" style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid #cbd5e1; background: #ffffff; color: #334155; cursor: pointer;">Privado</button>
+                                    <button type="button" onclick="document.getElementById('p-etiqueta').value='UPTAEB'" style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid #bfdbfe; background: #eff6ff; color: #1d4ed8; cursor: pointer;">UPTAEB</button>
+                                    <button type="button" onclick="document.getElementById('p-etiqueta').value='Público'" style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid #bbf7d0; background: #f0fdf4; color: #15803d; cursor: pointer;">Público</button>
+                                    <button type="button" onclick="document.getElementById('p-etiqueta').value='Beca'" style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid #fde68a; background: #fffbeb; color: #b45309; cursor: pointer;">Beca</button>
+                                    <button type="button" onclick="document.getElementById('p-etiqueta').value='Convenio'" style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid #e9d5ff; background: #faf5ff; color: #7e22ce; cursor: pointer;">Convenio</button>
+                                </div>
                             </div>
                         </div>
 

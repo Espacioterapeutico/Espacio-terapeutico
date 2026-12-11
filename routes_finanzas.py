@@ -537,7 +537,7 @@ def get_patients_rates_list():
         cursor = db.cursor()
         psicologo_id = session.get('user_id')
         cursor.execute("""
-            SELECT id, nombres, apellidos, cedula, pais, ciudad,
+            SELECT id, nombres, apellidos, cedula, pais, ciudad, etiqueta,
                    costo_personalizado, moneda_personalizada,
                    costo_paquete_personalizado, sesiones_paquete_personalizado
             FROM pacientes
@@ -792,13 +792,26 @@ def save_country_rate():
         psicologo_id = session.get('user_id')
         pais = data.get('pais', '').strip()
         modalidad = data.get('modalidad', '').strip()
-        costo_individual = data.get('costo_individual')
-        costo_paquete = data.get('costo_paquete')
-        sesiones_paquete = data.get('sesiones_paquete')
-        moneda = data.get('moneda', 'USD').strip()
+        try:
+            costo_individual = float(data.get('costo_individual')) if data.get('costo_individual') not in (None, '') else None
+        except (TypeError, ValueError):
+            costo_individual = None
+        try:
+            costo_paquete = float(data.get('costo_paquete')) if data.get('costo_paquete') not in (None, '') else None
+            if costo_paquete is not None and costo_paquete <= 0:
+                costo_paquete = None
+        except (TypeError, ValueError):
+            costo_paquete = None
+        try:
+            sesiones_paquete = int(data.get('sesiones_paquete')) if data.get('sesiones_paquete') not in (None, '') else None
+            if sesiones_paquete is not None and sesiones_paquete <= 0:
+                sesiones_paquete = None
+        except (TypeError, ValueError):
+            sesiones_paquete = None
+        moneda = (data.get('moneda') or 'USD').strip() or 'USD'
         
-        if not pais or not modalidad or costo_individual is None:
-            return jsonify({'error': 'País, modalidad y costo individual son requeridos.'}), 400
+        if not pais or not modalidad or costo_individual is None or costo_individual < 0:
+            return jsonify({'error': 'País, modalidad y costo individual válido son requeridos.'}), 400
         
         cursor.execute("""
             INSERT INTO tarifas_pais (psicologo_id, pais, modalidad, costo_individual, costo_paquete, sesiones_paquete, moneda)
@@ -830,3 +843,34 @@ def delete_country_rate(rate_id):
         return jsonify({'error': str(e)}), 500
 
 
+
+@finanzas_bp.route('/api/admin/country-rates/visibility', methods=['GET', 'POST'])
+@login_required
+def country_rates_visibility():
+    """Lee o actualiza si las tarifas generales por país se muestran públicamente en el perfil del psicólogo."""
+    import json
+    db = get_db()
+    cursor = db.cursor()
+    psicologo_id = session.get('user_id')
+    try:
+        cursor.execute("SELECT configuracion_horarios_visual, pais_ubicacion FROM usuarios WHERE id = ?", (psicologo_id,))
+        row = cursor.fetchone()
+        cfg = {}
+        if row and row['configuracion_horarios_visual']:
+            try:
+                cfg = json.loads(row['configuracion_horarios_visual'])
+            except Exception:
+                cfg = {}
+        if request.method == 'GET':
+            return jsonify({
+                'mostrar_tarifas_publicas': bool(cfg.get('mostrar_tarifas_publicas', False)),
+                'pais_ubicacion': (row['pais_ubicacion'] if row else '') or ''
+            })
+        data = request.json or {}
+        is_pub = bool(data.get('mostrar_tarifas_publicas', False))
+        cfg['mostrar_tarifas_publicas'] = is_pub
+        cursor.execute("UPDATE usuarios SET configuracion_horarios_visual = ? WHERE id = ?", (json.dumps(cfg, ensure_ascii=False), psicologo_id))
+        db.commit()
+        return jsonify({'success': 'Visibilidad de tarifas actualizada.', 'mostrar_tarifas_publicas': is_pub})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500

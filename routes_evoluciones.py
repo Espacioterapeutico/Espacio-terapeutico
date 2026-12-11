@@ -423,18 +423,24 @@ def manage_sessions():
         if patient_id:
             if psic_id is not None:
                 cursor.execute("""
-                    SELECT s.* 
+                    SELECT s.*, p.etiqueta as paciente_etiqueta
                     FROM sesiones s 
                     JOIN pacientes p ON s.paciente_id = p.id 
                     WHERE s.paciente_id = ? AND p.psicologo_id = ? 
                     ORDER BY s.fecha DESC, s.id DESC
                 """, (patient_id, psic_id))
             else:
-                cursor.execute("SELECT * FROM sesiones WHERE paciente_id = ? ORDER BY fecha DESC, id DESC", (patient_id,))
+                cursor.execute("""
+                    SELECT s.*, p.etiqueta as paciente_etiqueta
+                    FROM sesiones s
+                    LEFT JOIN pacientes p ON s.paciente_id = p.id
+                    WHERE s.paciente_id = ?
+                    ORDER BY s.fecha DESC, s.id DESC
+                """, (patient_id,))
         else:
             if psic_id is not None:
                 cursor.execute("""
-                    SELECT s.*, p.nombres, p.apellidos 
+                    SELECT s.*, p.nombres, p.apellidos, p.etiqueta as paciente_etiqueta
                     FROM sesiones s 
                     JOIN pacientes p ON s.paciente_id = p.id 
                     WHERE p.psicologo_id = ?
@@ -442,7 +448,7 @@ def manage_sessions():
                 """, (psic_id,))
             else:
                 cursor.execute("""
-                    SELECT s.*, p.nombres, p.apellidos 
+                    SELECT s.*, p.nombres, p.apellidos, p.etiqueta as paciente_etiqueta
                     FROM sesiones s 
                     JOIN pacientes p ON s.paciente_id = p.id 
                     ORDER BY s.fecha DESC, s.id DESC

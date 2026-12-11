@@ -79,18 +79,22 @@ def normalize_time_str(t_str):
         return "00:00"
 
 def get_appointment_fee(cursor, patient_id, psicologo_id=None, modalidad=None):
-    """Calcula la tarifa (monto y moneda) para una consulta."""
-    monto = 0.0
-    moneda = '$'
-    if patient_id:
-        cursor.execute("SELECT costo_personalizado, moneda_personalizada FROM pacientes WHERE id = ?", (patient_id,))
-        row = cursor.fetchone()
-        if row:
-            if row['costo_personalizado'] is not None and row['costo_personalizado'] > 0:
-                monto = float(row['costo_personalizado'])
-            if row['moneda_personalizada']:
-                moneda = row['moneda_personalizada']
-    return monto, moneda
+    """Calcula la tarifa (monto y moneda) delegando a la lógica unificada con tarifas por país."""
+    try:
+        from routes_agenda import get_appointment_fee as _unified_fee
+        return _unified_fee(cursor, patient_id, psicologo_id=psicologo_id, modalidad=modalidad)
+    except Exception:
+        monto = 0.0
+        moneda = 'USD'
+        if patient_id:
+            cursor.execute("SELECT costo_personalizado, moneda_personalizada FROM pacientes WHERE id = ?", (patient_id,))
+            row = cursor.fetchone()
+            if row:
+                if row['costo_personalizado'] is not None and row['costo_personalizado'] > 0:
+                    monto = float(row['costo_personalizado'])
+                if row['moneda_personalizada']:
+                    moneda = row['moneda_personalizada']
+        return monto, moneda
 
 def get_deadline_datetime(fecha_str, hora_str, rule_type, rule_value):
     """Calcula la fecha y hora límite para cancelar/reprogramar una cita según la regla del psicólogo."""
@@ -294,7 +298,7 @@ def get_patients():
 
     if psic_id is not None:
         cursor.execute("""
-            SELECT p.id, p.nombres, p.apellidos, p.cedula, p.edad, p.genero, p.residencia_actual, p.pais, p.ciudad, p.organizacion_id, p.estado, o.nombre as organizacion_nombre,
+            SELECT p.id, p.nombres, p.apellidos, p.cedula, p.edad, p.genero, p.residencia_actual, p.pais, p.ciudad, p.etiqueta, p.organizacion_id, p.estado, o.nombre as organizacion_nombre,
                    (SELECT COUNT(*) FROM fcm_subscriptions f WHERE f.patient_id = p.id AND f.token IS NOT NULL AND TRIM(f.token) != '') as has_app
             FROM pacientes p
             LEFT JOIN organizaciones o ON p.organizacion_id = o.id
@@ -303,7 +307,7 @@ def get_patients():
         """, (psic_id,))
     else:
         cursor.execute("""
-            SELECT p.id, p.nombres, p.apellidos, p.cedula, p.edad, p.genero, p.residencia_actual, p.pais, p.ciudad, p.organizacion_id, p.estado, o.nombre as organizacion_nombre,
+            SELECT p.id, p.nombres, p.apellidos, p.cedula, p.edad, p.genero, p.residencia_actual, p.pais, p.ciudad, p.etiqueta, p.organizacion_id, p.estado, o.nombre as organizacion_nombre,
                    (SELECT COUNT(*) FROM fcm_subscriptions f WHERE f.patient_id = p.id AND f.token IS NOT NULL AND TRIM(f.token) != '') as has_app
             FROM pacientes p
             LEFT JOIN organizaciones o ON p.organizacion_id = o.id
@@ -326,7 +330,7 @@ def get_patients():
 
         filtered_patients = []
         for p in all_patients:
-            full_searchable = strip_accents(f"{p.get('cedula', '')} {p.get('nombres', '')} {p.get('apellidos', '')} {p.get('residencia_actual', '')} {p.get('ciudad', '')}")
+            full_searchable = strip_accents(f"{p.get('cedula', '')} {p.get('nombres', '')} {p.get('apellidos', '')} {p.get('residencia_actual', '')} {p.get('ciudad', '')} {p.get('etiqueta', '')}")
             if all(token in full_searchable for token in tokens):
                 filtered_patients.append(p)
         return jsonify(filtered_patients)
@@ -549,6 +553,8 @@ def create_patient():
         try: org_id_val = int(raw_org)
         except: org_id_val = None
 
+    etiqueta = (data.get('etiqueta') or '').strip()
+
     try:
         import time
         if cedula:
@@ -565,7 +571,7 @@ def create_patient():
         cursor.execute("""
             INSERT INTO pacientes (
                 nombres, apellidos, cedula, pronombre, genero, edad, lugar_nacimiento, fecha_nacimiento,
-                residencia_actual, pais, ciudad, con_quien_reside, nivel_academico, ocupacion, estado_civil,
+                residencia_actual, pais, ciudad, etiqueta, con_quien_reside, nivel_academico, ocupacion, estado_civil,
                 telefono, email,
                 antecedentes_medicos_familiares, antecedentes_medicos_personales,
                 antecedentes_psicologicos_familiares, antecedentes_psicologicos_personales,
@@ -573,11 +579,11 @@ def create_patient():
                 contacto_emergencia_nombre, contacto_emergencia_parentesco, diagnostico,
                 username, password_hash, psicologo_id, costo_personalizado, moneda_personalizada,
                 costo_paquete_personalizado, sesiones_paquete_personalizado, organizacion_id, estado
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             nombres, apellidos, cedula, data.get('pronombre'), data.get('genero'), data.get('edad'),
             data.get('lugar_nacimiento'), data.get('fecha_nacimiento'), data.get('residencia_actual'),
-            data.get('pais'), data.get('ciudad'),
+            data.get('pais'), data.get('ciudad'), etiqueta,
             data.get('con_quien_reside'), data.get('nivel_academico'), data.get('ocupacion'), data.get('estado_civil'),
             data.get('telefono'), data.get('email'),
             data.get('antecedentes_medicos_familiares'), data.get('antecedentes_medicos_personales'),
@@ -650,11 +656,13 @@ def update_patient(patient_id):
         try: org_id_val = int(raw_org)
         except: org_id_val = None
 
+    etiqueta = (data.get('etiqueta') or '').strip()
+
     try:
         cursor.execute("""
             UPDATE pacientes SET 
                 nombres = ?, apellidos = ?, cedula = ?, pronombre = ?, genero = ?, edad = ?,
-                lugar_nacimiento = ?, fecha_nacimiento = ?, residencia_actual = ?, pais = ?, ciudad = ?,
+                lugar_nacimiento = ?, fecha_nacimiento = ?, residencia_actual = ?, pais = ?, ciudad = ?, etiqueta = ?,
                 con_quien_reside = ?, nivel_academico = ?, ocupacion = ?, estado_civil = ?,
                 telefono = ?, email = ?,
                 antecedentes_medicos_familiares = ?, antecedentes_medicos_personales = ?,
@@ -668,7 +676,7 @@ def update_patient(patient_id):
         """, (
             nombres, apellidos, cedula, data.get('pronombre'), data.get('genero'), data.get('edad'),
             data.get('lugar_nacimiento'), data.get('fecha_nacimiento'), data.get('residencia_actual'),
-            data.get('pais'), data.get('ciudad'),
+            data.get('pais'), data.get('ciudad'), etiqueta,
             data.get('con_quien_reside'), data.get('nivel_academico'), data.get('ocupacion'), data.get('estado_civil'),
             data.get('telefono'), data.get('email'),
             data.get('antecedentes_medicos_familiares'), data.get('antecedentes_medicos_personales'),
