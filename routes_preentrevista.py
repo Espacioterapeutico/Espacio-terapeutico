@@ -205,7 +205,7 @@ def slugify_psych_name(name_or_slug):
 
 def get_psych_display_info(cursor, psicologo_id):
     cursor.execute("""
-        SELECT id, nombre_completo, nomenclatura, slug, foto_perfil, foto_titulo
+        SELECT id, nombres, apellidos, username, nomenclatura, slug, foto_titulo
         FROM usuarios WHERE id = ?
     """, (psicologo_id,))
     row = cursor.fetchone()
@@ -218,13 +218,13 @@ def get_psych_display_info(cursor, psicologo_id):
             "foto": "/static/logo.png"
         }
     u = dict(row)
-    nombre = (u.get("nombre_completo") or "Profesional de Psicología").strip()
+    full_name = f"{u.get('nombres') or ''} {u.get('apellidos') or ''}".strip() or (u.get("username") or "Profesional de Psicología")
     nomen = (u.get("nomenclatura") or "Psicólogo Clínico").strip()
-    slug = slugify_psych_name(u.get("slug") or nombre)
-    foto = u.get("foto_perfil") or u.get("foto_titulo") or "/static/logo.png"
+    slug = slugify_psych_name(u.get("slug") or full_name)
+    foto = u.get("foto_titulo") or "/static/logo.png"
     return {
         "id": u["id"],
-        "nombre": nombre,
+        "nombre": full_name,
         "nomenclatura": nomen,
         "slug": slug,
         "foto": foto
@@ -245,12 +245,14 @@ def find_psych_by_slug(cursor, raw_slug):
     target = slugify_psych_name(raw_slug)
     if not target:
         return None
-    cursor.execute("SELECT id, nombre_completo, nomenclatura, slug, foto_perfil, foto_titulo FROM usuarios")
+    cursor.execute("SELECT id, nombres, apellidos, username, nomenclatura, slug, foto_titulo FROM usuarios")
     for row in cursor.fetchall():
         u = dict(row)
+        full_name = f"{u.get('nombres') or ''} {u.get('apellidos') or ''}".strip()
         s_slug = slugify_psych_name(u.get("slug") or "")
-        s_name = slugify_psych_name(u.get("nombre_completo") or "")
-        if target in (s_slug, s_name) and (s_slug or s_name):
+        s_name = slugify_psych_name(full_name)
+        s_user = slugify_psych_name(u.get("username") or "")
+        if target in (s_slug, s_name, s_user) and (s_slug or s_name or s_user):
             return u
     return None
 

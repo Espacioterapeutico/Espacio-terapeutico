@@ -24375,6 +24375,20 @@ function initAppTheme() {
 // PRE-ENTREVISTA CLÍNICA (ENLACE FIJO POR SLUG + SINCRONIZACIÓN CON HISTORIA)
 // =========================================================================
 
+if (typeof window.showToast !== 'function') {
+    window.showToast = function showToast(message, type = 'success') {
+        const prev = document.getElementById('agy-global-toast');
+        if (prev) prev.remove();
+        const el = document.createElement('div');
+        el.id = 'agy-global-toast';
+        const isErr = type === 'error';
+        el.style.cssText = `position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:20000;padding:0.7rem 1.2rem;border-radius:12px;font-size:0.88rem;font-weight:700;box-shadow:0 12px 30px rgba(15,23,42,0.22);color:#ffffff;background:${isErr ? '#dc2626' : '#0f766e'};max-width:92vw;text-align:center;animation:fadeIn 0.15s ease;`;
+        el.textContent = message;
+        document.body.appendChild(el);
+        setTimeout(() => { if (el && el.parentNode) el.remove(); }, 3200);
+    };
+}
+
 let _preentrevistaConfigState = null;
 let _preentrevistaFixedUrl = '';
 let _preentrevistaWaMsg = '';
