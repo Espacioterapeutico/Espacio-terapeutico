@@ -9033,7 +9033,7 @@
                 </div>
             </div>
 
-            <div class="modal-body" style="padding: 1.25rem; overflow-y: auto; flex: 1;">
+            <div class="modal-body" style="padding: 1.1rem; overflow-y: auto; overflow-x: hidden; flex: 1; box-sizing: border-box;">
                 <!-- PASO 1: BIENVENIDA -->
                 <div id="ob-step-1" class="ob-step-pane">
                     <div style="text-align: center; padding: 1rem 0.5rem;">
@@ -9141,7 +9141,10 @@
                             <label style="font-size: 0.8rem; font-weight: 700; color: var(--primary-color); display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
                                 <input type="checkbox" id="ob-h-es-pareja"> Es perfil de Terapia de Pareja
                             </label>
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="addOnboardingScheduleProfile()" style="font-weight: 700;">➕ Añadir este horario</button>
+                            <div style="display: flex; gap: 0.4rem;">
+                                <button type="button" id="ob-h-cancel-edit-btn" class="btn btn-sm btn-secondary hide" onclick="resetOnboardingScheduleForm()" style="font-weight: 600;">Cancelar</button>
+                                <button type="button" id="ob-h-save-profile-btn" class="btn btn-sm btn-secondary" onclick="addOnboardingScheduleProfile()" style="font-weight: 700;">➕ Añadir este horario</button>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -9286,21 +9289,21 @@
 
                     <div id="ob-final-checks" style="display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; margin-bottom: 1rem;"></div>
 
-                    <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1.15rem;">
-                        <div style="display: flex; gap: 0.45rem; align-items: center; background: var(--bg-light); padding: 0.5rem 0.7rem; border-radius: 10px; border: 1px solid var(--border-color);">
-                            <span style="font-size: 0.78rem; font-weight: 800; min-width: 118px;">👤 Perfil Público:</span>
-                            <input type="text" id="ob-link-perfil" readonly style="flex: 1; border: none; background: transparent; font-size: 0.8rem; font-weight: 600; color: var(--text-dark);">
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="copyOnboardingLink('ob-link-perfil')" style="font-size: 0.74rem; padding: 3px 8px;">📋 Copiar</button>
+                    <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1.15rem; width: 100%; box-sizing: border-box;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; background: var(--bg-light); padding: 0.6rem 0.85rem; border-radius: 10px; border: 1px solid var(--border-color);">
+                            <span style="font-size: 0.86rem; font-weight: 700; color: var(--text-dark);">👤 Perfil Público</span>
+                            <input type="hidden" id="ob-link-perfil" value="">
+                            <button type="button" class="btn btn-sm btn-primary" onclick="copyOnboardingLink('ob-link-perfil')" style="font-size: 0.78rem; padding: 0.32rem 0.8rem; font-weight: 700; flex-shrink: 0;">📋 Copiar</button>
                         </div>
-                        <div style="display: flex; gap: 0.45rem; align-items: center; background: var(--bg-light); padding: 0.5rem 0.7rem; border-radius: 10px; border: 1px solid var(--border-color);">
-                            <span style="font-size: 0.78rem; font-weight: 800; min-width: 118px;">📅 Agendar Cita:</span>
-                            <input type="text" id="ob-link-agendar" readonly style="flex: 1; border: none; background: transparent; font-size: 0.8rem; font-weight: 600; color: var(--text-dark);">
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="copyOnboardingLink('ob-link-agendar')" style="font-size: 0.74rem; padding: 3px 8px;">📋 Copiar</button>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; background: var(--bg-light); padding: 0.6rem 0.85rem; border-radius: 10px; border: 1px solid var(--border-color);">
+                            <span style="font-size: 0.86rem; font-weight: 700; color: var(--text-dark);">📅 Agendar Cita</span>
+                            <input type="hidden" id="ob-link-agendar" value="">
+                            <button type="button" class="btn btn-sm btn-primary" onclick="copyOnboardingLink('ob-link-agendar')" style="font-size: 0.78rem; padding: 0.32rem 0.8rem; font-weight: 700; flex-shrink: 0;">📋 Copiar</button>
                         </div>
-                        <div style="display: flex; gap: 0.45rem; align-items: center; background: var(--bg-light); padding: 0.5rem 0.7rem; border-radius: 10px; border: 1px solid var(--border-color);">
-                            <span style="font-size: 0.78rem; font-weight: 800; min-width: 118px;">📝 Pre-entrevista:</span>
-                            <input type="text" id="ob-link-preentrevista" readonly style="flex: 1; border: none; background: transparent; font-size: 0.8rem; font-weight: 600; color: var(--text-dark);">
-                            <button type="button" class="btn btn-sm btn-secondary" onclick="copyOnboardingLink('ob-link-preentrevista')" style="font-size: 0.74rem; padding: 3px 8px;">📋 Copiar</button>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; background: var(--bg-light); padding: 0.6rem 0.85rem; border-radius: 10px; border: 1px solid var(--border-color);">
+                            <span style="font-size: 0.86rem; font-weight: 700; color: var(--text-dark);">📝 Pre-entrevista</span>
+                            <input type="hidden" id="ob-link-preentrevista" value="">
+                            <button type="button" class="btn btn-sm btn-primary" onclick="copyOnboardingLink('ob-link-preentrevista')" style="font-size: 0.78rem; padding: 0.32rem 0.8rem; font-weight: 700; flex-shrink: 0;">📋 Copiar</button>
                         </div>
                     </div>
 

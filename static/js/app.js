@@ -23796,21 +23796,15 @@ window.openNotificationGuideModal = openNotificationGuideModal;
 let currentOnboardingStep = 1;
 
 function openPsychologistOnboardingWizard(userData) {
-    const modal = document.getElementById('psychologist-onboarding-modal');
-    if (!modal) return;
-    
-    currentOnboardingStep = 1;
-    updateOnboardingUI();
-    
-    const uName = userData ? (userData.username || '') : '';
-    const cleanUser = uName.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-    
-    document.getElementById('ob-nombres').value = userData ? (userData.nombres || uName) : '';
-    document.getElementById('ob-apellidos').value = userData ? (userData.apellidos || '') : '';
-    document.getElementById('ob-slug').value = cleanUser ? `psic.${cleanUser}` : 'psic.miperfil';
-    
-    modal.classList.remove('hide');
-    modal.style.display = 'flex';
+    // Reemplazado por el nuevo Asistente de Configuración Inicial de 9 pasos
+    const oldModal = document.getElementById('psychologist-onboarding-modal');
+    if (oldModal) {
+        oldModal.classList.add('hide');
+        oldModal.style.display = 'none';
+    }
+    if (typeof openOnboardingWizard === 'function') {
+        openOnboardingWizard(1);
+    }
 }
 
 function updateOnboardingUI() {
@@ -24927,6 +24921,8 @@ let _obCurrentStep = 1;
 const _OB_TOTAL_STEPS = 9;
 let _obProfileCache = null;
 let _obAvailCache = null;
+let _obStatusCache = null;
+let _obEditingProfileIdx = null;
 
 const _OB_STEP_TITLES = {
     1: '¡Bienvenido a Espacio Terapéutico!',
@@ -24960,6 +24956,7 @@ async function openOnboardingWizard(startStep = 1, preloadedStatus = null) {
             return r.ok ? await r.json() : null;
         } catch (e) { return null; }
     })();
+    _obStatusCache = statusData;
     if (statusData && document.getElementById('ob-welcome-name')) {
         document.getElementById('ob-welcome-name').textContent = statusData.nombre || 'Colega';
     }
@@ -25118,12 +25115,61 @@ async function saveOnboardingStep2Profile() {
 }
 
 async function loadOnboardingStep3Schedules() {
+    resetOnboardingScheduleForm();
     try {
         const res = await fetch('/api/admin/availability');
         if (!res.ok) return;
         _obAvailCache = await res.json();
+        // Si es cuenta nueva que aún no ha guardado horarios propios, empezar en 0 sin precargar defaults
+        if (_obStatusCache && _obStatusCache.checks && !_obStatusCache.checks.horarios) {
+            _obAvailCache.perfiles = [];
+        }
         renderOnboardingExistingProfiles();
     } catch (e) {}
+}
+
+function resetOnboardingScheduleForm() {
+    _obEditingProfileIdx = null;
+    if (document.getElementById('ob-h-nombre')) document.getElementById('ob-h-nombre').value = '';
+    if (document.getElementById('ob-h-inicio')) document.getElementById('ob-h-inicio').value = '09:00';
+    if (document.getElementById('ob-h-fin')) document.getElementById('ob-h-fin').value = '18:00';
+    if (document.getElementById('ob-h-duracion')) document.getElementById('ob-h-duracion').value = '50';
+    if (document.getElementById('ob-h-es-pareja')) document.getElementById('ob-h-es-pareja').checked = false;
+    document.querySelectorAll('.ob-day-chk').forEach(c => {
+        const v = parseInt(c.value, 10);
+        c.checked = (v >= 1 && v <= 5);
+    });
+    if (document.getElementById('ob-h-cancel-edit-btn')) document.getElementById('ob-h-cancel-edit-btn').classList.add('hide');
+    if (document.getElementById('ob-h-save-profile-btn')) document.getElementById('ob-h-save-profile-btn').textContent = '➕ Añadir este horario';
+}
+
+function editOnboardingScheduleProfile(idx) {
+    if (!_obAvailCache || !Array.isArray(_obAvailCache.perfiles) || !_obAvailCache.perfiles[idx]) return;
+    const p = _obAvailCache.perfiles[idx];
+    _obEditingProfileIdx = idx;
+    if (document.getElementById('ob-h-nombre')) document.getElementById('ob-h-nombre').value = p.nombre || '';
+    if (document.getElementById('ob-h-duracion')) document.getElementById('ob-h-duracion').value = p.duracion || 50;
+    if (document.getElementById('ob-h-es-pareja')) document.getElementById('ob-h-es-pareja').checked = !!p.es_pareja;
+
+    const activeDays = new Set();
+    let firstStart = '09:00';
+    let firstEnd = '18:00';
+    (p.dias || []).forEach(d => {
+        if (d.activo) {
+            activeDays.add(parseInt(d.dia, 10));
+            if (Array.isArray(d.rangos) && d.rangos.length > 0 && d.rangos[0].inicio) {
+                firstStart = d.rangos[0].inicio;
+                firstEnd = d.rangos[0].fin || firstEnd;
+            }
+        }
+    });
+    if (document.getElementById('ob-h-inicio')) document.getElementById('ob-h-inicio').value = firstStart;
+    if (document.getElementById('ob-h-fin')) document.getElementById('ob-h-fin').value = firstEnd;
+    document.querySelectorAll('.ob-day-chk').forEach(c => {
+        c.checked = activeDays.has(parseInt(c.value, 10));
+    });
+    if (document.getElementById('ob-h-cancel-edit-btn')) document.getElementById('ob-h-cancel-edit-btn').classList.remove('hide');
+    if (document.getElementById('ob-h-save-profile-btn')) document.getElementById('ob-h-save-profile-btn').textContent = '💾 Actualizar horario';
 }
 
 function renderOnboardingExistingProfiles() {
@@ -25131,16 +25177,21 @@ function renderOnboardingExistingProfiles() {
     if (!box) return;
     const perfiles = (_obAvailCache && Array.isArray(_obAvailCache.perfiles)) ? _obAvailCache.perfiles : [];
     if (perfiles.length === 0) {
-        box.innerHTML = '<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem;text-align:center;">Aún no tienes perfiles de horario. Crea uno abajo (ej. Online o Presencial).</div>';
+        box.innerHTML = '<div style="font-size:0.82rem;color:var(--text-muted);padding:0.55rem;text-align:center;border:1px dashed var(--border-color);border-radius:8px;">Aún no has agregado horarios. Configura tu primer perfil abajo (ej. Online, Presencial o Terapia de Pareja).</div>';
         return;
     }
     box.innerHTML = perfiles.map((p, idx) => {
         const diasAct = (p.dias || []).filter(d => d.activo).map(d => (d.nombre || '').slice(0, 3)).join(', ') || 'Sin días';
+        const firstRange = ((p.dias || []).find(d => d.activo && d.rangos && d.rangos[0]) || {}).rangos?.[0];
+        const horasTxt = firstRange ? ` (${firstRange.inicio}–${firstRange.fin})` : '';
         const parTag = p.es_pareja ? '<span style="font-size:0.68rem;background:#fdf4ff;color:#86198f;border:1px solid #f0abfc;padding:1px 6px;border-radius:999px;margin-left:5px;">Pareja</span>' : '';
         return `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0.75rem;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);font-size:0.82rem;">
-                <div><strong>${(p.nombre || 'Horario').replace(/</g,'&lt;')}</strong>${parTag} <span style="color:var(--text-muted);">· ${p.duracion || 50} min · ${diasAct}</span></div>
-                <button type="button" onclick="removeOnboardingScheduleProfile(${idx})" style="border:none;background:transparent;color:#dc2626;cursor:pointer;font-size:0.8rem;" title="Quitar perfil">🗑️</button>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.55rem 0.75rem;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);font-size:0.82rem;">
+                <div style="min-width:0;"><strong>${(p.nombre || 'Horario').replace(/</g,'&lt;')}</strong>${parTag} <span style="color:var(--text-muted);">· ${p.duracion || 50} min · ${diasAct}${horasTxt}</span></div>
+                <div style="display:flex;gap:0.3rem;flex-shrink:0;">
+                    <button type="button" onclick="editOnboardingScheduleProfile(${idx})" style="border:1px solid var(--border-color);background:var(--bg-light);color:var(--text-dark);border-radius:6px;padding:2px 7px;cursor:pointer;font-size:0.74rem;font-weight:700;" title="Editar horario">✏️</button>
+                    <button type="button" onclick="removeOnboardingScheduleProfile(${idx})" style="border:1px solid #fecaca;background:#fef2f2;color:#dc2626;border-radius:6px;padding:2px 7px;cursor:pointer;font-size:0.74rem;" title="Quitar perfil">🗑️</button>
+                </div>
             </div>`;
     }).join('');
 }
@@ -25161,18 +25212,30 @@ function addOnboardingScheduleProfile() {
         activo: selectedDays.has(d),
         rangos: selectedDays.has(d) ? [{ inicio, fin }] : []
     }));
-    _obAvailCache.perfiles.push({
-        id: 'perf_' + Date.now(),
+
+    const isEditing = _obEditingProfileIdx !== null && _obAvailCache.perfiles[_obEditingProfileIdx];
+    const prevObj = isEditing ? _obAvailCache.perfiles[_obEditingProfileIdx] : null;
+    const profileObj = {
+        id: prevObj ? prevObj.id : ('perf_' + Date.now()),
         nombre,
         modalidad: nombre,
-        descripcion: '',
-        consultorio: '',
+        descripcion: prevObj ? (prevObj.descripcion || '') : '',
+        consultorio: prevObj ? (prevObj.consultorio || '') : '',
         es_pareja,
         duracion,
         dias
-    });
+    };
+
+    if (isEditing) {
+        _obAvailCache.perfiles[_obEditingProfileIdx] = profileObj;
+        if (typeof showToast === 'function') showToast(`Horario "${nombre}" actualizado.`, 'success');
+    } else {
+        _obAvailCache.perfiles.push(profileObj);
+        if (typeof showToast === 'function') showToast(`Horario "${nombre}" añadido.`, 'success');
+    }
+    if (_obStatusCache && _obStatusCache.checks) _obStatusCache.checks.horarios = true;
+    resetOnboardingScheduleForm();
     renderOnboardingExistingProfiles();
-    if (typeof showToast === 'function') showToast(`Horario "${nombre}" añadido.`, 'success');
 }
 
 function removeOnboardingScheduleProfile(idx) {
@@ -25413,8 +25476,14 @@ async function copyOnboardingLink(inputId) {
         await navigator.clipboard.writeText(val);
         if (typeof showToast === 'function') showToast('📋 Enlace copiado al portapapeles.', 'success');
     } catch (e) {
-        const inp = document.getElementById(inputId);
-        if (inp) { inp.select(); document.execCommand('copy'); }
+        const tmp = document.createElement('textarea');
+        tmp.value = val;
+        tmp.style.position = 'fixed';
+        tmp.style.opacity = '0';
+        document.body.appendChild(tmp);
+        tmp.select();
+        document.execCommand('copy');
+        tmp.remove();
         if (typeof showToast === 'function') showToast('📋 Enlace copiado.', 'success');
     }
 }
