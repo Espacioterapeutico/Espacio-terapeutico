@@ -34670,7 +34670,10 @@ async function submitPublicTestResponse() {
         const it = allItems[idx];
         const isRequired = it.requerido !== false && it.required !== false;
         const num = it.num || it.id || (idx + 1);
-        const ans = currentPublicTestAnswers[num];
+        const codeKey = it.code || (currentPublicTestDefinition.code === 'RAVEN' ? `A${idx + 1}` : null);
+        const ans = (codeKey && currentPublicTestAnswers[codeKey] !== undefined)
+            ? currentPublicTestAnswers[codeKey]
+            : currentPublicTestAnswers[num];
         const isAns = ans !== undefined && ans !== null && String(ans).trim() !== '';
 
         if (isRequired) {
@@ -34684,12 +34687,17 @@ async function submitPublicTestResponse() {
     }
 
     if (requiredAnsweredCount < totalRequired) {
-        const isPaginated = allItems.length > 15;
-        if (firstUnansweredIdx !== -1 && isPaginated) {
-            const targetPage = Math.floor(firstUnansweredIdx / (currentPublicTestPageSize || 20));
-            if (targetPage !== currentPublicTestPageIndex) {
-                currentPublicTestPageIndex = targetPage;
-                renderPublicTestItems(currentPublicTestDefinition);
+        if (currentPublicTestDefinition.code === 'RAVEN' && firstUnansweredIdx !== -1) {
+            window.currentRavenStep = firstUnansweredIdx + 1;
+            renderPublicTestItems(currentPublicTestDefinition);
+        } else {
+            const isPaginated = allItems.length > 15;
+            if (firstUnansweredIdx !== -1 && isPaginated) {
+                const targetPage = Math.floor(firstUnansweredIdx / (currentPublicTestPageSize || 20));
+                if (targetPage !== currentPublicTestPageIndex) {
+                    currentPublicTestPageIndex = targetPage;
+                    renderPublicTestItems(currentPublicTestDefinition);
+                }
             }
         }
         if (firstUnansweredNum) {
