@@ -6382,24 +6382,57 @@ async function loadPatients() {
     }
 }
 
+function getPatientTagColors(tag) {
+    const palettes = [
+        { bg: '#eff6ff', color: '#1d4ed8', border: '#bfdbfe' },
+        { bg: '#f0fdf4', color: '#15803d', border: '#bbf7d0' },
+        { bg: '#fdf4ff', color: '#86198f', border: '#f0abfc' },
+        { bg: '#fffbeb', color: '#b45309', border: '#fde68a' },
+        { bg: '#faf5ff', color: '#7e22ce', border: '#e9d5ff' },
+        { bg: '#ecfeff', color: '#0e7490', border: '#a5f3fc' },
+        { bg: '#fff1f2', color: '#be123c', border: '#fecdd3' }
+    ];
+    let hash = 0;
+    const norm = String(tag || '').trim().toLowerCase();
+    for (let i = 0; i < norm.length; i++) {
+        hash = ((hash << 5) - hash) + norm.charCodeAt(i);
+        hash |= 0;
+    }
+    return palettes[Math.abs(hash) % palettes.length];
+}
+
 function renderPatientTagBadge(etiqueta) {
     const tag = String(etiqueta || '').trim();
     if (!tag) return '';
-    const low = tag.toLowerCase();
-    let bg = '#f1f5f9', color = '#334155', border = '#cbd5e1';
-    if (low.includes('uptaeb') || low.includes('univ') || low.includes('estudiant')) {
-        bg = '#eff6ff'; color = '#1d4ed8'; border = '#bfdbfe';
-    } else if (low.includes('public') || low.includes('públic')) {
-        bg = '#f0fdf4'; color = '#15803d'; border = '#bbf7d0';
-    } else if (low.includes('privad')) {
-        bg = '#fdf4ff'; color = '#86198f'; border = '#f0abfc';
-    } else if (low.includes('beca') || low.includes('social')) {
-        bg = '#fffbeb'; color = '#b45309'; border = '#fde68a';
-    } else if (low.includes('convenio') || low.includes('seguro')) {
-        bg = '#faf5ff'; color = '#7e22ce'; border = '#e9d5ff';
-    }
+    const { bg, color, border } = getPatientTagColors(tag);
     const safe = tag.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     return `<span style="display: inline-block; background: ${bg}; color: ${color}; border: 1px solid ${border}; font-size: 0.72rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; margin-left: 6px;">🏷️ ${safe}</span>`;
+}
+
+function renderDynamicPatientTagChips() {
+    const container = document.getElementById('p-etiqueta-chips');
+    if (!container) return;
+    const tagMap = new Map();
+    const sources = [];
+    if (Array.isArray(patients)) sources.push(...patients);
+    if (Array.isArray(allPatientRatesData)) sources.push(...allPatientRatesData);
+    sources.forEach(p => {
+        const t = String((p && p.etiqueta) || '').trim();
+        if (t && !tagMap.has(t.toLowerCase())) {
+            tagMap.set(t.toLowerCase(), t);
+        }
+    });
+    const uniqueTags = Array.from(tagMap.values()).sort((a, b) => a.localeCompare(b, 'es'));
+    if (uniqueTags.length === 0) {
+        container.innerHTML = '<small style="font-size: 0.74rem; color: #64748b;">Escribe una nueva etiqueta arriba; luego aparecerá aquí para reutilizarla con un clic.</small>';
+        return;
+    }
+    container.innerHTML = uniqueTags.map(t => {
+        const { bg, color, border } = getPatientTagColors(t);
+        const safeText = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const safeJs = t.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `<button type="button" onclick="document.getElementById('p-etiqueta').value='${safeJs}'" style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid ${border}; background: ${bg}; color: ${color}; cursor: pointer;">🏷️ ${safeText}</button>`;
+    }).join('');
 }
 
 function populateTagFilterSelect(selectId, items, getter) {
@@ -6638,6 +6671,7 @@ function openNewPatientModal() {
     if (pEstado) pEstado.value = 'Activo';
     const pEtiqueta = document.getElementById('p-etiqueta');
     if (pEtiqueta) pEtiqueta.value = '';
+    renderDynamicPatientTagChips();
     
     if (typeof togglePatientPkgInputs === 'function') togglePatientPkgInputs();
     
@@ -6666,6 +6700,7 @@ async function openEditPatientModal(patientId) {
         if (pEstado) pEstado.value = p.estado || 'Activo';
         const pEtiqueta = document.getElementById('p-etiqueta');
         if (pEtiqueta) pEtiqueta.value = p.etiqueta || '';
+        renderDynamicPatientTagChips();
         document.getElementById('p-pronombre').value = p.pronombre || '';
         document.getElementById('p-fecha-nac').value = p.fecha_nacimiento || '';
         document.getElementById('p-lugar-nac').value = p.lugar_nacimiento || '';
