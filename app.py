@@ -1218,6 +1218,18 @@ def init_db():
             cursor.execute("ALTER TABLE pacientes ADD COLUMN ciudad TEXT")
         if 'etiqueta' not in cols_pac:
             cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+        if 'pre_entrevista_extra' not in cols_pac:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN pre_entrevista_extra TEXT")
+        if 'consentimiento_preentrevista_fecha' not in cols_pac:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN consentimiento_preentrevista_fecha TEXT")
+        if 'consentimiento_preentrevista_json' not in cols_pac:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN consentimiento_preentrevista_json TEXT")
+        try:
+            cursor.execute("PRAGMA table_info(usuarios)")
+            if 'pre_entrevista_config' not in [r[1] for r in cursor.fetchall()]:
+                cursor.execute("ALTER TABLE usuarios ADD COLUMN pre_entrevista_config TEXT")
+        except Exception:
+            pass
         if 'terminos_aceptados' not in cols_pac:
             cursor.execute("ALTER TABLE pacientes ADD COLUMN terminos_aceptados INTEGER DEFAULT 0")
         if 'fecha_aceptacion_terminos' not in cols_pac:

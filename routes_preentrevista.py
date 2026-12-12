@@ -134,6 +134,7 @@ def get_default_preentrevista_config():
     return {
         "titulo": "PRE-ENTREVISTA CLÍNICA",
         "intro": "A continuación te comparto esta pre-entrevista, la cual deberás llenar y enviar antes de tu primera sesión. Tus respuestas llegarán directamente a tu historia clínica de forma confidencial y segura.",
+        "enlace_activo": True,
         "consentimiento_activo": True,
         "consentimiento_obligatorio": True,
         "consentimiento_texto": DEFAULT_CONSENTIMIENTO_TEXTO,
@@ -157,6 +158,7 @@ def load_psych_preentrevista_config(cursor, psicologo_id):
     merged = {
         "titulo": saved.get("titulo") or default_cfg["titulo"],
         "intro": saved.get("intro") if saved.get("intro") is not None else default_cfg["intro"],
+        "enlace_activo": bool(saved.get("enlace_activo", True)),
         "consentimiento_activo": bool(saved.get("consentimiento_activo", True)),
         "consentimiento_obligatorio": bool(saved.get("consentimiento_obligatorio", True)),
         "consentimiento_texto": saved.get("consentimiento_texto") or default_cfg["consentimiento_texto"],
@@ -234,6 +236,25 @@ def build_token_url(psych_slug, token):
     return f"{host}/pre-entrevista/{psych_slug}/{token}"
 
 
+def build_fixed_url(psych_slug):
+    host = request.host_url.rstrip('/')
+    return f"{host}/pre-entrevista/{psych_slug}"
+
+
+def find_psych_by_slug(cursor, raw_slug):
+    target = slugify_psych_name(raw_slug)
+    if not target:
+        return None
+    cursor.execute("SELECT id, nombre_completo, nomenclatura, slug, foto_perfil, foto_titulo FROM usuarios")
+    for row in cursor.fetchall():
+        u = dict(row)
+        s_slug = slugify_psych_name(u.get("slug") or "")
+        s_name = slugify_psych_name(u.get("nombre_completo") or "")
+        if target in (s_slug, s_name) and (s_slug or s_name):
+            return u
+    return None
+
+
 # =====================================================================
 # ENDPOINTS DE ADMINISTRACIÓN (PSICÓLOGO AUTENTICADO)
 # =====================================================================
@@ -245,16 +266,28 @@ def admin_preentrevista_config():
     cursor = db.cursor()
     ensure_preentrevista_schema(cursor, db)
     psic_id = session.get('user_id', 1)
+    psych = get_psych_display_info(cursor, psic_id)
+    fixed_url = build_fixed_url(psych["slug"])
+    wa_msg = (
+        f"Hola 👋 Te comparto el enlace confidencial para completar tu *Pre-entrevista* con *{psych['nombre']}* "
+        f"antes de nuestra primera sesión:\n\n{fixed_url}\n\n"
+        f"Tus datos llegarán directamente a tu historia clínica de forma segura y confidencial."
+    )
 
     if request.method == 'GET':
         cfg = load_psych_preentrevista_config(cursor, psic_id)
-        psych = get_psych_display_info(cursor, psic_id)
-        return jsonify({"config": cfg, "psicologo": psych})
+        return jsonify({
+            "config": cfg,
+            "psicologo": psych,
+            "fixed_url": fixed_url,
+            "whatsapp_message": wa_msg
+        })
 
     data = request.json or {}
     cfg = {
         "titulo": str(data.get("titulo") or "PRE-ENTREVISTA CLÍNICA").strip(),
         "intro": str(data.get("intro") or "").strip(),
+        "enlace_activo": bool(data.get("enlace_activo", True)),
         "consentimiento_activo": bool(data.get("consentimiento_activo", True)),
         "consentimiento_obligatorio": bool(data.get("consentimiento_obligatorio", True)),
         "consentimiento_texto": str(data.get("consentimiento_texto") or DEFAULT_CONSENTIMIENTO_TEXTO).strip(),
@@ -306,8 +339,31 @@ def admin_preentrevista_config():
             "UPDATE usuarios SET pre_entrevista_config = ? WHERE id = ?",
             (json.dumps(cfg, ensure_ascii=False), psic_id)
         )
+        # Sincronizar campos personalizados eliminados en las historias de este psicólogo
+        active_custom_keys = {f["key"] for f in cfg["campos"] if f.get("custom")}
+        cursor.execute(
+            "SELECT id, pre_entrevista_extra FROM pacientes WHERE (psicologo_id = ? OR psicologo_id IS NULL) AND pre_entrevista_extra IS NOT NULL AND TRIM(pre_entrevista_extra) != ''",
+            (psic_id,)
+        )
+        for prow in cursor.fetchall():
+            try:
+                arr = json.loads(prow["pre_entrevista_extra"])
+                if isinstance(arr, list):
+                    filtered = [item for item in arr if isinstance(item, dict) and item.get("key") in active_custom_keys]
+                    if len(filtered) != len(arr):
+                        cursor.execute(
+                            "UPDATE pacientes SET pre_entrevista_extra = ? WHERE id = ?",
+                            (json.dumps(filtered, ensure_ascii=False) if filtered else None, prow["id"])
+                        )
+            except Exception:
+                pass
         db.commit()
-        return jsonify({"success": "Configuración de pre-entrevista guardada.", "config": cfg})
+        return jsonify({
+            "success": "Configuración de pre-entrevista guardada.",
+            "config": cfg,
+            "fixed_url": fixed_url,
+            "whatsapp_message": wa_msg
+        })
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
@@ -433,8 +489,33 @@ def render_public_preentrevista_page(token, psych_slug=None):
     db = get_db()
     cursor = db.cursor()
     ensure_preentrevista_schema(cursor, db)
-    token_row, err_msg = _get_valid_token_row(cursor, token)
 
+    # 1. Si viene solo /pre-entrevista/<slug>, intentar resolver como enlace fijo del psicólogo
+    if psych_slug is None:
+        psych_row = find_psych_by_slug(cursor, token)
+        if psych_row:
+            psic_id = psych_row["id"]
+            psych = get_psych_display_info(cursor, psic_id)
+            cfg = load_psych_preentrevista_config(cursor, psic_id)
+            if not cfg.get("enlace_activo", True):
+                return render_template_string(PUBLIC_ERROR_HTML, error_message="Este enlace de pre-entrevista se encuentra pausado temporalmente por el profesional."), 200
+            consent_rendered = (cfg.get("consentimiento_texto") or DEFAULT_CONSENTIMIENTO_TEXTO).replace("{psicologo}", psych["nombre"])
+            return render_template_string(
+                PUBLIC_PREENTREVISTA_HTML,
+                api_prefix=f"/api/public/pre-entrevista-slug/{psych['slug']}",
+                psych=psych,
+                config_json=json.dumps(cfg, ensure_ascii=False),
+                titulo=cfg.get("titulo") or "PRE-ENTREVISTA CLÍNICA",
+                intro=cfg.get("intro") or "",
+                consent_active=bool(cfg.get("consentimiento_activo", True)),
+                consent_required=bool(cfg.get("consentimiento_obligatorio", True)),
+                consent_text=consent_rendered,
+                linked_existing=False,
+                is_fixed_link=True
+            )
+
+    # 2. Fallback: token único heredado
+    token_row, err_msg = _get_valid_token_row(cursor, token)
     if err_msg:
         return render_template_string(PUBLIC_ERROR_HTML, error_message=err_msg), 200
 
@@ -446,7 +527,7 @@ def render_public_preentrevista_page(token, psych_slug=None):
 
     return render_template_string(
         PUBLIC_PREENTREVISTA_HTML,
-        token=token,
+        api_prefix=f"/api/public/pre-entrevista/{token}",
         psych=psych,
         config_json=json.dumps(cfg, ensure_ascii=False),
         titulo=cfg.get("titulo") or "PRE-ENTREVISTA CLÍNICA",
@@ -454,8 +535,56 @@ def render_public_preentrevista_page(token, psych_slug=None):
         consent_active=bool(cfg.get("consentimiento_activo", True)),
         consent_required=bool(cfg.get("consentimiento_obligatorio", True)),
         consent_text=consent_rendered,
-        linked_existing=linked_existing
+        linked_existing=linked_existing,
+        is_fixed_link=False
     )
+
+
+@preentrevista_bp.route('/api/public/pre-entrevista-slug/<psych_slug>/check-cedula', methods=['POST'])
+def public_check_cedula_by_slug(psych_slug):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    psych_row = find_psych_by_slug(cursor, psych_slug)
+    if not psych_row:
+        return jsonify({"error": "Profesional no encontrado."}), 404
+    psic_id = psych_row["id"]
+    cfg = load_psych_preentrevista_config(cursor, psic_id)
+    if not cfg.get("enlace_activo", True):
+        return jsonify({"error": "Enlace pausado."}), 403
+
+    data = request.json or {}
+    cedula = str(data.get("cedula") or "").strip()
+    if not cedula:
+        return jsonify({"exists": False})
+
+    clean_digits = re.sub(r'[^a-zA-Z0-9]', '', cedula).lower()
+    cursor.execute("""
+        SELECT id, cedula FROM pacientes
+        WHERE (psicologo_id = ? OR psicologo_id IS NULL)
+          AND (fecha_baja IS NULL OR fecha_baja = '')
+          AND cedula IS NOT NULL AND TRIM(cedula) != ''
+    """, (psic_id,))
+    for r in cursor.fetchall():
+        c_val = re.sub(r'[^a-zA-Z0-9]', '', str(r["cedula"] or '')).lower()
+        if c_val and c_val == clean_digits:
+            return jsonify({"exists": True})
+    return jsonify({"exists": False})
+
+
+@preentrevista_bp.route('/api/public/pre-entrevista-slug/<psych_slug>/submit', methods=['POST'])
+def public_submit_preentrevista_by_slug(psych_slug):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    psych_row = find_psych_by_slug(cursor, psych_slug)
+    if not psych_row:
+        return jsonify({"error": "Profesional no encontrado."}), 404
+    psic_id = psych_row["id"]
+    cfg = load_psych_preentrevista_config(cursor, psic_id)
+    if not cfg.get("enlace_activo", True):
+        return jsonify({"error": "Este enlace de pre-entrevista se encuentra pausado."}), 403
+    return _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None)
 
 
 @preentrevista_bp.route('/api/public/pre-entrevista/<token>/check-cedula', methods=['POST'])
@@ -498,10 +627,13 @@ def public_submit_preentrevista(token):
     token_row, err_msg = _get_valid_token_row(cursor, token)
     if err_msg:
         return jsonify({"error": err_msg}), 400
-
     psic_id = token_row["psicologo_id"]
-    psych = get_psych_display_info(cursor, psic_id)
     cfg = load_psych_preentrevista_config(cursor, psic_id)
+    return _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=token_row)
+
+
+def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
+    psych = get_psych_display_info(cursor, psic_id)
     data = request.json or {}
     answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
     consent_accepted = bool(data.get("consent_accepted", False))
@@ -532,7 +664,7 @@ def public_submit_preentrevista(token):
 
     # Buscar si ya existe un paciente (por token vinculado o por cédula)
     existing_patient = None
-    if token_row.get("paciente_id"):
+    if token_row and token_row.get("paciente_id"):
         cursor.execute("SELECT * FROM pacientes WHERE id = ? AND (psicologo_id = ? OR psicologo_id IS NULL)", (token_row["paciente_id"], psic_id))
         row = cursor.fetchone()
         if row:
@@ -580,7 +712,7 @@ def public_submit_preentrevista(token):
                 custom_answers.append({"key": k, "label": f.get("label", k), "value": val})
 
     now_iso = datetime.datetime.now().isoformat()
-    etiqueta_sug = (token_row.get("etiqueta_sugerida") or "").strip()
+    etiqueta_sug = (token_row.get("etiqueta_sugerida") or "").strip() if token_row else ""
 
     try:
         if existing_patient:
@@ -692,23 +824,32 @@ def public_submit_preentrevista(token):
             patient_id = cursor.lastrowid
             pac_nombre_final = f"{nombres} {apellidos}".strip()
 
-        # Marcar token como completado (un solo uso)
-        cursor.execute("""
-            UPDATE pre_entrevista_tokens
-            SET estado = 'Completada', paciente_id = ?, fecha_completado = ?
-            WHERE id = ?
-        """, (patient_id, now_iso, token_row["id"]))
+        # Si vino por token de un solo uso, marcarlo como completado
+        if token_row and token_row.get("id"):
+            cursor.execute("""
+                UPDATE pre_entrevista_tokens
+                SET estado = 'Completada', paciente_id = ?, fecha_completado = ?
+                WHERE id = ?
+            """, (patient_id, now_iso, token_row["id"]))
         db.commit()
 
         # Notificar al psicólogo en segundo plano si la función existe
         try:
             from app import notify_psychologist
-            notify_psychologist(
-                psic_id,
-                "📝 Pre-entrevista completada",
-                f"{pac_nombre_final} completó su pre-entrevista clínica y su historia ya fue actualizada.",
-                tipo="preentrevista"
-            )
+            if existing_patient:
+                notify_psychologist(
+                    psic_id,
+                    "📝 Pre-entrevista actualizada",
+                    f"{pac_nombre_final} (consultante existente) completó su pre-entrevista y actualizó su historia clínica.",
+                    tipo="preentrevista"
+                )
+            else:
+                notify_psychologist(
+                    psic_id,
+                    "📝 Nueva Pre-entrevista recibida",
+                    f"{pac_nombre_final} llenó su pre-entrevista y se creó su nueva historia clínica.",
+                    tipo="preentrevista"
+                )
         except Exception:
             pass
 
@@ -851,13 +992,13 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
             <div class="check">✅</div>
             <h2 style="margin:0 0 0.5rem 0; color:#065f46;">¡Pre-entrevista enviada con éxito!</h2>
             <p id="success-message" style="color:#334155; font-size:0.95rem; line-height:1.55; max-width:480px; margin:0 auto;">
-                Tus respuestas se guardaron de forma segura y confidencial en tu historia clínica con <strong>{{ psych.nombre }}</strong>. Este enlace ya ha sido cerrado por seguridad.
+                Tus respuestas se guardaron de forma segura y confidencial en tu historia clínica con <strong>{{ psych.nombre }}</strong>.
             </p>
         </div>
     </div>
 
     <script>
-        const TOKEN = {{ token|tojson }};
+        const API_PREFIX = {{ api_prefix|tojson }};
         const CONFIG = {{ config_json|safe }};
         const PSYCH_NAME = {{ psych.nombre|tojson }};
         let EXISTING_PATIENT_FOUND = {{ 'true' if linked_existing else 'false' }};
@@ -924,7 +1065,7 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                     if (!val || val === lastChecked || val.length < 4) return;
                     lastChecked = val;
                     try {
-                        const res = await fetch(`/api/public/pre-entrevista/${encodeURIComponent(TOKEN)}/check-cedula`, {
+                        const res = await fetch(`${API_PREFIX}/check-cedula`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ cedula: val })
@@ -980,7 +1121,7 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
             btn.disabled = true;
             btn.textContent = 'Enviando de forma segura...';
             try {
-                const res = await fetch(`/api/public/pre-entrevista/${encodeURIComponent(TOKEN)}/submit`, {
+                const res = await fetch(`${API_PREFIX}/submit`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({

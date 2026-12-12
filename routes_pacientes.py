@@ -563,6 +563,22 @@ def create_patient():
     etiqueta = (data.get('etiqueta') or '').strip()
 
     try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        _pcols = [r[1] for r in cursor.fetchall()]
+        if 'pre_entrevista_extra' not in _pcols:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN pre_entrevista_extra TEXT")
+            db.commit()
+    except Exception:
+        pass
+
+    raw_extra = data.get('pre_entrevista_extra')
+    pre_entrevista_extra_val = None
+    if isinstance(raw_extra, list):
+        pre_entrevista_extra_val = json.dumps(raw_extra, ensure_ascii=False)
+    elif isinstance(raw_extra, str) and raw_extra.strip():
+        pre_entrevista_extra_val = raw_extra.strip()
+
+    try:
         import time
         if cedula:
             base_username = cedula
@@ -578,7 +594,7 @@ def create_patient():
         cursor.execute("""
             INSERT INTO pacientes (
                 nombres, apellidos, cedula, pronombre, genero, edad, lugar_nacimiento, fecha_nacimiento,
-                residencia_actual, pais, ciudad, etiqueta, con_quien_reside, nivel_academico, ocupacion, estado_civil,
+                residencia_actual, pais, ciudad, etiqueta, pre_entrevista_extra, con_quien_reside, nivel_academico, ocupacion, estado_civil,
                 telefono, email,
                 antecedentes_medicos_familiares, antecedentes_medicos_personales,
                 antecedentes_psicologicos_familiares, antecedentes_psicologicos_personales,
@@ -586,11 +602,11 @@ def create_patient():
                 contacto_emergencia_nombre, contacto_emergencia_parentesco, diagnostico,
                 username, password_hash, psicologo_id, costo_personalizado, moneda_personalizada,
                 costo_paquete_personalizado, sesiones_paquete_personalizado, organizacion_id, estado
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             nombres, apellidos, cedula, data.get('pronombre'), data.get('genero'), data.get('edad'),
             data.get('lugar_nacimiento'), data.get('fecha_nacimiento'), data.get('residencia_actual'),
-            data.get('pais'), data.get('ciudad'), etiqueta,
+            data.get('pais'), data.get('ciudad'), etiqueta, pre_entrevista_extra_val,
             data.get('con_quien_reside'), data.get('nivel_academico'), data.get('ocupacion'), data.get('estado_civil'),
             data.get('telefono'), data.get('email'),
             data.get('antecedentes_medicos_familiares'), data.get('antecedentes_medicos_personales'),
@@ -666,6 +682,23 @@ def update_patient(patient_id):
     etiqueta = (data.get('etiqueta') or '').strip()
 
     try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        _pcols = [r[1] for r in cursor.fetchall()]
+        if 'pre_entrevista_extra' not in _pcols:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN pre_entrevista_extra TEXT")
+            db.commit()
+    except Exception:
+        pass
+
+    has_extra_key = 'pre_entrevista_extra' in data
+    raw_extra = data.get('pre_entrevista_extra')
+    pre_entrevista_extra_val = None
+    if isinstance(raw_extra, list):
+        pre_entrevista_extra_val = json.dumps(raw_extra, ensure_ascii=False)
+    elif isinstance(raw_extra, str) and raw_extra.strip():
+        pre_entrevista_extra_val = raw_extra.strip()
+
+    try:
         cursor.execute("""
             UPDATE pacientes SET 
                 nombres = ?, apellidos = ?, cedula = ?, pronombre = ?, genero = ?, edad = ?,
@@ -693,6 +726,8 @@ def update_patient(patient_id):
             data.get('diagnostico'), costo_personalizado, moneda_personalizada,
             costo_paquete_personalizado, sesiones_paquete_personalizado, org_id_val, estado, patient_id
         ))
+        if has_extra_key:
+            cursor.execute("UPDATE pacientes SET pre_entrevista_extra = ? WHERE id = ?", (pre_entrevista_extra_val, patient_id))
         db.commit()
         
         try:
