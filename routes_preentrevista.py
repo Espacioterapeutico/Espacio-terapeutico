@@ -86,7 +86,10 @@ DEFAULT_CONSENTIMIENTO_TEXTO = (
     "voluntaria con fines exclusivamente de evaluación y acompañamiento psicológico.\n\n"
     "Comprendo que los datos suministrados serán tratados bajo estricto secreto profesional y confidencialidad, "
     "resguardados dentro de mi historia clínica digital, y que únicamente podrán ser revelados en las excepciones "
-    "éticas y legales vigentes (riesgo inminente para mi integridad física o la de terceros, o requerimiento judicial).\n\n"
+    "éticas y legales vigentes: ante una situación de riesgo inminente para mi vida o integridad física, o la de "
+    "terceras personas, {psicologo} podrá comunicarse con el contacto de emergencia que he proporcionado, con los "
+    "cuerpos policiales o de emergencia, o con la institución que corresponda para resguardar la seguridad; así como "
+    "por requerimiento judicial.\n\n"
     "Autorizo a {psicologo} a incorporar esta información en mi expediente clínico para la preparación y seguimiento "
     "de mi proceso terapéutico."
 )
