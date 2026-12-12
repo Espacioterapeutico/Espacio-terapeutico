@@ -720,6 +720,14 @@ def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
 
     now_iso = datetime.datetime.now().isoformat()
     etiqueta_sug = (token_row.get("etiqueta_sugerida") or "").strip() if token_row else ""
+    zona_horaria = str(data.get("zona_horaria") or "").strip() or None
+    detected_pais = ""
+    if zona_horaria:
+        try:
+            from routes_agenda import infer_country_from_timezone
+            detected_pais = infer_country_from_timezone(zona_horaria)
+        except Exception:
+            detected_pais = ""
 
     try:
         if existing_patient:
@@ -752,6 +760,13 @@ def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
             if etiqueta_sug and not (existing_patient.get("etiqueta") or "").strip():
                 set_clauses.append("etiqueta = ?")
                 params.append(etiqueta_sug)
+
+            if detected_pais and not (existing_patient.get("pais") or "").strip():
+                set_clauses.append("pais = ?")
+                params.append(detected_pais)
+            if zona_horaria and not (existing_patient.get("zona_horaria") or "").strip():
+                set_clauses.append("zona_horaria = ?")
+                params.append(zona_horaria)
 
             if merged_extra:
                 set_clauses.append("pre_entrevista_extra = ?")
@@ -799,7 +814,7 @@ def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
             cursor.execute("""
                 INSERT INTO pacientes (
                     nombres, apellidos, cedula, pronombre, genero, edad,
-                    lugar_nacimiento, fecha_nacimiento, residencia_actual,
+                    lugar_nacimiento, fecha_nacimiento, residencia_actual, pais, zona_horaria,
                     con_quien_reside, nivel_academico, ocupacion, estado_civil,
                     telefono, email,
                     antecedentes_medicos_familiares, antecedentes_medicos_personales,
@@ -809,11 +824,12 @@ def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
                     etiqueta, pre_entrevista_extra,
                     terminos_aceptados, fecha_aceptacion_terminos, consentimiento_preentrevista_fecha, consentimiento_preentrevista_json,
                     username, password_hash, psicologo_id, estado
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Activo')
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Activo')
             """, (
                 nombres, apellidos, cedula_final,
                 std_updates.get("pronombre"), std_updates.get("genero"), edad_val,
                 std_updates.get("lugar_nacimiento"), std_updates.get("fecha_nacimiento"), std_updates.get("residencia_actual"),
+                detected_pais or None, zona_horaria or 'America/Caracas',
                 std_updates.get("con_quien_reside"), std_updates.get("nivel_academico"), std_updates.get("ocupacion"), std_updates.get("estado_civil"),
                 std_updates.get("telefono"), std_updates.get("email"),
                 std_updates.get("antecedentes_medicos_familiares"), std_updates.get("antecedentes_medicos_personales"),
@@ -1170,7 +1186,8 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                         consent_accepted: consentAccepted,
                         firma_nombre: firmaNombre,
                         firma_cedula: firmaCedula,
-                        firma_fecha: firmaFecha
+                        firma_fecha: firmaFecha,
+                        zona_horaria: (Intl && Intl.DateTimeFormat ? Intl.DateTimeFormat().resolvedOptions().timeZone : '') || ''
                     })
                 });
                 const data = await res.json();

@@ -2024,6 +2024,62 @@ def get_psychologist_modalities(identifier):
             pass
     return jsonify(modalities)
 
+def infer_country_from_timezone(tz_name):
+    """Infiere el país de residencia a partir de la zona horaria IANA del navegador del paciente."""
+    tz = (tz_name or '').strip()
+    if not tz:
+        return ''
+    tz_map = {
+        'America/Caracas': 'Venezuela',
+        'America/Bogota': 'Colombia',
+        'America/Santiago': 'Chile',
+        'America/Punta_Arenas': 'Chile',
+        'America/Argentina/Buenos_Aires': 'Argentina',
+        'America/Argentina/Cordoba': 'Argentina',
+        'America/Argentina/Mendoza': 'Argentina',
+        'America/Buenos_Aires': 'Argentina',
+        'America/Mexico_City': 'México',
+        'America/Monterrey': 'México',
+        'America/Cancun': 'México',
+        'America/Tijuana': 'México',
+        'America/Merida': 'México',
+        'America/Lima': 'Perú',
+        'America/Guayaquil': 'Ecuador',
+        'Europe/Madrid': 'España',
+        'Atlantic/Canary': 'España',
+        'America/New_York': 'Estados Unidos',
+        'America/Chicago': 'Estados Unidos',
+        'America/Denver': 'Estados Unidos',
+        'America/Los_Angeles': 'Estados Unidos',
+        'America/Miami': 'Estados Unidos',
+        'America/Phoenix': 'Estados Unidos',
+        'America/Detroit': 'Estados Unidos',
+        'America/Panama': 'Panamá',
+        'America/Santo_Domingo': 'República Dominicana',
+        'America/Montevideo': 'Uruguay',
+        'America/Costa_Rica': 'Costa Rica',
+        'America/Sao_Paulo': 'Brasil',
+        'Europe/Lisbon': 'Portugal',
+        'America/Toronto': 'Canadá',
+        'America/Vancouver': 'Canadá',
+        'America/Montreal': 'Canadá',
+        'America/Asuncion': 'Paraguay',
+        'America/La_Paz': 'Bolivia',
+        'America/Guatemala': 'Guatemala',
+        'America/El_Salvador': 'El Salvador',
+        'America/Tegucigalpa': 'Honduras',
+        'America/Managua': 'Nicaragua',
+        'Europe/London': 'Reino Unido',
+    }
+    if tz in tz_map:
+        return tz_map[tz]
+    if tz.startswith('America/Argentina/'):
+        return 'Argentina'
+    if tz.startswith('America/Mexico') or tz.startswith('Mexico/'):
+        return 'México'
+    return ''
+
+
 @agenda_bp.route('/api/fast-booking/book', methods=['POST'])
 def fast_booking_book():
     data = request.json
@@ -2073,6 +2129,7 @@ def fast_booking_book():
 
     hora_paciente = (data.get('hora_paciente') or '').strip() or None
     zona_horaria = (data.get('zona_horaria') or '').strip() or None
+    detected_pais = (data.get('pais') or '').strip() or infer_country_from_timezone(zona_horaria)
 
     fecha_norm = normalize_date_str(fecha)
     hora_norm = normalize_time_str(hora)
@@ -2098,7 +2155,7 @@ def fast_booking_book():
     digits_telefono = re.sub(r'\D', '', telefono) if telefono else ''
 
     cursor.execute("""
-        SELECT id, nombres, apellidos, telefono, email, psicologo_id, zona_horaria
+        SELECT id, nombres, apellidos, telefono, email, psicologo_id, zona_horaria, pais
         FROM pacientes 
         WHERE ((LOWER(REPLACE(REPLACE(REPLACE(REPLACE(cedula, 'V-', ''), 'E-', ''), '.', ''), ' ', '')) = ? AND ? != '')
            OR (LOWER(REPLACE(REPLACE(REPLACE(cedula, '.', ''), '-', ''), ' ', '')) = LOWER(REPLACE(REPLACE(REPLACE(?, '.', ''), '-', ''), ' ', '')))
@@ -2112,9 +2169,9 @@ def fast_booking_book():
         is_new_patient = True
         try:
             cursor.execute("""
-                INSERT INTO pacientes (nombres, apellidos, cedula, telefono, email, psicologo_id, zona_horaria)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            """, (nombres, apellidos, cedula, telefono, email, psicologo_id, zona_horaria or 'America/Caracas'))
+                INSERT INTO pacientes (nombres, apellidos, cedula, telefono, email, psicologo_id, zona_horaria, pais)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """, (nombres, apellidos, cedula, telefono, email, psicologo_id, zona_horaria or 'America/Caracas', detected_pais or None))
             patient_id = cursor.lastrowid
             pac_nombre = f"{nombres} {apellidos}"
         except Exception as ex:
@@ -2125,7 +2182,7 @@ def fast_booking_book():
         # 1. Nombres y apellidos guardados por el psicólogo SIEMPRE prevalecen
         pac_nombre = f"{patient['nombres']} {patient['apellidos']}".strip() or f"{nombres} {apellidos}".strip()
         
-        # 2. Contacto y zona horaria
+        # 2. Contacto, zona horaria y país detectado automáticamente
         updates = []
         params = []
         clean_new_tel = telefono.strip() if telefono else ''
@@ -2138,9 +2195,15 @@ def fast_booking_book():
             updates.append("email = ?")
             params.append(clean_new_email)
 
-        if zona_horaria and zona_horaria != (patient['zona_horaria'] or '').strip():
+        prev_tz = (patient['zona_horaria'] or '').strip()
+        if zona_horaria and zona_horaria != prev_tz:
             updates.append("zona_horaria = ?")
             params.append(zona_horaria)
+
+        prev_pais = (patient['pais'] or '').strip()
+        if detected_pais and (not prev_pais or (zona_horaria and zona_horaria != prev_tz)):
+            updates.append("pais = ?")
+            params.append(detected_pais)
             
         if updates:
             params.append(patient_id)
