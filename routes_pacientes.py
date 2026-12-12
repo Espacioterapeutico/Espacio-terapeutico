@@ -727,6 +727,33 @@ def toggle_estado(patient_id):
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@pacientes_bp.route('/api/patients/<int:patient_id>/etiqueta', methods=['POST'])
+@login_required
+def update_patient_etiqueta(patient_id):
+    db = get_db()
+    cursor = db.cursor()
+    psic_id = session.get('user_id', 1)
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+            db.commit()
+    except Exception:
+        pass
+
+    cursor.execute("SELECT id FROM pacientes WHERE id = ? AND (psicologo_id = ? OR psicologo_id IS NULL)", (patient_id, psic_id))
+    if not cursor.fetchone():
+        return jsonify({'error': 'Paciente no encontrado'}), 404
+
+    data = request.json or {}
+    nueva_etiqueta = (data.get('etiqueta') or '').strip()
+    try:
+        cursor.execute("UPDATE pacientes SET etiqueta = ? WHERE id = ?", (nueva_etiqueta, patient_id))
+        db.commit()
+        return jsonify({'success': True, 'etiqueta': nueva_etiqueta})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
 @pacientes_bp.route('/api/patients/<int:patient_id>/reset-credentials', methods=['POST'])
 @login_required
 def reset_patient_credentials(patient_id):

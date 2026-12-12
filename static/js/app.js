@@ -6401,28 +6401,50 @@ function getPatientTagColors(tag) {
     return palettes[Math.abs(hash) % palettes.length];
 }
 
-function renderPatientTagBadge(etiqueta) {
+const TAG_OUTLINE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex-shrink:0;vertical-align:-2px;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><circle cx="7" cy="7" r="1.4" fill="currentColor" stroke="none"></circle></svg>`;
+
+function renderPatientTagBadge(etiqueta, patientId = null, patientName = '') {
     const tag = String(etiqueta || '').trim();
-    if (!tag) return '';
+    const safeNameJs = String(patientName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    const safeTagJs = tag.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    const clickAttr = patientId
+        ? `onclick="openQuickTagPopover(event, ${patientId}, '${safeNameJs}', '${safeTagJs}')" style="cursor:pointer;`
+        : `style="`;
+
+    if (!tag) {
+        if (!patientId) return '';
+        return `<button type="button" onclick="openQuickTagPopover(event, ${patientId}, '${safeNameJs}', '')" title="Asignar etiqueta" aria-label="Asignar etiqueta" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#64748b;cursor:pointer;margin-left:6px;vertical-align:middle;transition:all 0.15s ease;" onmouseover="this.style.borderColor='var(--primary-color)';this.style.color='var(--primary-color)';this.style.background='#faf5ff';" onmouseout="this.style.borderColor='#cbd5e1';this.style.color='#64748b';this.style.background='#ffffff';">${TAG_OUTLINE_SVG}</button>`;
+    }
+
     const { bg, color, border } = getPatientTagColors(tag);
     const safe = tag.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return `<span style="display: inline-block; background: ${bg}; color: ${color}; border: 1px solid ${border}; font-size: 0.72rem; font-weight: 800; padding: 2px 7px; border-radius: 999px; margin-left: 6px;">🏷️ ${safe}</span>`;
+    const titleAttr = patientId ? `title="Clic para cambiar o quitar etiqueta"` : '';
+    return `<span ${titleAttr} ${clickAttr}display:inline-flex;align-items:center;gap:4px;background:${bg};color:${color};border:1px solid ${border};font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle;">${TAG_OUTLINE_SVG}<span>${safe}</span></span>`;
 }
 
-function renderDynamicPatientTagChips() {
-    const container = document.getElementById('p-etiqueta-chips');
-    if (!container) return;
+function getAllCreatedPatientTags() {
     const tagMap = new Map();
     const sources = [];
     if (Array.isArray(patients)) sources.push(...patients);
     if (Array.isArray(allPatientRatesData)) sources.push(...allPatientRatesData);
+    if (Array.isArray(currentSessionsList)) {
+        currentSessionsList.forEach(s => {
+            if (s && s.paciente_etiqueta) sources.push({ etiqueta: s.paciente_etiqueta });
+        });
+    }
     sources.forEach(p => {
         const t = String((p && p.etiqueta) || '').trim();
         if (t && !tagMap.has(t.toLowerCase())) {
             tagMap.set(t.toLowerCase(), t);
         }
     });
-    const uniqueTags = Array.from(tagMap.values()).sort((a, b) => a.localeCompare(b, 'es'));
+    return Array.from(tagMap.values()).sort((a, b) => a.localeCompare(b, 'es'));
+}
+
+function renderDynamicPatientTagChips() {
+    const container = document.getElementById('p-etiqueta-chips');
+    if (!container) return;
+    const uniqueTags = getAllCreatedPatientTags();
     if (uniqueTags.length === 0) {
         container.innerHTML = '<small style="font-size: 0.74rem; color: #64748b;">Escribe una nueva etiqueta arriba; luego aparecerá aquí para reutilizarla con un clic.</small>';
         return;
@@ -6431,8 +6453,142 @@ function renderDynamicPatientTagChips() {
         const { bg, color, border } = getPatientTagColors(t);
         const safeText = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const safeJs = t.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        return `<button type="button" onclick="document.getElementById('p-etiqueta').value='${safeJs}'" style="font-size: 0.72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; border: 1px solid ${border}; background: ${bg}; color: ${color}; cursor: pointer;">🏷️ ${safeText}</button>`;
+        return `<button type="button" onclick="document.getElementById('p-etiqueta').value='${safeJs}'" style="display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid ${border};background:${bg};color:${color};cursor:pointer;">${TAG_OUTLINE_SVG}<span>${safeText}</span></button>`;
     }).join('');
+}
+
+function closeQuickTagPopover() {
+    const existing = document.getElementById('quick-tag-popover');
+    if (existing) existing.remove();
+    document.removeEventListener('click', _handleQuickTagOutsideClick, true);
+    document.removeEventListener('keydown', _handleQuickTagEscape);
+}
+
+function _handleQuickTagOutsideClick(e) {
+    const pop = document.getElementById('quick-tag-popover');
+    if (pop && !pop.contains(e.target)) {
+        closeQuickTagPopover();
+    }
+}
+
+function _handleQuickTagEscape(e) {
+    if (e.key === 'Escape') closeQuickTagPopover();
+}
+
+function openQuickTagPopover(event, patientId, patientName, currentTag) {
+    if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+    }
+    closeQuickTagPopover();
+
+    const uniqueTags = getAllCreatedPatientTags();
+    const safeName = String(patientName || 'Paciente').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safeCurrent = String(currentTag || '').replace(/"/g, '&quot;');
+
+    const pop = document.createElement('div');
+    pop.id = 'quick-tag-popover';
+    pop.style.cssText = 'position:fixed;z-index:10050;width:270px;max-width:calc(100vw - 24px);background:#ffffff;border:1.5px solid #e2e8f0;border-radius:14px;box-shadow:0 16px 36px rgba(15,23,42,0.18);padding:0.85rem;font-family:inherit;';
+
+    const chipsHtml = uniqueTags.length > 0
+        ? `<div style="margin-top:0.6rem;">
+                <div style="font-size:0.7rem;font-weight:700;color:#64748b;margin-bottom:0.35rem;">Tus etiquetas creadas:</div>
+                <div style="display:flex;flex-wrap:wrap;gap:0.3rem;max-height:110px;overflow-y:auto;">
+                    ${uniqueTags.map(t => {
+                        const { bg, color, border } = getPatientTagColors(t);
+                        const safeText = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        const safeJs = t.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                        return `<button type="button" onclick="saveQuickPatientTag(${patientId}, '${safeJs}')" style="display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;font-weight:700;padding:3px 8px;border-radius:999px;border:1px solid ${border};background:${bg};color:${color};cursor:pointer;">${TAG_OUTLINE_SVG}<span>${safeText}</span></button>`;
+                    }).join('')}
+                </div>
+           </div>`
+        : `<div style="margin-top:0.5rem;font-size:0.72rem;color:#64748b;">Escribe una nueva etiqueta y presiona Guardar.</div>`;
+
+    const clearBtnHtml = currentTag
+        ? `<button type="button" onclick="saveQuickPatientTag(${patientId}, '')" style="margin-top:0.55rem;width:100%;padding:0.35rem 0.6rem;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:0.76rem;font-weight:700;cursor:pointer;">Quitar etiqueta</button>`
+        : '';
+
+    pop.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem;">
+            <div style="font-size:0.8rem;font-weight:800;color:#0f172a;display:flex;align-items:center;gap:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">
+                ${TAG_OUTLINE_SVG}<span>${safeName}</span>
+            </div>
+            <button type="button" onclick="closeQuickTagPopover()" style="border:none;background:#f1f5f9;color:#475569;width:22px;height:22px;border-radius:50%;font-size:0.75rem;cursor:pointer;flex-shrink:0;">✕</button>
+        </div>
+        <form onsubmit="event.preventDefault(); saveQuickPatientTag(${patientId}, document.getElementById('quick-tag-input').value);" style="display:flex;gap:0.35rem;">
+            <input type="text" id="quick-tag-input" value="${safeCurrent}" placeholder="Ej. nueva etiqueta..." style="flex:1;min-width:0;padding:0.4rem 0.55rem;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.8rem;font-weight:600;color:#0f172a;outline:none;">
+            <button type="submit" class="btn btn-primary btn-sm" style="padding:0.4rem 0.65rem;font-size:0.76rem;font-weight:700;border-radius:8px;white-space:nowrap;">Guardar</button>
+        </form>
+        ${chipsHtml}
+        ${clearBtnHtml}
+    `;
+
+    document.body.appendChild(pop);
+
+    // Posicionar junto al botón sin salirse de la pantalla
+    const rect = event && event.currentTarget ? event.currentTarget.getBoundingClientRect() : { bottom: 120, left: 120, top: 100 };
+    const popRect = pop.getBoundingClientRect();
+    let top = rect.bottom + 6;
+    let left = rect.left;
+    if (top + popRect.height > window.innerHeight - 12) {
+        top = Math.max(12, rect.top - popRect.height - 6);
+    }
+    if (left + popRect.width > window.innerWidth - 12) {
+        left = Math.max(12, window.innerWidth - popRect.width - 12);
+    }
+    pop.style.top = `${top}px`;
+    pop.style.left = `${left}px`;
+
+    setTimeout(() => {
+        document.getElementById('quick-tag-input')?.focus();
+        document.addEventListener('click', _handleQuickTagOutsideClick, true);
+        document.addEventListener('keydown', _handleQuickTagEscape);
+    }, 10);
+}
+
+async function saveQuickPatientTag(patientId, newTag) {
+    const cleanTag = String(newTag || '').trim();
+    closeQuickTagPopover();
+    try {
+        const res = await fetch(`/api/patients/${patientId}/etiqueta`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ etiqueta: cleanTag })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar la etiqueta');
+
+        // Actualizar listas en memoria para reflejo instantáneo
+        if (Array.isArray(patients)) {
+            patients.forEach(p => { if (Number(p.id) === Number(patientId)) p.etiqueta = cleanTag; });
+            if (document.getElementById('patients-table-body')) renderPatientsTable(patients);
+        }
+        if (Array.isArray(currentSessionsList)) {
+            let changedSess = false;
+            currentSessionsList.forEach(s => {
+                if (Number(s.paciente_id) === Number(patientId)) {
+                    s.paciente_etiqueta = cleanTag;
+                    changedSess = true;
+                }
+            });
+            if (changedSess && document.getElementById('sessions-timeline')) applySessionsFilters(false);
+        }
+        if (Array.isArray(allPatientRatesData)) {
+            let changedRates = false;
+            allPatientRatesData.forEach(p => {
+                if (Number(p.id) === Number(patientId)) {
+                    p.etiqueta = cleanTag;
+                    changedRates = true;
+                }
+            });
+            if (changedRates && document.getElementById('patient-rates-table-body')) renderPatientRatesTable();
+        }
+        if (typeof showToast === 'function') {
+            showToast(cleanTag ? `🏷️ Etiqueta "${cleanTag}" asignada.` : 'Etiqueta removida.', 'success');
+        }
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al guardar etiqueta.', 'error');
+    }
 }
 
 function populateTagFilterSelect(selectId, items, getter) {
@@ -6519,7 +6675,7 @@ function renderPatientsTable(list) {
             ? `<span style="display: inline-block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; font-size: 0.72rem; font-weight: 700; padding: 2px 6px; border-radius: 6px; margin-left: 6px;" title="App instalada y vinculada en su teléfono móvil">📱 App Activa</span>`
             : `<span style="display: inline-block; background: #f8fafc; color: #94a3b8; border: 1px solid #e2e8f0; font-size: 0.72rem; font-weight: 600; padding: 2px 6px; border-radius: 6px; margin-left: 6px;" title="Sin app móvil vinculada (notificaciones por WhatsApp o Web)">⚪ Sin App</span>`;
 
-        const badgeTag = renderPatientTagBadge(p.etiqueta);
+        const badgeTag = renderPatientTagBadge(p.etiqueta, p.id, `${p.nombres || ''} ${p.apellidos || ''}`.trim());
 
         tr.innerHTML = `
             <td><strong>${p.cedula || 'N/A'}</strong></td>
@@ -7575,7 +7731,7 @@ function applySessionsFilters(resetPage = false) {
         const offlineBadge = s.is_offline_pending 
             ? `<span class="badge" style="background:#fef3c7; color:#92400e; border: 1px solid #fde68a; font-size:0.72rem; padding: 2px 7px; border-radius: 4px; margin-left: 6px;">⏳ Guardada sin conexión (Pendiente de sincronizar)</span>` 
             : '';
-        const tagBadge = renderPatientTagBadge(s.paciente_etiqueta);
+        const tagBadge = renderPatientTagBadge(s.paciente_etiqueta, s.paciente_id, `${s.nombres || ''} ${s.apellidos || ''}`.trim());
         const pacName = s.nombres ? `<h4>${s.nombres} ${s.apellidos} ${tagBadge} ${offlineBadge}</h4>` : '';
         const statusClass = s.estado === 'Realizada' ? 'badge-success' : (s.estado === 'Cancelada con aviso' || s.estado === 'Reprogramada' ? 'badge-info' : 'badge-danger');
         
@@ -22812,7 +22968,7 @@ function renderPatientRatesTable() {
         const costoPaqStr = p.costo_paquete_personalizado != null ? Number(p.costo_paquete_personalizado).toFixed(2) : '—';
         const sesionesStr = p.sesiones_paquete_personalizado != null ? p.sesiones_paquete_personalizado : '—';
         const cedulaStr = p.cedula ? `<span style="display:block; font-size:0.75rem; color:var(--text-muted); font-weight:normal;">C.I: ${p.cedula}${p.pais ? ' · ' + p.pais : ''}</span>` : (p.pais ? `<span style="display:block; font-size:0.75rem; color:var(--text-muted); font-weight:normal;">${p.pais}</span>` : '');
-        const tagBadge = typeof renderPatientTagBadge === 'function' ? renderPatientTagBadge(p.etiqueta) : '';
+        const tagBadge = typeof renderPatientTagBadge === 'function' ? renderPatientTagBadge(p.etiqueta, p.id, `${p.nombres || ''} ${p.apellidos || ''}`.trim()) : '';
         return `
         <tr id="prt-row-${p.id}" style="border-bottom: 1px solid var(--border-color);">
             <td style="padding: 0.65rem 0.75rem; font-weight: 600;">
