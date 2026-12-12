@@ -989,6 +989,12 @@ def get_agenda():
     except Exception as e_ac:
         print("Aviso al auto-evaluar cancelaciones en get_agenda:", e_ac)
         
+    try:
+        from routes_parejas import ensure_parejas_schema
+        ensure_parejas_schema(cursor, db)
+    except Exception:
+        pass
+
     psic_id = get_psicologo_id_filter()
     if psic_id is not None:
         try:
@@ -997,6 +1003,7 @@ def get_agenda():
             pass
         cursor.execute("""
             SELECT af.*, p.nombres, p.apellidos, p.cedula, p.telefono, p.telefono as paciente_telefono,
+                   pr.nombre_pareja, pr.paciente_1_id as pareja_p1_id, pr.paciente_2_id as pareja_p2_id,
                    (CASE WHEN EXISTS (
                        SELECT 1 FROM sesiones s 
                        WHERE (s.agenda_id = af.id OR (s.paciente_id = af.paciente_id AND s.fecha = af.fecha))
@@ -1004,6 +1011,7 @@ def get_agenda():
                    ) THEN 1 ELSE 0 END) as has_session
             FROM agenda_finanzas af
             JOIN pacientes p ON af.paciente_id = p.id
+            LEFT JOIN parejas pr ON af.pareja_id = pr.id
             WHERE (af.hora != '00:00' AND af.hora != '' AND af.hora IS NOT NULL)
               AND (
                   p.psicologo_id = ? 
@@ -1017,6 +1025,7 @@ def get_agenda():
     else:
         cursor.execute("""
             SELECT af.*, p.nombres, p.apellidos, p.cedula, p.telefono, p.telefono as paciente_telefono,
+                   pr.nombre_pareja, pr.paciente_1_id as pareja_p1_id, pr.paciente_2_id as pareja_p2_id,
                    (CASE WHEN EXISTS (
                        SELECT 1 FROM sesiones s 
                        WHERE (s.agenda_id = af.id OR (s.paciente_id = af.paciente_id AND s.fecha = af.fecha))
@@ -1024,6 +1033,7 @@ def get_agenda():
                    ) THEN 1 ELSE 0 END) as has_session
             FROM agenda_finanzas af
             JOIN pacientes p ON af.paciente_id = p.id
+            LEFT JOIN parejas pr ON af.pareja_id = pr.id
             WHERE (af.hora != '00:00' AND af.hora != '' AND af.hora IS NOT NULL)
             ORDER BY af.fecha ASC, af.hora ASC
         """)
@@ -1147,7 +1157,30 @@ def add_agenda_event():
     db = get_db()
     cursor = db.cursor()
     
+    try:
+        from routes_parejas import ensure_parejas_schema, get_couple_appointment_fee
+        ensure_parejas_schema(cursor, db)
+    except Exception:
+        get_couple_appointment_fee = None
+
     paciente_id = data.get('paciente_id')
+    raw_pareja_id = data.get('pareja_id')
+    pareja_id = None
+    partner2_id = None
+    pareja_nombre = ''
+    if raw_pareja_id not in (None, '', 'null', 0, '0'):
+        try:
+            pareja_id = int(raw_pareja_id)
+            cursor.execute("SELECT id, paciente_1_id, paciente_2_id, nombre_pareja FROM parejas WHERE id = ?", (pareja_id,))
+            pr_row = cursor.fetchone()
+            if pr_row:
+                if not paciente_id:
+                    paciente_id = pr_row['paciente_1_id']
+                partner2_id = pr_row['paciente_2_id'] if int(paciente_id) == int(pr_row['paciente_1_id']) else pr_row['paciente_1_id']
+                pareja_nombre = pr_row['nombre_pareja'] or ''
+        except Exception:
+            pareja_id = None
+
     raw_fecha = data.get('fecha')
     raw_hora = data.get('hora')
     tipo_consulta = data.get('tipo_consulta', 'Presencial')
@@ -1155,7 +1188,7 @@ def add_agenda_event():
     creado_por_user_id = data.get('creado_por_user_id') or session.get('user_id')
     
     if not paciente_id or not raw_fecha or not raw_hora or not tipo_consulta:
-        return jsonify({'error': 'Paciente, Fecha, Hora y Tipo de consulta son obligatorios.'}), 400
+        return jsonify({'error': 'Paciente/Pareja, Fecha, Hora y Tipo de consulta son obligatorios.'}), 400
 
     fecha = normalize_date_str(raw_fecha)
     hora = normalize_time_str(raw_hora)
@@ -1197,6 +1230,11 @@ def add_agenda_event():
     estado_pago = data.get('estado_pago', 'Agendada')
     monto = float(data.get('monto', 0.0) or 0.0)
     moneda = data.get('moneda', 'USD')
+    if pareja_id and monto <= 0 and get_couple_appointment_fee is not None:
+        try:
+            monto, moneda = get_couple_appointment_fee(cursor, pareja_id, target_psic_id, tipo_consulta)
+        except Exception:
+            pass
     control_uso = data.get('control_uso', 'Consumida')
     cantidad_sesiones = int(data.get('cantidad_sesiones', 1) or 1)
     referencia = data.get('referencia')
@@ -1227,13 +1265,13 @@ def add_agenda_event():
             paciente_id, fecha, hora, tipo_consulta, monto, moneda, 
             estado_pago, control_uso, google_event_id, cantidad_sesiones,
             referencia, metodo_pago, fecha_pago, confirmada, consultorio_nombre, creado_por_user_id,
-            hora_paciente
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+            hora_paciente, pareja_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         paciente_id, fecha, hora, tipo_consulta, monto, moneda,
         estado_pago, control_uso, cantidad_sesiones,
         referencia, metodo_pago, fecha_pago, confirmada, consultorio_nombre, creado_por_user_id,
-        hora_paciente
+        hora_paciente, pareja_id
     ))
     db.commit()
     event_id = cursor.lastrowid
@@ -1341,10 +1379,33 @@ def add_agenda_event():
         except Exception as _ex_pac:
             print("Error notificando al paciente sobre cita creada:", _ex_pac)
     
-    # Notificación automática e inmediata por WhatsApp al paciente
+    # Notificación automática e inmediata por WhatsApp al paciente (y al segundo integrante si es terapia de pareja)
     try:
         from routes_notificaciones import send_booking_notification_wa
         send_booking_notification_wa(event_id, target_psic_id or creado_por_user_id)
+        if partner2_id:
+            try:
+                from app import notify_patient
+                notify_patient(
+                    patient_id=partner2_id,
+                    titulo="📅 Nueva Sesión de Pareja Agendada",
+                    mensaje=f"Se ha programado una sesión de pareja ({pareja_nombre}) para el {fecha} a las {hora_paciente or hora}.",
+                    link="/#patient-home",
+                    icon="📅",
+                    tipo="cita"
+                )
+            except Exception:
+                pass
+            try:
+                cursor.execute("SELECT nombres, telefono FROM pacientes WHERE id = ?", (partner2_id,))
+                p2_row = cursor.fetchone()
+                if p2_row and (p2_row['telefono'] or '').strip():
+                    from routes_notificaciones import send_whatsapp_message
+                    p2_name = (p2_row['nombres'] or '').split()[0] or 'Hola'
+                    wa_txt = f"Hola *{p2_name}* 👋 Se ha agendado tu sesión de pareja (*{pareja_nombre}*) para el *{fecha}* a las *{hora_paciente or hora}* (Modalidad: {tipo_consulta}). ¡Nos vemos pronto!"
+                    send_whatsapp_message(p2_row['telefono'], wa_txt, target_psic_id or creado_por_user_id)
+            except Exception as _wa_p2_err:
+                print("[WA-BOOKING-PAREJA] Error notificando al segundo integrante:", _wa_p2_err)
     except Exception as _wa_err:
         print("[WA-BOOKING] Error al despachar notificación de agendamiento:", _wa_err)
 

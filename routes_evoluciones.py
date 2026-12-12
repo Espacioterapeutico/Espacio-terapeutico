@@ -429,6 +429,11 @@ def manage_sessions():
             db.commit()
     except Exception:
         pass
+    try:
+        from routes_parejas import ensure_parejas_schema
+        ensure_parejas_schema(cursor, db)
+    except Exception:
+        pass
     psic_id = get_psicologo_id_filter()
     from app import decrypt_clinical_text, encrypt_clinical_text, sync_patient_to_firebase
 
@@ -437,34 +442,42 @@ def manage_sessions():
         if patient_id:
             if psic_id is not None:
                 cursor.execute("""
-                    SELECT s.*, p.etiqueta as paciente_etiqueta
+                    SELECT s.*, p.etiqueta as paciente_etiqueta, pr.nombre_pareja
                     FROM sesiones s 
                     JOIN pacientes p ON s.paciente_id = p.id 
-                    WHERE s.paciente_id = ? AND p.psicologo_id = ? 
+                    LEFT JOIN parejas pr ON s.pareja_id = pr.id
+                    WHERE (
+                        (s.paciente_id = ? AND (s.pareja_id IS NULL OR s.pareja_id = 0))
+                        OR (s.pareja_id IS NOT NULL AND (pr.paciente_1_id = ? OR pr.paciente_2_id = ?))
+                    ) AND p.psicologo_id = ? 
                     ORDER BY s.fecha DESC, s.id DESC
-                """, (patient_id, psic_id))
+                """, (patient_id, patient_id, patient_id, psic_id))
             else:
                 cursor.execute("""
-                    SELECT s.*, p.etiqueta as paciente_etiqueta
+                    SELECT s.*, p.etiqueta as paciente_etiqueta, pr.nombre_pareja
                     FROM sesiones s
                     LEFT JOIN pacientes p ON s.paciente_id = p.id
-                    WHERE s.paciente_id = ?
+                    LEFT JOIN parejas pr ON s.pareja_id = pr.id
+                    WHERE (s.paciente_id = ? AND (s.pareja_id IS NULL OR s.pareja_id = 0))
+                       OR (s.pareja_id IS NOT NULL AND (pr.paciente_1_id = ? OR pr.paciente_2_id = ?))
                     ORDER BY s.fecha DESC, s.id DESC
-                """, (patient_id,))
+                """, (patient_id, patient_id, patient_id))
         else:
             if psic_id is not None:
                 cursor.execute("""
-                    SELECT s.*, p.nombres, p.apellidos, p.etiqueta as paciente_etiqueta
+                    SELECT s.*, p.nombres, p.apellidos, p.etiqueta as paciente_etiqueta, pr.nombre_pareja
                     FROM sesiones s 
                     JOIN pacientes p ON s.paciente_id = p.id 
+                    LEFT JOIN parejas pr ON s.pareja_id = pr.id
                     WHERE p.psicologo_id = ?
                     ORDER BY s.fecha DESC, s.id DESC
                 """, (psic_id,))
             else:
                 cursor.execute("""
-                    SELECT s.*, p.nombres, p.apellidos, p.etiqueta as paciente_etiqueta
+                    SELECT s.*, p.nombres, p.apellidos, p.etiqueta as paciente_etiqueta, pr.nombre_pareja
                     FROM sesiones s 
                     JOIN pacientes p ON s.paciente_id = p.id 
+                    LEFT JOIN parejas pr ON s.pareja_id = pr.id
                     ORDER BY s.fecha DESC, s.id DESC
                 """)
             
@@ -489,10 +502,29 @@ def manage_sessions():
     data = request.json or {}
     try:
         paciente_id = data.get('paciente_id')
-        if not paciente_id:
-            return jsonify({'error': 'Debe seleccionar un consultante para guardar la evolución.'}), 400
-
         agenda_id = data.get('agenda_id')
+        raw_pareja_id = data.get('pareja_id')
+        pareja_id = None
+        if raw_pareja_id not in (None, '', 'null', 0, '0'):
+            try:
+                pareja_id = int(raw_pareja_id)
+            except (TypeError, ValueError):
+                pareja_id = None
+        if not pareja_id and agenda_id:
+            try:
+                cursor.execute("SELECT pareja_id FROM agenda_finanzas WHERE id = ?", (agenda_id,))
+                ag_p = cursor.fetchone()
+                if ag_p and ag_p['pareja_id']:
+                    pareja_id = int(ag_p['pareja_id'])
+            except Exception:
+                pass
+        if pareja_id and not paciente_id:
+            cursor.execute("SELECT paciente_1_id FROM parejas WHERE id = ?", (pareja_id,))
+            pr_p = cursor.fetchone()
+            if pr_p:
+                paciente_id = pr_p['paciente_1_id']
+        if not paciente_id:
+            return jsonify({'error': 'Debe seleccionar un consultante o pareja para guardar la evolución.'}), 400
         fecha = data.get('fecha') or datetime.datetime.now().strftime('%Y-%m-%d')
         modalidad = data.get('modalidad', 'Online')
         estado = data.get('estado', 'Realizada')
@@ -530,13 +562,13 @@ def manage_sessions():
                 paciente_id, agenda_id, fecha, modalidad, estado,
                 resumen, resumen_paciente, tareas_asignadas, recursos_entregados,
                 anotaciones_proxima, compromisos_psicologo, diagnostico, test_aplicados, archivo_adjunto,
-                examen_mental_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                examen_mental_id, pareja_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             paciente_id, agenda_id, fecha, modalidad, estado,
             resumen, resumen_paciente, tareas_asignadas, recursos_entregados,
             anotaciones_proxima, compromisos_psicologo, diagnostico, test_aplicados, archivo_adjunto,
-            examen_mental_id
+            examen_mental_id, pareja_id
         ))
         session_id = cursor.lastrowid
         # Comprometer inmediatamente la evolución clínica para blindarla contra cualquier error posterior

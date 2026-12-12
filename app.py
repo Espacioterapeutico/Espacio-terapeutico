@@ -189,6 +189,13 @@ try:
 except Exception as _e:
     print("Aviso al registrar Blueprint de Pre-entrevista:", _e)
 
+# Registrar Blueprint de Terapia de Pareja
+try:
+    from routes_parejas import parejas_bp
+    app.register_blueprint(parejas_bp)
+except Exception as _e:
+    print("Aviso al registrar Blueprint de Parejas:", _e)
+
 import gzip
 
 @app.after_request

@@ -3601,6 +3601,15 @@
                                     <path d="M18.5 13.5a2.12 2.12 0 0 1 3 3L16 22l-4 1 1-4 5.5-5.5z"></path>
                                 </svg>
                             </button>
+                            <button id="btn-exp-parejas" class="btn btn-secondary exp-btn-action hide" onclick="openParejasModal()" style="font-weight: 700; border-radius: var(--radius-sm); background: #ffffff; color: var(--primary-color); border: 1.5px solid var(--primary-color); display: inline-flex; align-items: center; justify-content: center; padding: 0.45rem 0.65rem; min-width: 40px;" title="Gestionar Parejas Vinculadas" aria-label="Gestionar Parejas Vinculadas">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width: 21px; height: 21px; flex-shrink: 0;">
+                                    <path d="M12 7.2C11.1 5.7 9.2 5.7 9.2 7.3c0 1.3 2.8 3 2.8 3s2.8-1.7 2.8-3c0-1.6-1.9-1.6-2.8-.1z"></path>
+                                    <circle cx="7.5" cy="13.2" r="2.3"></circle>
+                                    <path d="M3 20.5a4.5 4.5 0 0 1 9 0"></path>
+                                    <circle cx="16.5" cy="13.2" r="2.3"></circle>
+                                    <path d="M12 20.5a4.5 4.5 0 0 1 9 0"></path>
+                                </svg>
+                            </button>
                         </div>
                     </div>
 
@@ -3630,6 +3639,14 @@
                                 <label for="session-filter-etiqueta" style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.2rem; display: block;">🏷️ Etiqueta</label>
                                 <select id="session-filter-etiqueta" onchange="applySessionsFilters(true)" style="width: 100%; padding: 0.4rem 0.6rem; font-size: 0.85rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-weight: 600;">
                                     <option value="">Todas las etiquetas</option>
+                                </select>
+                            </div>
+                            <div id="session-filter-pareja-wrap" class="form-group mb-0 hide" style="flex: 1; min-width: 130px;">
+                                <label for="session-filter-tipo-pareja" style="font-size: 0.78rem; font-weight: 700; color: var(--text-muted); margin-bottom: 0.2rem; display: block;">Tipo</label>
+                                <select id="session-filter-tipo-pareja" onchange="applySessionsFilters(true)" style="width: 100%; padding: 0.4rem 0.6rem; font-size: 0.85rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-weight: 600;">
+                                    <option value="">Todas</option>
+                                    <option value="individual">Individuales</option>
+                                    <option value="pareja">Terapia de Pareja</option>
                                 </select>
                             </div>
                             <div id="session-filter-count" style="font-size: 0.78rem; font-weight: 700; color: var(--primary-color); padding: 0.35rem 0.6rem; background: rgba(152,75,128,0.08); border-radius: 6px; white-space: nowrap; align-self: flex-end; height: fit-content; text-align: center;">
@@ -8997,6 +9014,72 @@
          MODALES DINÁMICOS
          ========================================== -->
 
+    <!-- MODAL GESTIÓN DE PAREJAS VINCULADAS -->
+    <div id="parejas-modal" class="modal hide">
+        <div class="modal-content" style="max-width: 680px;">
+            <div class="modal-header">
+                <h3 style="display: inline-flex; align-items: center; gap: 0.45rem; margin: 0;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width: 22px; height: 22px; color: var(--primary-color);">
+                        <path d="M12 7.2C11.1 5.7 9.2 5.7 9.2 7.3c0 1.3 2.8 3 2.8 3s2.8-1.7 2.8-3c0-1.6-1.9-1.6-2.8-.1z"></path>
+                        <circle cx="7.5" cy="13.2" r="2.3"></circle>
+                        <path d="M3 20.5a4.5 4.5 0 0 1 9 0"></path>
+                        <circle cx="16.5" cy="13.2" r="2.3"></circle>
+                        <path d="M12 20.5a4.5 4.5 0 0 1 9 0"></path>
+                    </svg>
+                    <span>Parejas Vinculadas</span>
+                </h3>
+                <button type="button" class="btn-close-modal" onclick="closeModal('parejas-modal')">✕</button>
+            </div>
+            <div class="modal-body" style="padding: 1.25rem;">
+                <p class="text-secondary" style="font-size: 0.84rem; margin-top: 0; margin-bottom: 1rem;">
+                    Vincula dos consultantes existentes para agendar sesiones de pareja (1 cita, 1 cobro y aviso por WhatsApp a ambos), manteniendo 100% privadas las sesiones individuales de cada uno.
+                </p>
+
+                <form id="pareja-create-form" onsubmit="saveParejaFromUI(event)" style="background: var(--bg-light); border: 1.5px solid var(--border-color); border-radius: 12px; padding: 1rem; margin-bottom: 1rem;">
+                    <input type="hidden" id="pr-edit-id" value="">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.65rem;">
+                        <div>
+                            <label for="pr-p1" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Integrante 1 *</label>
+                            <select id="pr-p1" required style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></select>
+                        </div>
+                        <div>
+                            <label for="pr-p2" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Integrante 2 *</label>
+                            <select id="pr-p2" required style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></select>
+                        </div>
+                        <div>
+                            <label for="pr-nombre" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Nombre de la Pareja (opc.)</label>
+                            <input type="text" id="pr-nombre" placeholder="Ej. Ana & Sofía" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                        </div>
+                        <div>
+                            <label for="pr-costo" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Costo personalizado (opc.)</label>
+                            <div style="display: flex; gap: 0.35rem;">
+                                <input type="number" id="pr-costo" step="0.01" min="0" placeholder="Tarifa por país" style="flex: 1; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                                <select id="pr-moneda" style="width: 82px; padding: 0.45rem 0.4rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.82rem; font-weight: 700;">
+                                    <option value="USD">USD</option>
+                                    <option value="EUR">EUR</option>
+                                    <option value="VES">VES</option>
+                                    <option value="PEN">PEN</option>
+                                    <option value="COP">COP</option>
+                                    <option value="CLP">CLP</option>
+                                    <option value="ARS">ARS</option>
+                                    <option value="MXN">MXN</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.8rem;">
+                        <button type="button" id="pr-cancel-edit-btn" class="btn btn-sm btn-secondary hide" onclick="resetParejaForm()">Cancelar edición</button>
+                        <button type="submit" id="pr-submit-btn" class="btn btn-sm btn-primary" style="font-weight: 700; padding: 0.48rem 1rem;">💾 Guardar Pareja</button>
+                    </div>
+                </form>
+
+                <div id="parejas-list-container" style="max-height: 290px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem;">
+                    <p class="text-secondary" style="font-size: 0.84rem; text-align: center;">Cargando parejas...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- 0. MODAL CONFIRMACIÓN RESET CREDENCIALES -->
     <div id="reset-credentials-modal" class="modal hide">
         <div class="modal-content" style="max-width: 400px;">
@@ -9317,7 +9400,26 @@
                         <label for="s-paciente-search">Buscar Consultante (Nombre o Cédula)</label>
                         <input type="text" id="s-paciente-search" placeholder="Escribe para buscar consultante..." oninput="filterModalPatientSelect(this.value)" style="width: 100%;">
                     </div>
-                    <div class="form-group">
+                    <!-- Selector Individual vs Pareja en Evolución -->
+                    <div id="s-couple-mode-bar" class="hide" style="display: flex; gap: 0.45rem; margin-bottom: 0.75rem;">
+                        <button type="button" id="s-mode-btn-ind" class="btn btn-sm btn-primary" onclick="setSessionCoupleMode('individual')" style="flex: 1; font-weight: 700;">👤 Evolución Individual</button>
+                        <button type="button" id="s-mode-btn-par" class="btn btn-sm btn-secondary" onclick="setSessionCoupleMode('pareja')" style="flex: 1; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px;">
+                                <path d="M12 7.2C11.1 5.7 9.2 5.7 9.2 7.3c0 1.3 2.8 3 2.8 3s2.8-1.7 2.8-3c0-1.6-1.9-1.6-2.8-.1z"></path>
+                                <circle cx="7.5" cy="13.2" r="2.3"></circle>
+                                <path d="M3 20.5a4.5 4.5 0 0 1 9 0"></path>
+                                <circle cx="16.5" cy="13.2" r="2.3"></circle>
+                                <path d="M12 20.5a4.5 4.5 0 0 1 9 0"></path>
+                            </svg>
+                            <span>Evolución de Pareja</span>
+                        </button>
+                    </div>
+                    <div id="s-pareja-select-group" class="form-group hide">
+                        <label for="s-pareja-id" style="font-weight: 700; color: var(--primary-color);">Pareja Seleccionada *</label>
+                        <select id="s-pareja-id" onchange="onSessionParejaChange(this.value)" style="width: 100%;"></select>
+                    </div>
+
+                    <div id="s-individual-patient-group" class="form-group">
                         <label for="s-paciente">Consultante Seleccionado *</label>
                         <select id="s-paciente" required onchange="checkSessionPatientPrepayments(this.value); updateSessionPatientQuickInfo(this.value);"></select>
                     </div>
@@ -9576,13 +9678,34 @@
 
                     <!-- SECCIÓN DE CONSULTA CON CONSULTANTE (PACIENTE) -->
                     <div id="e-consultation-section">
-                        <div class="form-group">
-                            <label for="e-paciente-search">Buscar Consultante (Nombre o Cédula)</label>
-                            <input type="text" id="e-paciente-search" placeholder="Escribe para buscar consultante..." oninput="filterEventPatientSelect(this.value)" style="width: 100%;">
+                        <!-- Selector Individual vs Pareja (solo visible si el psicólogo atiende parejas) -->
+                        <div id="e-couple-mode-bar" class="hide" style="display: flex; gap: 0.45rem; margin-bottom: 0.85rem;">
+                            <button type="button" id="e-mode-btn-ind" class="btn btn-sm btn-primary" onclick="setEventCoupleMode('individual')" style="flex: 1; font-weight: 700;">👤 Sesión Individual</button>
+                            <button type="button" id="e-mode-btn-par" class="btn btn-sm btn-secondary" onclick="setEventCoupleMode('pareja')" style="flex: 1; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px;">
+                                    <path d="M12 7.2C11.1 5.7 9.2 5.7 9.2 7.3c0 1.3 2.8 3 2.8 3s2.8-1.7 2.8-3c0-1.6-1.9-1.6-2.8-.1z"></path>
+                                    <circle cx="7.5" cy="13.2" r="2.3"></circle>
+                                    <path d="M3 20.5a4.5 4.5 0 0 1 9 0"></path>
+                                    <circle cx="16.5" cy="13.2" r="2.3"></circle>
+                                    <path d="M12 20.5a4.5 4.5 0 0 1 9 0"></path>
+                                </svg>
+                                <span>Terapia de Pareja</span>
+                            </button>
                         </div>
-                        <div class="form-group">
-                            <label for="e-paciente">Consultante Seleccionado *</label>
-                            <select id="e-paciente" onchange="checkPatientPrepayments(this.value)"></select>
+                        <div id="e-pareja-select-group" class="form-group hide">
+                            <label for="e-pareja-id" style="font-weight: 700; color: var(--primary-color);">Pareja Seleccionada *</label>
+                            <select id="e-pareja-id" onchange="onEventParejaChange(this.value)" style="width: 100%;"></select>
+                        </div>
+
+                        <div id="e-individual-patient-group">
+                            <div class="form-group">
+                                <label for="e-paciente-search">Buscar Consultante (Nombre o Cédula)</label>
+                                <input type="text" id="e-paciente-search" placeholder="Escribe para buscar consultante..." oninput="filterEventPatientSelect(this.value)" style="width: 100%;">
+                            </div>
+                            <div class="form-group">
+                                <label for="e-paciente">Consultante Seleccionado *</label>
+                                <select id="e-paciente" onchange="checkPatientPrepayments(this.value)"></select>
+                            </div>
                         </div>
                         <!-- Alertas financieras (prepago/deuda) -->
                         <div id="e-paciente-alerts" class="hide" style="margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: 8px; font-size: 0.85rem; font-weight: 500; display: flex; flex-direction: column; gap: 0.5rem; line-height: 1.4;"></div>

@@ -7735,6 +7735,14 @@ function applySessionsFilters(resetPage = false) {
     } else if (tagFilter) {
         filteredList = filteredList.filter(s => (s.paciente_etiqueta || '').trim().toLowerCase() === tagFilter.toLowerCase());
     }
+
+    // 4. Filtrar por tipo (Individual vs Terapia de Pareja)
+    const tipoParejaFilter = document.getElementById('session-filter-tipo-pareja')?.value || '';
+    if (tipoParejaFilter === 'pareja') {
+        filteredList = filteredList.filter(s => !!s.pareja_id);
+    } else if (tipoParejaFilter === 'individual') {
+        filteredList = filteredList.filter(s => !s.pareja_id);
+    }
     
     // Ordenar por fecha descendente (la más reciente primero)
     filteredList.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
@@ -7764,7 +7772,10 @@ function applySessionsFilters(resetPage = false) {
             ? `<span class="badge" style="background:#fef3c7; color:#92400e; border: 1px solid #fde68a; font-size:0.72rem; padding: 2px 7px; border-radius: 4px; margin-left: 6px;">⏳ Guardada sin conexión (Pendiente de sincronizar)</span>` 
             : '';
         const tagBadge = renderPatientTagBadge(s.paciente_etiqueta, s.paciente_id, `${s.nombres || ''} ${s.apellidos || ''}`.trim());
-        const pacName = s.nombres ? `<h4>${s.nombres} ${s.apellidos} ${tagBadge} ${offlineBadge}</h4>` : '';
+        const coupleBadge = s.pareja_id
+            ? `<span style="display:inline-flex;align-items:center;gap:4px;background:#fdf4ff;color:#86198f;border:1px solid #f0abfc;font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle;">${typeof COUPLE_INCLUSIVE_SVG !== 'undefined' ? COUPLE_INCLUSIVE_SVG : ''}<span>Pareja: ${(s.nombre_pareja || '').replace(/</g,'&lt;')}</span></span>`
+            : '';
+        const pacName = s.nombres ? `<h4>${s.nombres} ${s.apellidos} ${coupleBadge} ${tagBadge} ${offlineBadge}</h4>` : '';
         const statusClass = s.estado === 'Realizada' ? 'badge-success' : (s.estado === 'Cancelada con aviso' || s.estado === 'Reprogramada' ? 'badge-info' : 'badge-danger');
         
         // Renderizado del adjunto
@@ -8383,6 +8394,7 @@ async function handleSessionSubmit(e) {
 
         const payload = {
             paciente_id: pacienteIdVal,
+            pareja_id: (window._sessionCoupleMode === 'pareja' && document.getElementById('s-pareja-id')?.value) ? parseInt(document.getElementById('s-pareja-id').value) : null,
             agenda_id: agendaId ? parseInt(agendaId) : null,
             fecha: document.getElementById('s-fecha')?.value || new Date().toISOString().split('T')[0],
             modalidad: document.getElementById('s-modalidad')?.value || 'Online',
@@ -11170,6 +11182,7 @@ async function handleEventSubmit(e) {
     
     const payload = {
         paciente_id: document.getElementById('e-paciente').value,
+        pareja_id: (window._eventCoupleMode === 'pareja' && document.getElementById('e-pareja-id')?.value) ? document.getElementById('e-pareja-id').value : null,
         fecha: document.getElementById('e-fecha').value,
         hora: (tipoRegistro === 'pago') ? '00:00' : document.getElementById('e-hora').value,
         tipo_consulta: (tipoRegistro === 'pago') ? 'Pago / Transacción' : document.getElementById('e-tipo').value,
@@ -12147,6 +12160,12 @@ function renderProfileBlock(container, profileData, availableConsultorios = null
         : `📝 <span>(Sin descripción informativa para el consultante)</span>`;
     descCol.appendChild(descDisplay);
     configBar.appendChild(descCol);
+
+    // Checkbox: ¿Este perfil de horario es para Terapia de Pareja?
+    const parejaLabel = document.createElement('label');
+    parejaLabel.style.cssText = 'display:inline-flex;align-items:center;gap:0.35rem;font-size:0.78rem;font-weight:700;color:#702e5e;background:#fdf4ff;border:1px solid #f0abfc;padding:0.28rem 0.6rem;border-radius:999px;cursor:pointer;white-space:nowrap;';
+    parejaLabel.innerHTML = `<input type="checkbox" class="profile-es-pareja" ${profileData.es_pareja ? 'checked' : ''} style="width:14px;height:14px;accent-color:var(--primary-color);cursor:pointer;"><span>Terapia de Pareja</span>`;
+    configBar.appendChild(parejaLabel);
 
     const editDescBtn = document.createElement('button');
     editDescBtn.type = 'button';
@@ -13411,12 +13430,15 @@ async function handleSaveAvailability(e) {
         const recesoMod = (recesoAttr !== null && recesoAttr !== '') ? parseInt(recesoAttr) : null;
         const antelacionMod = (antelacionAttr !== null && antelacionAttr !== '') ? parseInt(antelacionAttr) : null;
         
+        const esPareja = !!card.querySelector('.profile-es-pareja')?.checked;
+
         perfiles.push({
             id,
             nombre,
             descripcion,
             modalidad,
             consultorio,
+            es_pareja: esPareja,
             duracion: duracionMod,
             receso: recesoMod,
             antelacion: antelacionMod,
@@ -24664,6 +24686,236 @@ async function savePreentrevistaConfigFromUI() {
         if (typeof showToast === 'function') showToast(err.message || 'Error al guardar.', 'error');
     }
 }
+
+// =========================================================================
+// TERAPIA DE PAREJA (VÍNCULOS INCLUSIVOS, AGENDA, EVOLUCIONES Y TARIFAS)
+// =========================================================================
+
+const COUPLE_INCLUSIVE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex-shrink:0;vertical-align:-2px;"><path d="M12 7.2C11.1 5.7 9.2 5.7 9.2 7.3c0 1.3 2.8 3 2.8 3s2.8-1.7 2.8-3c0-1.6-1.9-1.6-2.8-.1z"></path><circle cx="7.5" cy="13.2" r="2.3"></circle><path d="M3 20.5a4.5 4.5 0 0 1 9 0"></path><circle cx="16.5" cy="13.2" r="2.3"></circle><path d="M12 20.5a4.5 4.5 0 0 1 9 0"></path></svg>`;
+
+let _allParejasCache = [];
+window._psychServesCouples = false;
+window._eventCoupleMode = 'individual';
+window._sessionCoupleMode = 'individual';
+
+async function checkParejasFeatureVisibility() {
+    try {
+        const res = await fetch('/api/parejas/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        const active = !!(data && data.atiende_parejas);
+        window._psychServesCouples = active;
+        ['btn-exp-parejas', 'session-filter-pareja-wrap', 'e-couple-mode-bar', 's-couple-mode-bar'].forEach(id => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.classList.toggle('hide', !active);
+        });
+        if (active) {
+            await loadParejasList(false);
+        }
+    } catch (e) {}
+}
+
+async function loadParejasList(renderModal = true) {
+    try {
+        const res = await fetch('/api/parejas');
+        if (!res.ok) return [];
+        const list = await res.json();
+        _allParejasCache = Array.isArray(list) ? list : [];
+        if (renderModal) renderParejasModalList();
+        populateCoupleSelectDropdowns();
+        return _allParejasCache;
+    } catch (e) {
+        return [];
+    }
+}
+
+function populateCoupleSelectDropdowns() {
+    const activeCouples = _allParejasCache.filter(c => (c.estado || 'Activa') === 'Activa');
+    const optsHtml = activeCouples.length > 0
+        ? '<option value="">Seleccionar pareja...</option>' + activeCouples.map(c => {
+            const p1 = `${c.p1_nombres || ''} ${c.p1_apellidos || ''}`.trim();
+            const p2 = `${c.p2_nombres || ''} ${c.p2_apellidos || ''}`.trim();
+            const lbl = `${c.nombre_pareja} (${p1} & ${p2})`.replace(/</g, '&lt;');
+            return `<option value="${c.id}">${lbl}</option>`;
+        }).join('')
+        : '<option value="">No tienes parejas vinculadas aún (créalas en Expedientes)</option>';
+
+    ['e-pareja-id', 's-pareja-id'].forEach(id => {
+        const sel = document.getElementById(id);
+        if (sel) sel.innerHTML = optsHtml;
+    });
+}
+
+function openParejasModal() {
+    resetParejaForm();
+    const sorted = Array.isArray(patients)
+        ? [...patients].sort((a, b) => `${a.nombres || ''} ${a.apellidos || ''}`.localeCompare(`${b.nombres || ''} ${b.apellidos || ''}`, 'es'))
+        : [];
+    const opts = '<option value="">Seleccionar consultante...</option>' + sorted.map(p => {
+        const ced = p.cedula ? ` (${p.cedula})` : '';
+        return `<option value="${p.id}">${(p.nombres || '')} ${(p.apellidos || '')}${ced}</option>`;
+    }).join('');
+    if (document.getElementById('pr-p1')) document.getElementById('pr-p1').innerHTML = opts;
+    if (document.getElementById('pr-p2')) document.getElementById('pr-p2').innerHTML = opts;
+    openModal('parejas-modal');
+    loadParejasList(true);
+}
+
+function resetParejaForm() {
+    if (document.getElementById('pr-edit-id')) document.getElementById('pr-edit-id').value = '';
+    if (document.getElementById('pr-p1')) { document.getElementById('pr-p1').value = ''; document.getElementById('pr-p1').disabled = false; }
+    if (document.getElementById('pr-p2')) { document.getElementById('pr-p2').value = ''; document.getElementById('pr-p2').disabled = false; }
+    if (document.getElementById('pr-nombre')) document.getElementById('pr-nombre').value = '';
+    if (document.getElementById('pr-costo')) document.getElementById('pr-costo').value = '';
+    if (document.getElementById('pr-moneda')) document.getElementById('pr-moneda').value = 'USD';
+    if (document.getElementById('pr-cancel-edit-btn')) document.getElementById('pr-cancel-edit-btn').classList.add('hide');
+    if (document.getElementById('pr-submit-btn')) document.getElementById('pr-submit-btn').textContent = '💾 Guardar Pareja';
+}
+
+function renderParejasModalList() {
+    const box = document.getElementById('parejas-list-container');
+    if (!box) return;
+    if (!_allParejasCache.length) {
+        box.innerHTML = '<p class="text-secondary" style="font-size:0.84rem;text-align:center;padding:1rem;">Aún no has vinculado ninguna pareja. Selecciona ambos integrantes arriba para crear el primer vínculo.</p>';
+        return;
+    }
+    box.innerHTML = _allParejasCache.map(c => {
+        const isAct = (c.estado || 'Activa') === 'Activa';
+        const p1 = `${c.p1_nombres || ''} ${c.p1_apellidos || ''}`.trim();
+        const p2 = `${c.p2_nombres || ''} ${c.p2_apellidos || ''}`.trim();
+        const feeTxt = c.costo_personalizado ? `${Number(c.costo_personalizado).toFixed(2)} ${c.moneda_personalizada || 'USD'}` : 'Tarifa general por país';
+        const stBadge = isAct
+            ? '<span style="font-size:0.7rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">Activa</span>'
+            : '<span style="font-size:0.7rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;">Inactiva</span>';
+        return `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.65rem;padding:0.7rem 0.9rem;border:1px solid var(--border-color);border-radius:10px;background:var(--card-bg);flex-wrap:wrap;opacity:${isAct ? '1' : '0.65'};">
+                <div>
+                    <div style="font-weight:800;font-size:0.9rem;color:var(--text-dark);display:flex;align-items:center;gap:5px;">
+                        ${COUPLE_INCLUSIVE_SVG}<span>${(c.nombre_pareja || '').replace(/</g,'&lt;')}</span> ${stBadge}
+                    </div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">${p1.replace(/</g,'&lt;')} & ${p2.replace(/</g,'&lt;')} · 💵 ${feeTxt}</div>
+                </div>
+                <div style="display:flex;gap:0.35rem;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="editParejaRow(${c.id})" style="padding:3px 8px;font-size:0.74rem;">✏️ Editar</button>
+                    ${isAct ? `<button type="button" class="btn btn-sm" onclick="deactivateParejaRow(${c.id})" style="padding:3px 8px;font-size:0.74rem;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;">Desactivar</button>` : ''}
+                </div>
+            </div>`;
+    }).join('');
+}
+
+function editParejaRow(parejaId) {
+    const c = _allParejasCache.find(x => x.id === parejaId);
+    if (!c) return;
+    if (document.getElementById('pr-edit-id')) document.getElementById('pr-edit-id').value = c.id;
+    if (document.getElementById('pr-p1')) { document.getElementById('pr-p1').value = c.paciente_1_id; document.getElementById('pr-p1').disabled = true; }
+    if (document.getElementById('pr-p2')) { document.getElementById('pr-p2').value = c.paciente_2_id; document.getElementById('pr-p2').disabled = true; }
+    if (document.getElementById('pr-nombre')) document.getElementById('pr-nombre').value = c.nombre_pareja || '';
+    if (document.getElementById('pr-costo')) document.getElementById('pr-costo').value = c.costo_personalizado || '';
+    if (document.getElementById('pr-moneda')) document.getElementById('pr-moneda').value = c.moneda_personalizada || 'USD';
+    if (document.getElementById('pr-cancel-edit-btn')) document.getElementById('pr-cancel-edit-btn').classList.remove('hide');
+    if (document.getElementById('pr-submit-btn')) document.getElementById('pr-submit-btn').textContent = '💾 Actualizar Pareja';
+}
+
+async function saveParejaFromUI(e) {
+    if (e) e.preventDefault();
+    const editId = document.getElementById('pr-edit-id')?.value || '';
+    const payload = {
+        paciente_1_id: document.getElementById('pr-p1')?.value,
+        paciente_2_id: document.getElementById('pr-p2')?.value,
+        nombre_pareja: document.getElementById('pr-nombre')?.value?.trim() || '',
+        costo_personalizado: document.getElementById('pr-costo')?.value || null,
+        moneda_personalizada: document.getElementById('pr-moneda')?.value || 'USD'
+    };
+    try {
+        const res = await fetch(editId ? `/api/parejas/${editId}` : '/api/parejas', {
+            method: editId ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error guardando pareja');
+        if (typeof showToast === 'function') showToast('✅ ' + (data.success || 'Pareja guardada.'), 'success');
+        resetParejaForm();
+        await loadParejasList(true);
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al guardar pareja.', 'error');
+    }
+}
+
+async function deactivateParejaRow(parejaId) {
+    if (!confirm('¿Desactivar este vínculo de pareja? (Las historias clínicas individuales de ambos se mantienen intactas).')) return;
+    try {
+        const res = await fetch(`/api/parejas/${parejaId}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error');
+        if (typeof showToast === 'function') showToast('Vínculo de pareja desactivado.', 'success');
+        await loadParejasList(true);
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al desactivar.', 'error');
+    }
+}
+
+function setEventCoupleMode(mode) {
+    window._eventCoupleMode = mode === 'pareja' ? 'pareja' : 'individual';
+    const isPar = window._eventCoupleMode === 'pareja';
+    const btnInd = document.getElementById('e-mode-btn-ind');
+    const btnPar = document.getElementById('e-mode-btn-par');
+    const grpInd = document.getElementById('e-individual-patient-group');
+    const grpPar = document.getElementById('e-pareja-select-group');
+    if (btnInd) { btnInd.classList.toggle('btn-primary', !isPar); btnInd.classList.toggle('btn-secondary', isPar); }
+    if (btnPar) { btnPar.classList.toggle('btn-primary', isPar); btnPar.classList.toggle('btn-secondary', !isPar); }
+    if (grpInd) grpInd.classList.toggle('hide', isPar);
+    if (grpPar) grpPar.classList.toggle('hide', !isPar);
+    if (isPar) {
+        populateCoupleSelectDropdowns();
+        // Si hay una modalidad de pareja en #e-tipo, preseleccionarla
+        const tipoSel = document.getElementById('e-tipo');
+        if (tipoSel) {
+            const coupleOpt = [...tipoSel.options].find(o => (o.value || '').toLowerCase().includes('pareja'));
+            if (coupleOpt) {
+                tipoSel.value = coupleOpt.value;
+                if (typeof fetchEventSuggestedHours === 'function') fetchEventSuggestedHours();
+            }
+        }
+    }
+}
+
+function onEventParejaChange(parejaId) {
+    const c = _allParejasCache.find(x => String(x.id) === String(parejaId));
+    if (!c) return;
+    const pacSel = document.getElementById('e-paciente');
+    if (pacSel) pacSel.value = c.paciente_1_id;
+    if (c.costo_personalizado && document.getElementById('e-monto')) {
+        document.getElementById('e-monto').value = c.costo_personalizado;
+        if (document.getElementById('e-moneda')) document.getElementById('e-moneda').value = c.moneda_personalizada || 'USD';
+    }
+}
+
+function setSessionCoupleMode(mode) {
+    window._sessionCoupleMode = mode === 'pareja' ? 'pareja' : 'individual';
+    const isPar = window._sessionCoupleMode === 'pareja';
+    const btnInd = document.getElementById('s-mode-btn-ind');
+    const btnPar = document.getElementById('s-mode-btn-par');
+    const grpInd = document.getElementById('s-individual-patient-group');
+    const grpPar = document.getElementById('s-pareja-select-group');
+    if (btnInd) { btnInd.classList.toggle('btn-primary', !isPar); btnInd.classList.toggle('btn-secondary', isPar); }
+    if (btnPar) { btnPar.classList.toggle('btn-primary', isPar); btnPar.classList.toggle('btn-secondary', !isPar); }
+    if (grpInd) grpInd.classList.toggle('hide', isPar);
+    if (grpPar) grpPar.classList.toggle('hide', !isPar);
+    if (isPar) populateCoupleSelectDropdowns();
+}
+
+function onSessionParejaChange(parejaId) {
+    const c = _allParejasCache.find(x => String(x.id) === String(parejaId));
+    if (!c) return;
+    const pacSel = document.getElementById('s-paciente');
+    if (pacSel) pacSel.value = c.paciente_1_id;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => { checkParejasFeatureVisibility(); }, 800);
+});
 
 function switchSettingsTab(tabName) {
     const cleanRole = ((window.currentUser && (window.currentUser.role || window.currentUser.rol)) || sessionStorage.getItem('user_role') || sessionStorage.getItem('role') || '').toLowerCase();
