@@ -542,6 +542,39 @@ def render_public_preentrevista_page(token, psych_slug=None):
     )
 
 
+def _check_cedula_filled_fields(cursor, psic_id, cedula):
+    """Verifica por cédula si el paciente existe y devuelve SOLO los nombres de campos ya llenos (sin exponer valores privados)."""
+    clean_digits = re.sub(r'[^a-zA-Z0-9]', '', str(cedula or '')).lower()
+    if not clean_digits:
+        return {"exists": False, "filled_fields": []}
+    cursor.execute("""
+        SELECT * FROM pacientes
+        WHERE (psicologo_id = ? OR psicologo_id IS NULL)
+          AND (fecha_baja IS NULL OR fecha_baja = '')
+          AND cedula IS NOT NULL AND TRIM(cedula) != ''
+    """, (psic_id,))
+    for r in cursor.fetchall():
+        c_val = re.sub(r'[^a-zA-Z0-9]', '', str(r["cedula"] or '')).lower()
+        if c_val and c_val == clean_digits:
+            d = dict(r)
+            filled = []
+            for col in STANDARD_PATIENT_COLUMNS:
+                val = d.get(col)
+                if val is not None and str(val).strip() != '':
+                    filled.append(col)
+            if d.get("pre_entrevista_extra"):
+                try:
+                    arr = json.loads(d["pre_entrevista_extra"])
+                    if isinstance(arr, list):
+                        for item in arr:
+                            if isinstance(item, dict) and item.get("key") and str(item.get("value") or "").strip():
+                                filled.append(item["key"])
+                except Exception:
+                    pass
+            return {"exists": True, "filled_fields": filled}
+    return {"exists": False, "filled_fields": []}
+
+
 @preentrevista_bp.route('/api/public/pre-entrevista-slug/<psych_slug>/check-cedula', methods=['POST'])
 def public_check_cedula_by_slug(psych_slug):
     db = get_db()
@@ -556,22 +589,7 @@ def public_check_cedula_by_slug(psych_slug):
         return jsonify({"error": "Enlace pausado."}), 403
 
     data = request.json or {}
-    cedula = str(data.get("cedula") or "").strip()
-    if not cedula:
-        return jsonify({"exists": False})
-
-    clean_digits = re.sub(r'[^a-zA-Z0-9]', '', cedula).lower()
-    cursor.execute("""
-        SELECT id, cedula FROM pacientes
-        WHERE (psicologo_id = ? OR psicologo_id IS NULL)
-          AND (fecha_baja IS NULL OR fecha_baja = '')
-          AND cedula IS NOT NULL AND TRIM(cedula) != ''
-    """, (psic_id,))
-    for r in cursor.fetchall():
-        c_val = re.sub(r'[^a-zA-Z0-9]', '', str(r["cedula"] or '')).lower()
-        if c_val and c_val == clean_digits:
-            return jsonify({"exists": True})
-    return jsonify({"exists": False})
+    return jsonify(_check_cedula_filled_fields(cursor, psic_id, data.get("cedula")))
 
 
 @preentrevista_bp.route('/api/public/pre-entrevista-slug/<psych_slug>/submit', methods=['POST'])
@@ -600,25 +618,7 @@ def public_check_cedula(token):
         return jsonify({"error": err_msg}), 400
 
     data = request.json or {}
-    cedula = str(data.get("cedula") or "").strip()
-    if not cedula:
-        return jsonify({"exists": False})
-
-    psic_id = token_row["psicologo_id"]
-    clean_digits = re.sub(r'[^a-zA-Z0-9]', '', cedula).lower()
-    cursor.execute("""
-        SELECT id, cedula FROM pacientes
-        WHERE (psicologo_id = ? OR psicologo_id IS NULL)
-          AND (fecha_baja IS NULL OR fecha_baja = '')
-          AND cedula IS NOT NULL AND TRIM(cedula) != ''
-    """, (psic_id,))
-    found = False
-    for r in cursor.fetchall():
-        c_val = re.sub(r'[^a-zA-Z0-9]', '', str(r["cedula"] or '')).lower()
-        if c_val and c_val == clean_digits:
-            found = True
-            break
-    return jsonify({"exists": found})
+    return jsonify(_check_cedula_filled_fields(cursor, token_row["psicologo_id"], data.get("cedula")))
 
 
 @preentrevista_bp.route('/api/public/pre-entrevista/<token>/submit', methods=['POST'])
@@ -1077,9 +1077,31 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                         if (data && data.exists) {
                             EXISTING_PATIENT_FOUND = true;
                             if (banner) banner.style.display = 'block';
-                            // Al actualizar expediente existente, permitir dejar campos en blanco
-                            document.querySelectorAll('#dynamic-sections [required]').forEach(el => {
-                                if (el.id !== 'fld_cedula') el.removeAttribute('required');
+                            const filledSet = new Set(Array.isArray(data.filled_fields) ? data.filled_fields : []);
+                            document.querySelectorAll('.saved-field-pill').forEach(p => p.remove());
+                            (CONFIG.campos || []).filter(f => f.enabled).forEach(f => {
+                                if (f.key === 'cedula') return;
+                                const el = document.getElementById(`fld_${f.key}`);
+                                if (!el) return;
+                                const grp = el.closest('.field-group');
+                                const lbl = grp ? grp.querySelector('.field-label') : null;
+                                if (filledSet.has(f.key)) {
+                                    el.removeAttribute('required');
+                                    if (el.tagName !== 'SELECT' && el.type !== 'date') {
+                                        el.placeholder = '✓ Ya registrado — deja vacío para conservar o escribe para actualizar';
+                                    }
+                                    el.style.background = '#f0fdf4';
+                                    el.style.borderColor = '#86efac';
+                                    if (lbl) {
+                                        const reqSpan = lbl.querySelector('.req');
+                                        if (reqSpan) reqSpan.style.display = 'none';
+                                        const pill = document.createElement('span');
+                                        pill.className = 'saved-field-pill';
+                                        pill.textContent = '✓ Ya registrado';
+                                        pill.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:0.7rem;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;';
+                                        lbl.appendChild(pill);
+                                    }
+                                }
                             });
                         }
                     } catch (e) {}
