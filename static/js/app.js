@@ -7375,9 +7375,20 @@ async function openSummaryModal(patientId) {
                     </p>
                     ${(() => {
                         let extraHtml = '';
-                        if (p.consentimiento_preentrevista_fecha) {
-                            const fStr = String(p.consentimiento_preentrevista_fecha).split('T')[0];
-                            extraHtml += `<div style="margin-top:0.75rem;padding:0.45rem 0.7rem;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:0.78rem;font-weight:700;">✅ Consentimiento informado de pre-entrevista aceptado (${fStr})</div>`;
+                        if (p.consentimiento_preentrevista_fecha || p.consentimiento_preentrevista_json) {
+                            let snap = {};
+                            try { snap = p.consentimiento_preentrevista_json ? JSON.parse(p.consentimiento_preentrevista_json) : {}; } catch(e) {}
+                            const fStr = snap.firma_fecha || String(p.consentimiento_preentrevista_fecha || '').split('T')[0];
+                            const fNom = snap.firma_nombre ? ` · Firmado por: ${String(snap.firma_nombre).replace(/</g,'&lt;')}` : '';
+                            const fCed = snap.firma_cedula ? ` (${String(snap.firma_cedula).replace(/</g,'&lt;')})` : '';
+                            extraHtml += `
+                                <div style="margin-top:0.75rem;padding:0.65rem 0.85rem;border-radius:10px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:0.78rem;display:flex;align-items:center;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;">
+                                    <div>
+                                        <div style="font-weight:800;">✅ Consentimiento Informado Firmado (${fStr})</div>
+                                        <div style="font-size:0.74rem;color:#047857;margin-top:2px;">${fNom}${fCed}</div>
+                                    </div>
+                                    <a href="/api/patients/${p.id}/consentimiento/imprimir" target="_blank" class="btn btn-sm" style="background:#065f46;color:#ffffff;font-weight:700;font-size:0.74rem;padding:0.3rem 0.65rem;border-radius:7px;text-decoration:none;white-space:nowrap;">📜 Ver / Imprimir</a>
+                                </div>`;
                         }
                         if (p.pre_entrevista_extra) {
                             try {

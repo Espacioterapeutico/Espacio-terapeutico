@@ -70,6 +70,8 @@ def ensure_preentrevista_schema(cursor, db=None):
             cursor.execute("ALTER TABLE pacientes ADD COLUMN pre_entrevista_extra TEXT")
         if 'consentimiento_preentrevista_fecha' not in p_cols:
             cursor.execute("ALTER TABLE pacientes ADD COLUMN consentimiento_preentrevista_fecha TEXT")
+        if 'consentimiento_preentrevista_json' not in p_cols:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN consentimiento_preentrevista_json TEXT")
         if 'etiqueta' not in p_cols:
             cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
     except Exception:
@@ -498,13 +500,35 @@ def public_submit_preentrevista(token):
         return jsonify({"error": err_msg}), 400
 
     psic_id = token_row["psicologo_id"]
+    psych = get_psych_display_info(cursor, psic_id)
     cfg = load_psych_preentrevista_config(cursor, psic_id)
     data = request.json or {}
     answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
     consent_accepted = bool(data.get("consent_accepted", False))
+    firma_nombre = str(data.get("firma_nombre") or "").strip()
+    firma_cedula = str(data.get("firma_cedula") or "").strip()
+    firma_fecha = str(data.get("firma_fecha") or "").strip()
 
-    if cfg.get("consentimiento_activo") and cfg.get("consentimiento_obligatorio") and not consent_accepted:
-        return jsonify({"error": "Debes aceptar el consentimiento informado para enviar tu pre-entrevista."}), 400
+    if cfg.get("consentimiento_activo") and cfg.get("consentimiento_obligatorio"):
+        if not consent_accepted:
+            return jsonify({"error": "Debes aceptar el consentimiento informado para enviar tu pre-entrevista."}), 400
+        if not firma_nombre or not firma_cedula or not firma_fecha:
+            return jsonify({"error": "Para firmar digitalmente el consentimiento informado debes completar tu Nombre y Apellido, Cédula y Fecha."}), 400
+
+    consent_snapshot_json = None
+    if consent_accepted:
+        texto_firmado = (cfg.get("consentimiento_texto") or DEFAULT_CONSENTIMIENTO_TEXTO).replace("{psicologo}", psych["nombre"])
+        ip_origen = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+        consent_snapshot_json = json.dumps({
+            "texto_firmado": texto_firmado,
+            "firma_nombre": firma_nombre or f"{answers.get('nombres', '')} {answers.get('apellidos', '')}".strip(),
+            "firma_cedula": firma_cedula or str(answers.get("cedula") or "").strip(),
+            "firma_fecha": firma_fecha or datetime.datetime.now().strftime("%Y-%m-%d"),
+            "psicologo_nombre": psych["nombre"],
+            "psicologo_nomenclatura": psych["nomenclatura"],
+            "timestamp_servidor": datetime.datetime.now().isoformat(),
+            "ip_origen": ip_origen
+        }, ensure_ascii=False)
 
     # Buscar si ya existe un paciente (por token vinculado o por cédula)
     existing_patient = None
@@ -597,6 +621,8 @@ def public_submit_preentrevista(token):
             if consent_accepted:
                 set_clauses.append("consentimiento_preentrevista_fecha = ?")
                 params.append(now_iso)
+                set_clauses.append("consentimiento_preentrevista_json = ?")
+                params.append(consent_snapshot_json)
                 set_clauses.append("terminos_aceptados = 1")
                 set_clauses.append("fecha_aceptacion_terminos = COALESCE(fecha_aceptacion_terminos, ?)")
                 params.append(now_iso)
@@ -642,9 +668,9 @@ def public_submit_preentrevista(token):
                     asistencia_previa_psicologo, motivo_consulta, expectativas, farmacologia,
                     contacto_emergencia_nombre, contacto_emergencia_parentesco,
                     etiqueta, pre_entrevista_extra,
-                    terminos_aceptados, fecha_aceptacion_terminos, consentimiento_preentrevista_fecha,
+                    terminos_aceptados, fecha_aceptacion_terminos, consentimiento_preentrevista_fecha, consentimiento_preentrevista_json,
                     username, password_hash, psicologo_id, estado
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Activo')
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Activo')
             """, (
                 nombres, apellidos, cedula_final,
                 std_updates.get("pronombre"), std_updates.get("genero"), edad_val,
@@ -660,6 +686,7 @@ def public_submit_preentrevista(token):
                 1 if consent_accepted else 0,
                 now_iso if consent_accepted else None,
                 now_iso if consent_accepted else None,
+                consent_snapshot_json,
                 username, password_hash, psic_id
             ))
             patient_id = cursor.lastrowid
@@ -790,9 +817,26 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                     <h3 class="section-title">📜 Consentimiento Informado y Confidencialidad</h3>
                     <div class="consent-box">
                         <div class="consent-text">{{ consent_text }}</div>
+                        <div style="border-top: 1px dashed #d8b4fe; padding-top: 0.9rem; margin-bottom: 0.85rem;">
+                            <div style="font-size: 0.8rem; font-weight: 800; color: #702e5e; margin-bottom: 0.55rem;">✍️ Firma Digital del Consultante</div>
+                            <div class="grid-2">
+                                <div class="field-group" style="margin-bottom: 0;">
+                                    <label class="field-label" for="firma-nombre">Nombre y Apellido completo {% if consent_required %}<span class="req">*</span>{% endif %}</label>
+                                    <input type="text" id="firma-nombre" placeholder="Ej. María Alejandra Pérez" {% if consent_required %}required{% endif %}>
+                                </div>
+                                <div class="field-group" style="margin-bottom: 0;">
+                                    <label class="field-label" for="firma-cedula">Cédula / Documento {% if consent_required %}<span class="req">*</span>{% endif %}</label>
+                                    <input type="text" id="firma-cedula" placeholder="Ej. V-25123456" {% if consent_required %}required{% endif %}>
+                                </div>
+                                <div class="field-group" style="margin-bottom: 0;">
+                                    <label class="field-label" for="firma-fecha">Fecha {% if consent_required %}<span class="req">*</span>{% endif %}</label>
+                                    <input type="date" id="firma-fecha" {% if consent_required %}required{% endif %}>
+                                </div>
+                            </div>
+                        </div>
                         <label class="consent-check">
                             <input type="checkbox" id="consent-checkbox" {% if consent_required %}required{% endif %}>
-                            <span>He leído y acepto el consentimiento informado y el tratamiento confidencial de mis datos.</span>
+                            <span>He leído, comprendo y firmo digitalmente el consentimiento informado y el tratamiento confidencial de mis datos.</span>
                         </label>
                     </div>
                 </div>
@@ -929,6 +973,9 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
             });
             const consentEl = document.getElementById('consent-checkbox');
             const consentAccepted = consentEl ? consentEl.checked : false;
+            const firmaNombre = document.getElementById('firma-nombre')?.value?.trim() || '';
+            const firmaCedula = document.getElementById('firma-cedula')?.value?.trim() || '';
+            const firmaFecha = document.getElementById('firma-fecha')?.value?.trim() || '';
 
             btn.disabled = true;
             btn.textContent = 'Enviando de forma segura...';
@@ -936,7 +983,13 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                 const res = await fetch(`/api/public/pre-entrevista/${encodeURIComponent(TOKEN)}/submit`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ answers, consent_accepted: consentAccepted })
+                    body: JSON.stringify({
+                        answers,
+                        consent_accepted: consentAccepted,
+                        firma_nombre: firmaNombre,
+                        firma_cedula: firmaCedula,
+                        firma_fecha: firmaFecha
+                    })
                 });
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || 'No se pudo enviar la pre-entrevista.');
@@ -952,7 +1005,143 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
         });
 
         renderForm();
+        (function initFirmaFecha() {
+            const f = document.getElementById('firma-fecha');
+            if (f && !f.value) {
+                const now = new Date();
+                const y = now.getFullYear();
+                const m = String(now.getMonth() + 1).padStart(2, '0');
+                const d = String(now.getDate()).padStart(2, '0');
+                f.value = `${y}-${m}-${d}`;
+            }
+        })();
     </script>
+</body>
+</html>
+"""
+
+
+@preentrevista_bp.route('/api/patients/<int:patient_id>/consentimiento/imprimir', methods=['GET'])
+@login_required
+def print_patient_signed_consent(patient_id):
+    """Muestra un documento oficial imprimible / exportable a PDF del Consentimiento Informado firmado."""
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    cursor.execute("""
+        SELECT id, nombres, apellidos, cedula, psicologo_id,
+               consentimiento_preentrevista_fecha, consentimiento_preentrevista_json
+        FROM pacientes
+        WHERE id = ? AND (psicologo_id = ? OR psicologo_id IS NULL)
+    """, (patient_id, psic_id))
+    row = cursor.fetchone()
+    if not row:
+        return "Paciente no encontrado.", 404
+
+    p = dict(row)
+    psych = get_psych_display_info(cursor, p.get("psicologo_id") or psic_id)
+    snap = {}
+    if p.get("consentimiento_preentrevista_json"):
+        try:
+            snap = json.loads(p["consentimiento_preentrevista_json"])
+        except Exception:
+            snap = {}
+
+    if not snap and not p.get("consentimiento_preentrevista_fecha"):
+        return render_template_string(PUBLIC_ERROR_HTML, error_message="Este paciente aún no tiene un consentimiento informado de pre-entrevista firmado."), 200
+
+    texto_firmado = snap.get("texto_firmado") or DEFAULT_CONSENTIMIENTO_TEXTO.replace("{psicologo}", psych["nombre"])
+    firma_nombre = snap.get("firma_nombre") or f"{p.get('nombres') or ''} {p.get('apellidos') or ''}".strip()
+    firma_cedula = snap.get("firma_cedula") or p.get("cedula") or "N/A"
+    firma_fecha = snap.get("firma_fecha") or (str(p.get("consentimiento_preentrevista_fecha") or "").split("T")[0])
+    ts_srv = snap.get("timestamp_servidor") or p.get("consentimiento_preentrevista_fecha") or ""
+    psic_nombre = snap.get("psicologo_nombre") or psych["nombre"]
+    psic_role = snap.get("psicologo_nomenclatura") or psych["nomenclatura"]
+
+    return render_template_string(
+        SIGNED_CONSENT_PRINT_HTML,
+        psic_nombre=psic_nombre,
+        psic_role=psic_role,
+        texto_firmado=texto_firmado,
+        firma_nombre=firma_nombre,
+        firma_cedula=firma_cedula,
+        firma_fecha=firma_fecha,
+        ts_srv=ts_srv,
+        patient_id=patient_id
+    )
+
+
+SIGNED_CONSENT_PRINT_HTML = """<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consentimiento Informado — {{ firma_nombre }}</title>
+    <style>
+        body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f1f5f9; color: #0f172a; padding: 1.5rem; }
+        .toolbar { max-width: 760px; margin: 0 auto 1rem; display: flex; justify-content: flex-end; gap: 0.5rem; }
+        .btn { padding: 0.55rem 1.15rem; border-radius: 10px; border: none; font-weight: 700; font-size: 0.88rem; cursor: pointer; }
+        .btn-primary { background: #702e5e; color: #ffffff; }
+        .btn-secondary { background: #ffffff; color: #334155; border: 1px solid #cbd5e1; }
+        .sheet { max-width: 760px; margin: 0 auto; background: #ffffff; border-radius: 16px; padding: 2.2rem 2.4rem; box-shadow: 0 10px 30px rgba(15,23,42,0.08); border: 1px solid #e2e8f0; }
+        .header { border-bottom: 2px solid #702e5e; padding-bottom: 1rem; margin-bottom: 1.5rem; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 0.75rem; }
+        .header h1 { margin: 0; font-size: 1.35rem; color: #702e5e; }
+        .header .sub { font-size: 0.86rem; color: #475569; font-weight: 600; margin-top: 0.2rem; }
+        .badge { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; padding: 4px 12px; border-radius: 999px; font-size: 0.78rem; font-weight: 800; }
+        .body-text { font-size: 0.96rem; line-height: 1.7; color: #1e293b; white-space: pre-line; margin-bottom: 2rem; }
+        .sig-box { background: #faf8fc; border: 1.5px solid #e9d5ff; border-radius: 12px; padding: 1.25rem 1.4rem; }
+        .sig-title { font-size: 0.85rem; font-weight: 800; color: #702e5e; margin-bottom: 0.85rem; text-transform: uppercase; letter-spacing: 0.03em; }
+        .sig-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.85rem; }
+        .sig-label { font-size: 0.74rem; color: #64748b; font-weight: 700; text-transform: uppercase; }
+        .sig-val { font-size: 0.98rem; font-weight: 800; color: #0f172a; margin-top: 0.15rem; }
+        .meta-foot { margin-top: 1.25rem; padding-top: 0.85rem; border-top: 1px dashed #cbd5e1; font-size: 0.74rem; color: #64748b; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
+        @media print {
+            body { background: #ffffff; padding: 0; }
+            .toolbar { display: none !important; }
+            .sheet { box-shadow: none; border: none; padding: 1rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <button class="btn btn-secondary" onclick="window.close()">Cerrar</button>
+        <button class="btn btn-primary" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+    </div>
+    <div class="sheet">
+        <div class="header">
+            <div>
+                <h1>Consentimiento Informado y Confidencialidad</h1>
+                <div class="sub">{{ psic_nombre }} · {{ psic_role }}</div>
+            </div>
+            <span class="badge">✅ Firmado Digitalmente</span>
+        </div>
+
+        <div class="body-text">{{ texto_firmado }}</div>
+
+        <div class="sig-box">
+            <div class="sig-title">Registro de Firma Digital del Consultante</div>
+            <div class="sig-grid">
+                <div>
+                    <div class="sig-label">Nombre y Apellido</div>
+                    <div class="sig-val">{{ firma_nombre }}</div>
+                </div>
+                <div>
+                    <div class="sig-label">Cédula / Documento</div>
+                    <div class="sig-val">{{ firma_cedula }}</div>
+                </div>
+                <div>
+                    <div class="sig-label">Fecha de Firma</div>
+                    <div class="sig-val">{{ firma_fecha }}</div>
+                </div>
+            </div>
+            <div class="meta-foot">
+                <span>Expediente #P-{{ patient_id }}</span>
+                <span>Registro electrónico: {{ ts_srv }}</span>
+            </div>
+        </div>
+    </div>
 </body>
 </html>
 """
