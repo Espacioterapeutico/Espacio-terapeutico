@@ -5571,3 +5571,157 @@ def respond_announcement(ann_id):
 
 
 
+
+# =========================================================================
+# ASISTENTE DE CONFIGURACIÓN INICIAL (ONBOARDING WIZARD - 9 PASOS)
+# =========================================================================
+
+@admin_bp.route('/api/admin/onboarding/status', methods=['GET'])
+@login_required
+def admin_onboarding_status():
+    """Retorna si el psicólogo debe ver el Asistente de Configuración Inicial y el estado real de cada módulo."""
+    db = get_db()
+    cursor = db.cursor()
+    user_id = session.get('user_id')
+    cursor.execute("""
+        SELECT id, username, nombres, apellidos, primer_inicio, activo, slug,
+               nomenclatura, descripcion_biografia, foto_titulo, pais_ubicacion,
+               disponibilidad_horarios, configuracion_horarios_visual,
+               metodos_pago, terminos_condiciones
+        FROM usuarios WHERE id = ?
+    """, (user_id,))
+    row = cursor.fetchone()
+    if not row:
+        return jsonify({'should_show': False}), 404
+    u = dict(row)
+    uname = (u.get('username') or '').strip().lower()
+    should_show = (int(u.get('primer_inicio') or 0) == 1) and (int(u.get('activo') or 1) == 1) and uname not in ('admin', 'demo_google')
+
+    slug = generate_default_slug_for_user(u)
+    clean_slug = slug.replace('psic.', '') if slug.startswith('psic.') else slug
+    host = request.host_url.rstrip('/')
+    public_profile_url = f"{host}/psic.{clean_slug}"
+    fast_booking_url = f"{host}/agendar/{clean_slug}"
+    try:
+        from routes_preentrevista import slugify_psych_name
+        pe_slug = slugify_psych_name(slug or f"{u.get('nombres') or ''} {u.get('apellidos') or ''}")
+    except Exception:
+        pe_slug = clean_slug
+    preentrevista_url = f"{host}/pre-entrevista/{pe_slug}"
+
+    # Evaluar qué módulos ya tienen configuración real
+    has_perfil = bool((u.get('descripcion_biografia') or '').strip() or (u.get('foto_titulo') or '').strip())
+    has_horarios = False
+    if u.get('configuracion_horarios_visual'):
+        try:
+            cfg_h = json.loads(u['configuracion_horarios_visual'])
+            if isinstance(cfg_h, dict) and isinstance(cfg_h.get('perfiles'), list) and len(cfg_h['perfiles']) > 0:
+                has_horarios = True
+        except Exception:
+            pass
+    if not has_horarios and u.get('disponibilidad_horarios') and len(str(u['disponibilidad_horarios'])) > 5:
+        has_horarios = True
+
+    tarifas_cnt = 0
+    try:
+        cursor.execute("SELECT COUNT(*) FROM tarifas_pais WHERE psicologo_id = ?", (user_id,))
+        tarifas_cnt = cursor.fetchone()[0]
+    except Exception:
+        pass
+
+    pac_cnt = 0
+    try:
+        cursor.execute("SELECT COUNT(*) FROM pacientes WHERE psicologo_id = ? AND (fecha_baja IS NULL OR fecha_baja = '')", (user_id,))
+        pac_cnt = cursor.fetchone()[0]
+    except Exception:
+        pass
+
+    has_google = False
+    try:
+        tok_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"token_{user_id}.json")
+        has_google = os.path.exists(tok_path)
+    except Exception:
+        pass
+
+    return jsonify({
+        'should_show': should_show,
+        'primer_inicio': int(u.get('primer_inicio') or 0),
+        'nombre': f"{u.get('nombres') or ''} {u.get('apellidos') or ''}".strip() or u.get('username') or 'Profesional',
+        'slug': clean_slug,
+        'public_profile_url': public_profile_url,
+        'fast_booking_url': fast_booking_url,
+        'preentrevista_url': preentrevista_url,
+        'checks': {
+            'perfil': has_perfil,
+            'horarios': has_horarios,
+            'tarifas': tarifas_cnt > 0,
+            'metodos_pago': bool((u.get('metodos_pago') or '').strip()),
+            'terminos': bool((u.get('terminos_condiciones') or '').strip()),
+            'google': has_google,
+            'pacientes': pac_cnt > 0
+        }
+    })
+
+
+@admin_bp.route('/api/admin/onboarding/save-rules', methods=['POST'])
+@login_required
+def admin_onboarding_save_rules():
+    """Guarda de forma segura las reglas de horarios (duración, receso, antelación, recordatorios) sin alterar perfiles."""
+    db = get_db()
+    cursor = db.cursor()
+    user_id = session.get('user_id')
+    data = request.json or {}
+
+    cursor.execute("SELECT configuracion_horarios_visual FROM usuarios WHERE id = ?", (user_id,))
+    row = cursor.fetchone()
+    cfg = {}
+    if row and row['configuracion_horarios_visual']:
+        try:
+            cfg = json.loads(row['configuracion_horarios_visual'])
+            if not isinstance(cfg, dict):
+                cfg = {}
+        except Exception:
+            cfg = {}
+
+    for key, default_val in [
+        ('duracion', 50),
+        ('receso', 10),
+        ('antelacion', 24),
+        ('alerta_confirmacion', 24),
+        ('alerta_recordatorio', 2),
+        ('limite_cancelacion', 24),
+    ]:
+        if key in data and data[key] not in (None, ''):
+            try:
+                cfg[key] = int(data[key])
+            except (TypeError, ValueError):
+                cfg[key] = default_val
+
+    if 'alerta_confirmacion' in cfg:
+        cfg['alerta_confirmacion_tipo'] = 'horas'
+        cfg['alerta_confirmacion_valor'] = cfg['alerta_confirmacion']
+    if 'alerta_recordatorio' in cfg:
+        cfg['alerta_recordatorio_tipo'] = 'horas'
+        cfg['alerta_recordatorio_valor'] = cfg['alerta_recordatorio']
+    if 'limite_cancelacion' in cfg:
+        cfg['limite_auto_cancelacion_tipo'] = 'horas'
+        cfg['limite_auto_cancelacion_valor'] = cfg['limite_cancelacion']
+
+    cursor.execute(
+        "UPDATE usuarios SET configuracion_horarios_visual = ? WHERE id = ?",
+        (json.dumps(cfg, ensure_ascii=False), user_id)
+    )
+    db.commit()
+    return jsonify({'success': 'Reglas de horarios guardadas con éxito.'})
+
+
+@admin_bp.route('/api/admin/onboarding/complete', methods=['POST'])
+@login_required
+def admin_onboarding_complete():
+    """Marca primer_inicio = 0 para indicar que el psicólogo completó su configuración inicial."""
+    db = get_db()
+    cursor = db.cursor()
+    user_id = session.get('user_id')
+    cursor.execute("UPDATE usuarios SET primer_inicio = 0 WHERE id = ?", (user_id,))
+    db.commit()
+    return jsonify({'success': True})

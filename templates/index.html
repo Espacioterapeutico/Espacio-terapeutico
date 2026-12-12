@@ -4282,8 +4282,11 @@
 
                 <!-- 6. VISTA CONFIGURACIÓN Y COPIAS DE SEGURIDAD -->
                 <section id="view-settings" class="app-view hide">
-                    <div class="view-header-row">
-                        <h2>Ajustes</h2>
+                    <div class="view-header-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                        <h2 style="margin: 0;">Ajustes</h2>
+                        <button type="button" class="btn btn-sm btn-primary" onclick="openOnboardingWizard(1)" style="font-weight: 700; padding: 0.45rem 0.95rem; border-radius: 999px; display: inline-flex; align-items: center; gap: 0.4rem;">
+                            🚀 Asistente de Configuración
+                        </button>
                     </div>
 
                     <!-- Menú de Sub-módulos (Pestañas de Ajustes) -->
@@ -9013,6 +9016,319 @@
     <!-- ==========================================
          MODALES DINÁMICOS
          ========================================== -->
+
+    <!-- MODAL ASISTENTE DE CONFIGURACIÓN INICIAL (ONBOARDING WIZARD - 9 PASOS) -->
+    <div id="onboarding-wizard-modal" class="modal hide" style="z-index: 10100;">
+        <div class="modal-content" style="max-width: 720px; width: 95%; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden;">
+            <div class="modal-header" style="flex-direction: column; align-items: stretch; gap: 0.55rem; padding: 1rem 1.25rem;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                    <div>
+                        <div id="ob-step-counter" style="font-size: 0.74rem; font-weight: 800; color: var(--primary-color); text-transform: uppercase; letter-spacing: 0.04em;">Paso 1 de 9</div>
+                        <h3 id="ob-step-title" style="margin: 0.1rem 0 0 0; font-size: 1.15rem;">¡Bienvenido a Espacio Terapéutico!</h3>
+                    </div>
+                    <button type="button" class="btn-close-modal" onclick="closeOnboardingWizard()" title="Cerrar asistente">✕</button>
+                </div>
+                <div style="width: 100%; height: 6px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
+                    <div id="ob-progress-bar" style="width: 11%; height: 100%; background: linear-gradient(90deg, #702e5e, #a855f7); transition: width 0.25s ease;"></div>
+                </div>
+            </div>
+
+            <div class="modal-body" style="padding: 1.25rem; overflow-y: auto; flex: 1;">
+                <!-- PASO 1: BIENVENIDA -->
+                <div id="ob-step-1" class="ob-step-pane">
+                    <div style="text-align: center; padding: 1rem 0.5rem;">
+                        <div style="font-size: 3rem; margin-bottom: 0.5rem;">🌿</div>
+                        <h2 style="margin: 0 0 0.65rem 0; color: var(--primary-color); font-size: 1.4rem;">¡Gracias por confiar en Espacio Terapéutico, <span id="ob-welcome-name">Colega</span>!</h2>
+                        <p style="font-size: 0.94rem; color: var(--text-secondary); line-height: 1.6; max-width: 540px; margin: 0 auto 1.25rem;">
+                            Tu cuenta ya está activa y lista. Vamos a guiarte paso a paso para dejar configurado tu consultorio digital en pocos minutos (puedes saltar cualquier paso y ajustarlo luego en Ajustes).
+                        </p>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.6rem; text-align: left; max-width: 600px; margin: 0 auto;">
+                            <div style="background: var(--bg-light); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.65rem 0.8rem; font-size: 0.82rem; font-weight: 600;">👤 Perfil Público y foto</div>
+                            <div style="background: var(--bg-light); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.65rem 0.8rem; font-size: 0.82rem; font-weight: 600;">🗓️ Horarios y reglas</div>
+                            <div style="background: var(--bg-light); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.65rem 0.8rem; font-size: 0.82rem; font-weight: 600;">💵 Honorarios y cobros</div>
+                            <div style="background: var(--bg-light); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.65rem 0.8rem; font-size: 0.82rem; font-weight: 600;">📜 Términos y encuadre</div>
+                            <div style="background: var(--bg-light); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.65rem 0.8rem; font-size: 0.82rem; font-weight: 600;">📅 Google Calendar</div>
+                            <div style="background: var(--bg-light); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.65rem 0.8rem; font-size: 0.82rem; font-weight: 600;">💬 WhatsApp y enlaces</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PASO 2: PERFIL PÚBLICO -->
+                <div id="ob-step-2" class="ob-step-pane hide">
+                    <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap;">
+                        <img id="ob-prof-photo-preview" src="/static/logo.png" alt="Foto" style="width: 72px; height: 72px; border-radius: 16px; object-fit: cover; border: 2px solid var(--border-color); background: var(--bg-light);">
+                        <div style="flex: 1; min-width: 200px;">
+                            <label for="ob-prof-photo-input" style="font-weight: 700; font-size: 0.84rem; display: block; margin-bottom: 0.3rem;">Foto de Perfil Profesional</label>
+                            <input type="file" id="ob-prof-photo-input" accept="image/*" onchange="onOnboardingPhotoSelected(this)" style="font-size: 0.82rem;">
+                            <input type="hidden" id="ob-prof-photo-base64" value="">
+                        </div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.7rem;">
+                        <div>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Título / Nomenclatura</label>
+                            <input type="text" id="ob-prof-nomenclatura" placeholder="Ej. Psicólogo Clínico / Lic." style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">País de ubicación</label>
+                            <input type="text" id="ob-prof-pais" placeholder="Ej. Venezuela, España, Colombia..." style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Especialidades / Enfoque</label>
+                            <input type="text" id="ob-prof-especialidades" placeholder="Ej. Ansiedad, Depresión, Terapia de Pareja" style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">WhatsApp Público</label>
+                            <input type="text" id="ob-prof-whatsapp" placeholder="Ej. +584121234567" style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;">
+                        </div>
+                    </div>
+                    <div style="margin-top: 0.8rem;">
+                        <label style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.35rem;">Población que atiendes</label>
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; background: var(--bg-light); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-pob-chk" value="Niños"> Niños</label>
+                            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; background: var(--bg-light); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-pob-chk" value="Adolescentes"> Adolescentes</label>
+                            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; background: var(--bg-light); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-pob-chk" value="Adultos"> Adultos</label>
+                            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; background: var(--bg-light); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-pob-chk" value="Parejas"> Parejas</label>
+                            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.82rem; font-weight: 600; background: var(--bg-light); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-pob-chk" value="Familias"> Familias</label>
+                        </div>
+                    </div>
+                    <div style="margin-top: 0.8rem;">
+                        <label style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.35rem;">Modalidades de Atención</label>
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.75rem;">
+                            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.84rem; font-weight: 700; cursor: pointer;"><input type="checkbox" id="ob-mod-online" checked> 💻 Online</label>
+                            <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 0.84rem; font-weight: 700; cursor: pointer;"><input type="checkbox" id="ob-mod-presencial" checked> 🏢 Presencial</label>
+                        </div>
+                    </div>
+                    <div style="margin-top: 0.8rem;">
+                        <label style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Biografía / Sobre mí</label>
+                        <textarea id="ob-prof-bio" rows="4" placeholder="Cuéntale a tus consultantes sobre tu formación, enfoque terapéutico y cómo trabajas..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem; font-family: inherit;"></textarea>
+                    </div>
+                </div>
+
+                <!-- PASO 3: HORARIOS (PERFILES) -->
+                <div id="ob-step-3" class="ob-step-pane hide">
+                    <p class="text-secondary" style="font-size: 0.85rem; margin-top: 0;">Define tus días y franja horaria de atención. Si ya tienes perfiles configurados, aparecerán abajo y puedes agregar nuevos.</p>
+                    <div id="ob-existing-profiles-list" style="display: flex; flex-direction: column; gap: 0.45rem; margin-bottom: 0.9rem;"></div>
+                    <div style="background: var(--bg-light); border: 1.5px solid var(--border-color); border-radius: 12px; padding: 0.9rem;">
+                        <strong style="font-size: 0.86rem; display: block; margin-bottom: 0.6rem;">➕ Agregar / Configurar Perfil de Horario</strong>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.55rem; margin-bottom: 0.65rem;">
+                            <div>
+                                <label style="font-size: 0.75rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Nombre / Modalidad</label>
+                                <input type="text" id="ob-h-nombre" value="Online" placeholder="Ej. Online, Presencial, Pareja Online" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                            </div>
+                            <div>
+                                <label style="font-size: 0.75rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Hora Inicio</label>
+                                <input type="time" id="ob-h-inicio" value="09:00" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                            </div>
+                            <div>
+                                <label style="font-size: 0.75rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Hora Fin</label>
+                                <input type="time" id="ob-h-fin" value="18:00" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                            </div>
+                            <div>
+                                <label style="font-size: 0.75rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Duración (min)</label>
+                                <input type="number" id="ob-h-duracion" value="50" min="15" max="180" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                            </div>
+                        </div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.65rem;">
+                            <label style="font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #fff; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-day-chk" value="1" checked> Lun</label>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #fff; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-day-chk" value="2" checked> Mar</label>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #fff; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-day-chk" value="3" checked> Mié</label>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #fff; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-day-chk" value="4" checked> Jue</label>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #fff; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-day-chk" value="5" checked> Vie</label>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #fff; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-day-chk" value="6"> Sáb</label>
+                            <label style="font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 4px; background: #fff; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border-color); cursor: pointer;"><input type="checkbox" class="ob-day-chk" value="0"> Dom</label>
+                        </div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                            <label style="font-size: 0.8rem; font-weight: 700; color: var(--primary-color); display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                <input type="checkbox" id="ob-h-es-pareja"> Es perfil de Terapia de Pareja
+                            </label>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="addOnboardingScheduleProfile()" style="font-weight: 700;">➕ Añadir este horario</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PASO 4: REGLAS DE HORARIOS -->
+                <div id="ob-step-4" class="ob-step-pane hide">
+                    <p class="text-secondary" style="font-size: 0.85rem; margin-top: 0;">Establece tus reglas generales de agenda y recordatorios automáticos.</p>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem;">
+                        <div>
+                            <label style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">⏱️ Duración estándar (minutos)</label>
+                            <input type="number" id="ob-rule-duracion" value="50" min="15" max="180" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color);">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">☕ Receso entre sesiones (minutos)</label>
+                            <input type="number" id="ob-rule-receso" value="10" min="0" max="120" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color);">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">📆 Antelación mínima para agendar (horas)</label>
+                            <input type="number" id="ob-rule-antelacion" value="24" min="0" max="168" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color);">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">✅ Enviar confirmación (horas antes)</label>
+                            <input type="number" id="ob-rule-confirmacion" value="24" min="1" max="120" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color);">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">🔔 Recordatorio pre-sesión (horas antes)</label>
+                            <input type="number" id="ob-rule-recordatorio" value="2" min="1" max="48" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color);">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">🚫 Límite de cancelación sin cobro (horas)</label>
+                            <input type="number" id="ob-rule-cancelacion" value="24" min="1" max="120" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color);">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PASO 5: HONORARIOS Y MÉTODOS DE PAGO -->
+                <div id="ob-step-5" class="ob-step-pane hide">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.6rem;">
+                        <strong style="font-size: 0.9rem;">🌍 Tarifas Generales por País (Individual y Paquetes)</strong>
+                        <label style="font-size: 0.78rem; font-weight: 700; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                            <input type="checkbox" id="ob-rates-public-toggle"> Mostrar en Perfil Público
+                        </label>
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.45rem; background: var(--bg-light); padding: 0.75rem; border-radius: 10px; border: 1px solid var(--border-color); margin-bottom: 0.65rem; align-items: end;">
+                        <div>
+                            <label style="font-size: 0.72rem; font-weight: 700; display: block;">País</label>
+                            <select id="ob-rate-pais" style="width: 100%; padding: 0.4rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                                <option value="Venezuela">Venezuela</option>
+                                <option value="Internacional">Internacional</option>
+                                <option value="Colombia">Colombia</option>
+                                <option value="Chile">Chile</option>
+                                <option value="Perú">Perú</option>
+                                <option value="España">España</option>
+                                <option value="Estados Unidos">Estados Unidos</option>
+                                <option value="México">México</option>
+                                <option value="Argentina">Argentina</option>
+                                <option value="República Dominicana">Rep. Dominicana</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size: 0.72rem; font-weight: 700; display: block;">Modalidad</label>
+                            <input type="text" id="ob-rate-mod" value="Online" placeholder="Online / Presencial" style="width: 100%; padding: 0.4rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.72rem; font-weight: 700; display: block;">Individual</label>
+                            <input type="number" id="ob-rate-ind" step="0.01" placeholder="Ej. 30" style="width: 100%; padding: 0.4rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.72rem; font-weight: 700; display: block;">Paquete (opc.)</label>
+                            <input type="number" id="ob-rate-paq" step="0.01" placeholder="Ej. 100" style="width: 100%; padding: 0.4rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.72rem; font-weight: 700; display: block;">Sesiones</label>
+                            <input type="number" id="ob-rate-ses" min="2" placeholder="Ej. 4" style="width: 100%; padding: 0.4rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                        </div>
+                        <div>
+                            <label style="font-size: 0.72rem; font-weight: 700; display: block;">Moneda</label>
+                            <select id="ob-rate-moneda" style="width: 100%; padding: 0.4rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                                <option value="USD">USD ($)</option>
+                                <option value="EUR">EUR (€)</option>
+                                <option value="VES">VES (Bs.)</option>
+                                <option value="PEN">PEN (S/)</option>
+                                <option value="COP">COP ($)</option>
+                                <option value="CLP">CLP ($)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="addOnboardingCountryRate()" style="width: 100%; font-weight: 700; padding: 0.42rem;">➕ Añadir</button>
+                        </div>
+                    </div>
+                    <div id="ob-rates-list" style="display: flex; flex-direction: column; gap: 0.35rem; margin-bottom: 1rem;"></div>
+
+                    <strong style="font-size: 0.9rem; display: block; margin-bottom: 0.35rem;">🏦 Métodos de Pago / Datos para Cobros a Pacientes</strong>
+                    <textarea id="ob-metodos-pago" rows="5" placeholder="Ej. Pago Móvil (Banco, C.I., Teléfono), Zelle, Binance Pay, Transferencia..." style="width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; font-family: inherit;"></textarea>
+                </div>
+
+                <!-- PASO 6: TÉRMINOS Y CONDICIONES -->
+                <div id="ob-step-6" class="ob-step-pane hide">
+                    <p class="text-secondary" style="font-size: 0.85rem; margin-top: 0;">Estos términos se muestran a tus consultantes en su portal para aceptación del encuadre terapéutico.</p>
+                    <textarea id="ob-terms-textarea" rows="12" style="width: 100%; padding: 0.65rem 0.8rem; border-radius: 10px; border: 1.5px solid var(--border-color); font-size: 0.86rem; line-height: 1.5; font-family: inherit;"></textarea>
+                </div>
+
+                <!-- PASO 7: GOOGLE CALENDAR -->
+                <div id="ob-step-7" class="ob-step-pane hide">
+                    <div style="text-align: center; padding: 1rem 0.5rem;">
+                        <div style="font-size: 2.6rem; margin-bottom: 0.5rem;">📅</div>
+                        <h4 style="margin: 0 0 0.4rem 0;">Sincronización con Google Calendar</h4>
+                        <p class="text-secondary" style="font-size: 0.88rem; max-width: 480px; margin: 0 auto 1rem;">
+                            Conecta tu cuenta de Google para que cada cita agendada aparezca automáticamente en tu calendario personal y genere enlaces de Google Meet.
+                        </p>
+                        <div id="ob-google-status-box" style="display: inline-block; padding: 0.5rem 1rem; border-radius: 999px; font-weight: 700; font-size: 0.86rem; margin-bottom: 1rem; background: #f1f5f9; color: #475569;">Verificando conexión...</div>
+                        <div style="display: flex; justify-content: center; gap: 0.6rem; flex-wrap: wrap;">
+                            <a id="ob-google-connect-btn" href="/api/google/authorize" target="_blank" class="btn btn-primary" style="font-weight: 700; text-decoration: none;">🔗 Conectar Google Calendar</a>
+                            <button type="button" class="btn btn-secondary" onclick="loadOnboardingGoogleStatus()">🔄 Verificar estado</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PASO 8: WHATSAPP -->
+                <div id="ob-step-8" class="ob-step-pane hide">
+                    <div style="text-align: center; padding: 0.5rem;">
+                        <div style="font-size: 2.4rem; margin-bottom: 0.35rem;">💬</div>
+                        <h4 style="margin: 0 0 0.35rem 0;">Vincular WhatsApp Automático</h4>
+                        <p class="text-secondary" style="font-size: 0.85rem; max-width: 500px; margin: 0 auto 0.85rem;">
+                            Escanea el código QR desde WhatsApp → Dispositivos vinculados para que el sistema envíe automáticamente confirmaciones y recordatorios de citas.
+                        </p>
+                        <div id="ob-wa-status-box" style="display: inline-block; padding: 0.45rem 1rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.85rem; background: #f1f5f9; color: #475569;">Consultando estado de WhatsApp...</div>
+                        <div id="ob-wa-qr-container" style="margin: 0.5rem auto 0.9rem; max-width: 240px;"></div>
+                        <div>
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="loadOnboardingWhatsAppStatus(true)" style="font-weight: 700;">🔄 Actualizar QR / Estado</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PASO 9: ¡TODO LISTO! + ENLACES + PRIMER CONSULTANTE OPCIONAL -->
+                <div id="ob-step-9" class="ob-step-pane hide">
+                    <div style="text-align: center; margin-bottom: 1rem;">
+                        <div style="font-size: 2.6rem;">🎉</div>
+                        <h3 style="margin: 0.2rem 0 0.35rem; color: #065f46;">¡Tu consultorio digital ya está listo!</h3>
+                        <p class="text-secondary" style="font-size: 0.86rem; margin: 0;">Aquí tienes tus 3 enlaces personales listos para compartir:</p>
+                    </div>
+
+                    <div id="ob-final-checks" style="display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: center; margin-bottom: 1rem;"></div>
+
+                    <div style="display: flex; flex-direction: column; gap: 0.5rem; margin-bottom: 1.15rem;">
+                        <div style="display: flex; gap: 0.45rem; align-items: center; background: var(--bg-light); padding: 0.5rem 0.7rem; border-radius: 10px; border: 1px solid var(--border-color);">
+                            <span style="font-size: 0.78rem; font-weight: 800; min-width: 118px;">👤 Perfil Público:</span>
+                            <input type="text" id="ob-link-perfil" readonly style="flex: 1; border: none; background: transparent; font-size: 0.8rem; font-weight: 600; color: var(--text-dark);">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="copyOnboardingLink('ob-link-perfil')" style="font-size: 0.74rem; padding: 3px 8px;">📋 Copiar</button>
+                        </div>
+                        <div style="display: flex; gap: 0.45rem; align-items: center; background: var(--bg-light); padding: 0.5rem 0.7rem; border-radius: 10px; border: 1px solid var(--border-color);">
+                            <span style="font-size: 0.78rem; font-weight: 800; min-width: 118px;">📅 Agendar Cita:</span>
+                            <input type="text" id="ob-link-agendar" readonly style="flex: 1; border: none; background: transparent; font-size: 0.8rem; font-weight: 600; color: var(--text-dark);">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="copyOnboardingLink('ob-link-agendar')" style="font-size: 0.74rem; padding: 3px 8px;">📋 Copiar</button>
+                        </div>
+                        <div style="display: flex; gap: 0.45rem; align-items: center; background: var(--bg-light); padding: 0.5rem 0.7rem; border-radius: 10px; border: 1px solid var(--border-color);">
+                            <span style="font-size: 0.78rem; font-weight: 800; min-width: 118px;">📝 Pre-entrevista:</span>
+                            <input type="text" id="ob-link-preentrevista" readonly style="flex: 1; border: none; background: transparent; font-size: 0.8rem; font-weight: 600; color: var(--text-dark);">
+                            <button type="button" class="btn btn-sm btn-secondary" onclick="copyOnboardingLink('ob-link-preentrevista')" style="font-size: 0.74rem; padding: 3px 8px;">📋 Copiar</button>
+                        </div>
+                    </div>
+
+                    <!-- Registro opcional del primer paciente -->
+                    <div style="background: #faf8fc; border: 1.5px solid #e9d5ff; border-radius: 12px; padding: 0.9rem;">
+                        <strong style="font-size: 0.86rem; color: #702e5e; display: block; margin-bottom: 0.5rem;">✨ ¿Quieres registrar tu primer consultante ahora? (Opcional)</strong>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem;">
+                            <input type="text" id="ob-first-pac-nombres" placeholder="Nombres" style="padding: 0.42rem 0.6rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                            <input type="text" id="ob-first-pac-apellidos" placeholder="Apellidos" style="padding: 0.42rem 0.6rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                            <input type="text" id="ob-first-pac-cedula" placeholder="Cédula (opcional)" style="padding: 0.42rem 0.6rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                            <input type="text" id="ob-first-pac-telefono" placeholder="Teléfono (opcional)" style="padding: 0.42rem 0.6rem; border-radius: 6px; border: 1px solid var(--border-color); font-size: 0.82rem;">
+                        </div>
+                        <div style="display: flex; justify-content: flex-end; margin-top: 0.55rem;">
+                            <button type="button" id="ob-first-pac-btn" class="btn btn-sm btn-secondary" onclick="registerFirstPatientFromOnboarding()" style="font-weight: 700;">➕ Registrar Primer Consultante</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.85rem 1.25rem; border-top: 1px solid var(--border-color); flex-wrap: wrap;">
+                <button type="button" id="ob-btn-prev" class="btn btn-secondary btn-sm hide" onclick="onboardingPrevStep()" style="font-weight: 700;">← Anterior</button>
+                <div style="display: flex; gap: 0.5rem; margin-left: auto;">
+                    <button type="button" id="ob-btn-skip" class="btn btn-secondary btn-sm hide" onclick="onboardingSkipStep()" style="font-weight: 600;">Saltar</button>
+                    <button type="button" id="ob-btn-next" class="btn btn-primary btn-sm" onclick="onboardingNextStep()" style="font-weight: 700; padding: 0.5rem 1.15rem;">Comenzar →</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- MODAL GESTIÓN DE PAREJAS VINCULADAS -->
     <div id="parejas-modal" class="modal hide">

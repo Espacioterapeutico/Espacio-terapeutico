@@ -2808,6 +2808,7 @@ async function handleAuthSubmit(e) {
                     showAppLayout(dataAdmin.username, dataAdmin.role, dataAdmin.activo, dataAdmin.bloqueos, dataAdmin.user_id, dataAdmin.aviso_pago, dataAdmin.primer_inicio, dataAdmin.suscripcion_paga, dataAdmin.fecha_expiracion_prueba, dataAdmin.nombres, dataAdmin.apellidos, dataAdmin.suscripcion_expirada);
                     
                     setTimeout(() => { try { initFirebaseMessagingFlow(); } catch(e) {} }, 1500);
+                    setTimeout(() => { try { checkParejasFeatureVisibility(); checkAndLaunchOnboardingWizard(); } catch(e) {} }, 900);
                     return;
                 }
                 if (resAdmin.status === 403 && dataAdmin && dataAdmin.pending_approval) {
@@ -2845,6 +2846,7 @@ async function handleAuthSubmit(e) {
                     }
                     
                     setTimeout(() => { try { initFirebaseMessagingFlow(); } catch(e) {} }, 1500);
+                    setTimeout(() => { try { checkParejasFeatureVisibility(); checkAndLaunchOnboardingWizard(); } catch(e) {} }, 900);
                     return;
                 }
             } catch (errPatient) {
@@ -24915,6 +24917,542 @@ function onSessionParejaChange(parejaId) {
 
 document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => { checkParejasFeatureVisibility(); }, 800);
+});
+
+// =========================================================================
+// ASISTENTE DE CONFIGURACIÓN INICIAL (ONBOARDING WIZARD - 9 PASOS)
+// =========================================================================
+
+let _obCurrentStep = 1;
+const _OB_TOTAL_STEPS = 9;
+let _obProfileCache = null;
+let _obAvailCache = null;
+
+const _OB_STEP_TITLES = {
+    1: '¡Bienvenido a Espacio Terapéutico!',
+    2: 'Tu Perfil Público Profesional',
+    3: 'Tus Horarios de Atención',
+    4: 'Reglas de Horarios y Recordatorios',
+    5: 'Honorarios y Métodos de Pago',
+    6: 'Términos y Condiciones',
+    7: 'Conectar con Google Calendar',
+    8: 'Conectar con WhatsApp',
+    9: '¡Tu Consultorio está Listo!'
+};
+
+async function checkAndLaunchOnboardingWizard() {
+    try {
+        // Solo para terapeutas/psicólogos con sesión activa (no pacientes)
+        const res = await fetch('/api/admin/onboarding/status');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data && data.should_show) {
+            openOnboardingWizard(1, data);
+        }
+    } catch (e) {}
+}
+
+async function openOnboardingWizard(startStep = 1, preloadedStatus = null) {
+    _obCurrentStep = startStep;
+    const statusData = preloadedStatus || await (async () => {
+        try {
+            const r = await fetch('/api/admin/onboarding/status');
+            return r.ok ? await r.json() : null;
+        } catch (e) { return null; }
+    })();
+    if (statusData && document.getElementById('ob-welcome-name')) {
+        document.getElementById('ob-welcome-name').textContent = statusData.nombre || 'Colega';
+    }
+    openModal('onboarding-wizard-modal');
+    await goToOnboardingStep(_obCurrentStep);
+}
+
+function closeOnboardingWizard() {
+    closeModal('onboarding-wizard-modal');
+}
+
+async function goToOnboardingStep(step) {
+    _obCurrentStep = Math.max(1, Math.min(_OB_TOTAL_STEPS, step));
+    for (let i = 1; i <= _OB_TOTAL_STEPS; i++) {
+        const pane = document.getElementById(`ob-step-${i}`);
+        if (pane) pane.classList.toggle('hide', i !== _obCurrentStep);
+    }
+    if (document.getElementById('ob-step-counter')) {
+        document.getElementById('ob-step-counter').textContent = `Paso ${_obCurrentStep} de ${_OB_TOTAL_STEPS}`;
+    }
+    if (document.getElementById('ob-step-title')) {
+        document.getElementById('ob-step-title').textContent = _OB_STEP_TITLES[_obCurrentStep] || '';
+    }
+    if (document.getElementById('ob-progress-bar')) {
+        document.getElementById('ob-progress-bar').style.width = `${Math.round((_obCurrentStep / _OB_TOTAL_STEPS) * 100)}%`;
+    }
+
+    const prevBtn = document.getElementById('ob-btn-prev');
+    const skipBtn = document.getElementById('ob-btn-skip');
+    const nextBtn = document.getElementById('ob-btn-next');
+    if (prevBtn) prevBtn.classList.toggle('hide', _obCurrentStep <= 1);
+    if (skipBtn) skipBtn.classList.toggle('hide', _obCurrentStep === 1 || _obCurrentStep === _OB_TOTAL_STEPS);
+    if (nextBtn) {
+        if (_obCurrentStep === 1) nextBtn.textContent = 'Comenzar →';
+        else if (_obCurrentStep === _OB_TOTAL_STEPS) nextBtn.textContent = '🎉 Ir a mi Consultorio';
+        else if (_obCurrentStep === 7 || _obCurrentStep === 8) nextBtn.textContent = 'Siguiente →';
+        else nextBtn.textContent = 'Guardar y Siguiente →';
+    }
+
+    // Cargar datos reales del paso actual
+    if (_obCurrentStep === 2) await loadOnboardingStep2Profile();
+    else if (_obCurrentStep === 3) await loadOnboardingStep3Schedules();
+    else if (_obCurrentStep === 4) await loadOnboardingStep4Rules();
+    else if (_obCurrentStep === 5) await loadOnboardingStep5RatesAndPayments();
+    else if (_obCurrentStep === 6) await loadOnboardingStep6Terms();
+    else if (_obCurrentStep === 7) await loadOnboardingGoogleStatus();
+    else if (_obCurrentStep === 8) await loadOnboardingWhatsAppStatus(false);
+    else if (_obCurrentStep === 9) await loadOnboardingStep9Summary();
+}
+
+function onboardingPrevStep() {
+    if (_obCurrentStep > 1) goToOnboardingStep(_obCurrentStep - 1);
+}
+
+function onboardingSkipStep() {
+    if (_obCurrentStep < _OB_TOTAL_STEPS) goToOnboardingStep(_obCurrentStep + 1);
+}
+
+async function onboardingNextStep() {
+    const nextBtn = document.getElementById('ob-btn-next');
+    const origText = nextBtn ? nextBtn.textContent : '';
+    if (nextBtn) { nextBtn.disabled = true; nextBtn.textContent = 'Guardando...'; }
+    try {
+        if (_obCurrentStep === 2) await saveOnboardingStep2Profile();
+        else if (_obCurrentStep === 3) await saveOnboardingStep3Schedules();
+        else if (_obCurrentStep === 4) await saveOnboardingStep4Rules();
+        else if (_obCurrentStep === 5) await saveOnboardingStep5RatesAndPayments();
+        else if (_obCurrentStep === 6) await saveOnboardingStep6Terms();
+        else if (_obCurrentStep === _OB_TOTAL_STEPS) {
+            await fetch('/api/admin/onboarding/complete', { method: 'POST' });
+            closeOnboardingWizard();
+            if (typeof showToast === 'function') showToast('🎉 ¡Configuración inicial completada!', 'success');
+            if (typeof checkParejasFeatureVisibility === 'function') checkParejasFeatureVisibility();
+            return;
+        }
+        await goToOnboardingStep(_obCurrentStep + 1);
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al guardar este paso.', 'error');
+    } finally {
+        if (nextBtn) { nextBtn.disabled = false; if (nextBtn.textContent === 'Guardando...') nextBtn.textContent = origText; }
+    }
+}
+
+function onOnboardingPhotoSelected(input) {
+    if (!input || !input.files || !input.files[0]) return;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        const b64 = e.target.result;
+        if (document.getElementById('ob-prof-photo-preview')) document.getElementById('ob-prof-photo-preview').src = b64;
+        if (document.getElementById('ob-prof-photo-base64')) document.getElementById('ob-prof-photo-base64').value = b64;
+    };
+    reader.readAsDataURL(input.files[0]);
+}
+
+async function loadOnboardingStep2Profile() {
+    try {
+        const res = await fetch('/api/admin/profile-public');
+        if (!res.ok) return;
+        const d = await res.json();
+        _obProfileCache = d;
+        if (document.getElementById('ob-prof-photo-preview')) document.getElementById('ob-prof-photo-preview').src = d.foto || '/static/logo.png';
+        if (document.getElementById('ob-prof-photo-base64')) document.getElementById('ob-prof-photo-base64').value = '';
+        if (document.getElementById('ob-prof-nomenclatura')) document.getElementById('ob-prof-nomenclatura').value = d.nomenclatura || '';
+        if (document.getElementById('ob-prof-pais')) document.getElementById('ob-prof-pais').value = d.pais_ubicacion || '';
+        if (document.getElementById('ob-prof-especialidades')) document.getElementById('ob-prof-especialidades').value = d.especialidades || '';
+        if (document.getElementById('ob-prof-whatsapp')) document.getElementById('ob-prof-whatsapp').value = d.whatsapp_publico || '';
+        if (document.getElementById('ob-prof-bio')) document.getElementById('ob-prof-bio').value = d.descripcion_biografia || '';
+
+        const pobs = Array.isArray(d.poblaciones) ? d.poblaciones : [];
+        document.querySelectorAll('.ob-pob-chk').forEach(chk => {
+            chk.checked = pobs.some(p => String(p).toLowerCase() === chk.value.toLowerCase());
+        });
+        const mods = d.modalidades_data || {};
+        if (document.getElementById('ob-mod-online')) document.getElementById('ob-mod-online').checked = mods.online !== false;
+        if (document.getElementById('ob-mod-presencial')) document.getElementById('ob-mod-presencial').checked = !!mods.presencial;
+    } catch (e) {}
+}
+
+async function saveOnboardingStep2Profile() {
+    const prev = _obProfileCache || {};
+    const pobs = [...document.querySelectorAll('.ob-pob-chk:checked')].map(c => c.value);
+    const modOnline = !!document.getElementById('ob-mod-online')?.checked;
+    const modPres = !!document.getElementById('ob-mod-presencial')?.checked;
+    const prevMods = prev.modalidades_data || {};
+    const payload = {
+        nomenclatura: document.getElementById('ob-prof-nomenclatura')?.value?.trim() || prev.nomenclatura || 'Psicólogo Clínico',
+        pais_ubicacion: document.getElementById('ob-prof-pais')?.value?.trim() || prev.pais_ubicacion || '',
+        especialidades: document.getElementById('ob-prof-especialidades')?.value?.trim() || prev.especialidades || '',
+        whatsapp_publico: document.getElementById('ob-prof-whatsapp')?.value?.trim() || prev.whatsapp_publico || '',
+        descripcion_biografia: document.getElementById('ob-prof-bio')?.value?.trim() || prev.descripcion_biografia || '',
+        poblaciones: pobs.length > 0 ? pobs : ['Adultos'],
+        modalidades: {
+            ...prevMods,
+            online: modOnline,
+            online_titulo: prevMods.online_titulo || 'Consulta Online',
+            presencial: modPres,
+            presencial_titulo: prevMods.presencial_titulo || 'Consulta Presencial'
+        },
+        redes_sociales: prev.redes_sociales || {},
+        paleta_colores: prev.paleta_colores || 'violeta',
+        foto_forma: prev.foto_forma || 'curvo'
+    };
+    const newPhoto = document.getElementById('ob-prof-photo-base64')?.value || '';
+    if (newPhoto) payload.foto_perfil = newPhoto;
+
+    const res = await fetch('/api/admin/profile-public', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || 'No se pudo guardar el perfil público.');
+    }
+    if (typeof checkParejasFeatureVisibility === 'function') checkParejasFeatureVisibility();
+}
+
+async function loadOnboardingStep3Schedules() {
+    try {
+        const res = await fetch('/api/admin/availability');
+        if (!res.ok) return;
+        _obAvailCache = await res.json();
+        renderOnboardingExistingProfiles();
+    } catch (e) {}
+}
+
+function renderOnboardingExistingProfiles() {
+    const box = document.getElementById('ob-existing-profiles-list');
+    if (!box) return;
+    const perfiles = (_obAvailCache && Array.isArray(_obAvailCache.perfiles)) ? _obAvailCache.perfiles : [];
+    if (perfiles.length === 0) {
+        box.innerHTML = '<div style="font-size:0.82rem;color:var(--text-muted);padding:0.5rem;text-align:center;">Aún no tienes perfiles de horario. Crea uno abajo (ej. Online o Presencial).</div>';
+        return;
+    }
+    box.innerHTML = perfiles.map((p, idx) => {
+        const diasAct = (p.dias || []).filter(d => d.activo).map(d => (d.nombre || '').slice(0, 3)).join(', ') || 'Sin días';
+        const parTag = p.es_pareja ? '<span style="font-size:0.68rem;background:#fdf4ff;color:#86198f;border:1px solid #f0abfc;padding:1px 6px;border-radius:999px;margin-left:5px;">Pareja</span>' : '';
+        return `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0.75rem;border:1px solid var(--border-color);border-radius:8px;background:var(--card-bg);font-size:0.82rem;">
+                <div><strong>${(p.nombre || 'Horario').replace(/</g,'&lt;')}</strong>${parTag} <span style="color:var(--text-muted);">· ${p.duracion || 50} min · ${diasAct}</span></div>
+                <button type="button" onclick="removeOnboardingScheduleProfile(${idx})" style="border:none;background:transparent;color:#dc2626;cursor:pointer;font-size:0.8rem;" title="Quitar perfil">🗑️</button>
+            </div>`;
+    }).join('');
+}
+
+function addOnboardingScheduleProfile() {
+    if (!_obAvailCache) _obAvailCache = { perfiles: [] };
+    if (!Array.isArray(_obAvailCache.perfiles)) _obAvailCache.perfiles = [];
+    const nombre = document.getElementById('ob-h-nombre')?.value?.trim() || 'Online';
+    const inicio = document.getElementById('ob-h-inicio')?.value || '09:00';
+    const fin = document.getElementById('ob-h-fin')?.value || '18:00';
+    const duracion = parseInt(document.getElementById('ob-h-duracion')?.value || '50', 10) || 50;
+    const es_pareja = !!document.getElementById('ob-h-es-pareja')?.checked;
+    const selectedDays = new Set([...document.querySelectorAll('.ob-day-chk:checked')].map(c => parseInt(c.value, 10)));
+    const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const dias = [1, 2, 3, 4, 5, 6, 0].map(d => ({
+        dia: d,
+        nombre: dayNames[d],
+        activo: selectedDays.has(d),
+        rangos: selectedDays.has(d) ? [{ inicio, fin }] : []
+    }));
+    _obAvailCache.perfiles.push({
+        id: 'perf_' + Date.now(),
+        nombre,
+        modalidad: nombre,
+        descripcion: '',
+        consultorio: '',
+        es_pareja,
+        duracion,
+        dias
+    });
+    renderOnboardingExistingProfiles();
+    if (typeof showToast === 'function') showToast(`Horario "${nombre}" añadido.`, 'success');
+}
+
+function removeOnboardingScheduleProfile(idx) {
+    if (_obAvailCache && Array.isArray(_obAvailCache.perfiles)) {
+        _obAvailCache.perfiles.splice(idx, 1);
+        renderOnboardingExistingProfiles();
+    }
+}
+
+async function saveOnboardingStep3Schedules() {
+    if (!_obAvailCache || !Array.isArray(_obAvailCache.perfiles) || _obAvailCache.perfiles.length === 0) return;
+    const res = await fetch('/api/admin/availability', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            perfiles: _obAvailCache.perfiles,
+            duracion: _obAvailCache.duracion || 50,
+            receso: _obAvailCache.receso || 10,
+            antelacion: _obAvailCache.antelacion !== undefined ? _obAvailCache.antelacion : 24
+        })
+    });
+    if (!res.ok) throw new Error('No se pudieron guardar los horarios.');
+    if (typeof checkParejasFeatureVisibility === 'function') checkParejasFeatureVisibility();
+}
+
+async function loadOnboardingStep4Rules() {
+    try {
+        const res = await fetch('/api/admin/availability');
+        if (!res.ok) return;
+        const d = await res.json();
+        if (document.getElementById('ob-rule-duracion')) document.getElementById('ob-rule-duracion').value = d.duracion || 50;
+        if (document.getElementById('ob-rule-receso')) document.getElementById('ob-rule-receso').value = d.receso !== undefined ? d.receso : 10;
+        if (document.getElementById('ob-rule-antelacion')) document.getElementById('ob-rule-antelacion').value = d.antelacion !== undefined ? d.antelacion : 24;
+        if (document.getElementById('ob-rule-confirmacion')) document.getElementById('ob-rule-confirmacion').value = d.alerta_confirmacion !== undefined ? d.alerta_confirmacion : 24;
+        if (document.getElementById('ob-rule-recordatorio')) document.getElementById('ob-rule-recordatorio').value = d.alerta_recordatorio !== undefined ? d.alerta_recordatorio : 2;
+        if (document.getElementById('ob-rule-cancelacion')) document.getElementById('ob-rule-cancelacion').value = d.limite_cancelacion !== undefined ? d.limite_cancelacion : 24;
+    } catch (e) {}
+}
+
+async function saveOnboardingStep4Rules() {
+    const res = await fetch('/api/admin/onboarding/save-rules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            duracion: document.getElementById('ob-rule-duracion')?.value || 50,
+            receso: document.getElementById('ob-rule-receso')?.value || 10,
+            antelacion: document.getElementById('ob-rule-antelacion')?.value || 24,
+            alerta_confirmacion: document.getElementById('ob-rule-confirmacion')?.value || 24,
+            alerta_recordatorio: document.getElementById('ob-rule-recordatorio')?.value || 2,
+            limite_cancelacion: document.getElementById('ob-rule-cancelacion')?.value || 24
+        })
+    });
+    if (!res.ok) throw new Error('No se pudieron guardar las reglas de horarios.');
+}
+
+async function loadOnboardingStep5RatesAndPayments() {
+    try {
+        const [ratesRes, visRes, payRes] = await Promise.all([
+            fetch('/api/admin/country-rates'),
+            fetch('/api/admin/country-rates/visibility'),
+            fetch('/api/admin/payment-methods')
+        ]);
+        if (ratesRes.ok) {
+            const rates = await ratesRes.json();
+            const listEl = document.getElementById('ob-rates-list');
+            if (listEl) {
+                if (!Array.isArray(rates) || rates.length === 0) {
+                    listEl.innerHTML = '<div style="font-size:0.8rem;color:var(--text-muted);text-align:center;padding:0.4rem;">Sin tarifas por país configuradas aún.</div>';
+                } else {
+                    listEl.innerHTML = rates.map(r => {
+                        const paq = r.costo_paquete ? ` · Paquete: ${r.costo_paquete} ${r.moneda} (${r.sesiones_paquete || ''} ses.)` : '';
+                        return `<div style="display:flex;justify-content:space-between;align-items:center;padding:0.4rem 0.65rem;border:1px solid var(--border-color);border-radius:8px;font-size:0.8rem;">
+                            <span><strong>${r.pais}</strong> (${r.modalidad}): <strong>${r.costo_individual} ${r.moneda}</strong>${paq}</span>
+                        </div>`;
+                    }).join('');
+                }
+            }
+        }
+        if (visRes.ok) {
+            const vis = await visRes.json();
+            if (document.getElementById('ob-rates-public-toggle')) document.getElementById('ob-rates-public-toggle').checked = !!vis.mostrar_tarifas_publicas;
+        }
+        if (payRes.ok) {
+            const pay = await payRes.json();
+            if (document.getElementById('ob-metodos-pago')) document.getElementById('ob-metodos-pago').value = pay.metodos_pago || '';
+        }
+    } catch (e) {}
+}
+
+async function addOnboardingCountryRate() {
+    const pais = document.getElementById('ob-rate-pais')?.value || 'Venezuela';
+    const modalidad = document.getElementById('ob-rate-mod')?.value?.trim() || 'Online';
+    const costo_individual = document.getElementById('ob-rate-ind')?.value;
+    const costo_paquete = document.getElementById('ob-rate-paq')?.value;
+    const sesiones_paquete = document.getElementById('ob-rate-ses')?.value;
+    const moneda = document.getElementById('ob-rate-moneda')?.value || 'USD';
+    if (!costo_individual) {
+        if (typeof showToast === 'function') showToast('Ingresa el costo individual.', 'error');
+        return;
+    }
+    const res = await fetch('/api/admin/country-rates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            pais, modalidad,
+            costo_individual: Number(costo_individual),
+            costo_paquete: costo_paquete ? Number(costo_paquete) : null,
+            sesiones_paquete: sesiones_paquete ? parseInt(sesiones_paquete, 10) : null,
+            moneda
+        })
+    });
+    if (res.ok) {
+        if (document.getElementById('ob-rate-ind')) document.getElementById('ob-rate-ind').value = '';
+        if (document.getElementById('ob-rate-paq')) document.getElementById('ob-rate-paq').value = '';
+        if (document.getElementById('ob-rate-ses')) document.getElementById('ob-rate-ses').value = '';
+        if (typeof showToast === 'function') showToast('✅ Tarifa agregada.', 'success');
+        await loadOnboardingStep5RatesAndPayments();
+    }
+}
+
+async function saveOnboardingStep5RatesAndPayments() {
+    const isPub = !!document.getElementById('ob-rates-public-toggle')?.checked;
+    const metodos = document.getElementById('ob-metodos-pago')?.value || '';
+    await Promise.all([
+        fetch('/api/admin/country-rates/visibility', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mostrar_tarifas_publicas: isPub })
+        }),
+        fetch('/api/admin/payment-methods', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ metodos_pago: metodos })
+        })
+    ]);
+}
+
+async function loadOnboardingStep6Terms() {
+    try {
+        const res = await fetch('/api/admin/terms');
+        if (!res.ok) return;
+        const d = await res.json();
+        if (document.getElementById('ob-terms-textarea')) document.getElementById('ob-terms-textarea').value = d.terms || '';
+    } catch (e) {}
+}
+
+async function saveOnboardingStep6Terms() {
+    const terms = document.getElementById('ob-terms-textarea')?.value || '';
+    const res = await fetch('/api/admin/terms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ terms })
+    });
+    if (!res.ok) throw new Error('No se pudieron guardar los términos y condiciones.');
+}
+
+async function loadOnboardingGoogleStatus() {
+    const box = document.getElementById('ob-google-status-box');
+    if (!box) return;
+    try {
+        const res = await fetch('/api/google/status');
+        const d = await res.json();
+        if (d && d.connected) {
+            box.textContent = '✅ Google Calendar Conectado';
+            box.style.background = '#ecfdf5';
+            box.style.color = '#065f46';
+        } else {
+            box.textContent = '⚪ Aún no conectado (puedes conectarlo ahora o más tarde)';
+            box.style.background = '#f1f5f9';
+            box.style.color = '#475569';
+        }
+    } catch (e) {
+        box.textContent = '⚪ No conectado';
+    }
+}
+
+async function loadOnboardingWhatsAppStatus(forceQr = false) {
+    const box = document.getElementById('ob-wa-status-box');
+    const qrEl = document.getElementById('ob-wa-qr-container');
+    if (!box || !qrEl) return;
+    try {
+        const res = await fetch('/api/whatsapp/status');
+        const d = await res.json();
+        if (d && (d.connected || d.status === 'connected')) {
+            box.textContent = `✅ WhatsApp Conectado${d.number ? ' (' + d.number + ')' : ''}`;
+            box.style.background = '#ecfdf5';
+            box.style.color = '#065f46';
+            qrEl.innerHTML = '';
+            return;
+        }
+        box.textContent = '📲 Escanea el código QR para vincular WhatsApp';
+        box.style.background = '#fffbeb';
+        box.style.color = '#92400e';
+        const qrRes = await fetch(forceQr ? '/api/whatsapp/force-qr' : '/api/whatsapp/qr', { method: forceQr ? 'POST' : 'GET' });
+        const qrData = await qrRes.json();
+        const qrImg = qrData.qr || qrData.qrCode || qrData.qr_data_url || '';
+        if (qrImg) {
+            qrEl.innerHTML = `<img src="${qrImg}" alt="Código QR WhatsApp" style="width:210px;height:210px;border-radius:12px;border:2px solid var(--border-color);background:#fff;padding:6px;">`;
+        } else {
+            qrEl.innerHTML = '<div style="font-size:0.8rem;color:var(--text-muted);padding:0.75rem;border:1px dashed var(--border-color);border-radius:10px;">El código QR se está generando. Pulsa "Actualizar QR" en unos segundos o conéctalo luego desde Ajustes → Whatsapp.</div>';
+        }
+    } catch (e) {
+        box.textContent = '⚪ Servicio de WhatsApp iniciando (puedes conectarlo luego en Ajustes)';
+    }
+}
+
+async function loadOnboardingStep9Summary() {
+    try {
+        const res = await fetch('/api/admin/onboarding/status');
+        if (!res.ok) return;
+        const d = await res.json();
+        if (document.getElementById('ob-link-perfil')) document.getElementById('ob-link-perfil').value = d.public_profile_url || '';
+        if (document.getElementById('ob-link-agendar')) document.getElementById('ob-link-agendar').value = d.fast_booking_url || '';
+        if (document.getElementById('ob-link-preentrevista')) document.getElementById('ob-link-preentrevista').value = d.preentrevista_url || '';
+
+        const checksEl = document.getElementById('ob-final-checks');
+        if (checksEl && d.checks) {
+            const labels = [
+                ['perfil', 'Perfil Público'],
+                ['horarios', 'Horarios'],
+                ['tarifas', 'Honorarios'],
+                ['metodos_pago', 'Métodos de Pago'],
+                ['terminos', 'Términos'],
+                ['google', 'Google Calendar']
+            ];
+            checksEl.innerHTML = labels.map(([k, lbl]) => {
+                const ok = !!d.checks[k];
+                return `<span style="font-size:0.74rem;font-weight:700;padding:3px 9px;border-radius:999px;${ok ? 'background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;' : 'background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;'}">${ok ? '✅' : '⚪'} ${lbl}</span>`;
+            }).join('');
+        }
+    } catch (e) {}
+}
+
+async function copyOnboardingLink(inputId) {
+    const val = document.getElementById(inputId)?.value || '';
+    if (!val) return;
+    try {
+        await navigator.clipboard.writeText(val);
+        if (typeof showToast === 'function') showToast('📋 Enlace copiado al portapapeles.', 'success');
+    } catch (e) {
+        const inp = document.getElementById(inputId);
+        if (inp) { inp.select(); document.execCommand('copy'); }
+        if (typeof showToast === 'function') showToast('📋 Enlace copiado.', 'success');
+    }
+}
+
+async function registerFirstPatientFromOnboarding() {
+    const nombres = document.getElementById('ob-first-pac-nombres')?.value?.trim() || '';
+    const apellidos = document.getElementById('ob-first-pac-apellidos')?.value?.trim() || '';
+    const cedula = document.getElementById('ob-first-pac-cedula')?.value?.trim() || '';
+    const telefono = document.getElementById('ob-first-pac-telefono')?.value?.trim() || '';
+    if (!nombres || !apellidos) {
+        if (typeof showToast === 'function') showToast('Escribe Nombres y Apellidos de tu primer consultante.', 'error');
+        return;
+    }
+    const btn = document.getElementById('ob-first-pac-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Registrando...'; }
+    try {
+        const res = await fetch('/api/patients', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombres, apellidos, cedula, telefono, estado: 'Activo' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo registrar');
+        if (typeof showToast === 'function') showToast(`✅ ¡${nombres} ${apellidos} registrado como consultante!`, 'success');
+        if (document.getElementById('ob-first-pac-nombres')) document.getElementById('ob-first-pac-nombres').value = '';
+        if (document.getElementById('ob-first-pac-apellidos')) document.getElementById('ob-first-pac-apellidos').value = '';
+        if (document.getElementById('ob-first-pac-cedula')) document.getElementById('ob-first-pac-cedula').value = '';
+        if (document.getElementById('ob-first-pac-telefono')) document.getElementById('ob-first-pac-telefono').value = '';
+        if (typeof loadPatients === 'function') loadPatients();
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al registrar consultante.', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '➕ Registrar Primer Consultante'; }
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => { checkAndLaunchOnboardingWizard(); }, 1200);
 });
 
 function switchSettingsTab(tabName) {
