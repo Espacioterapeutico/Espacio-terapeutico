@@ -1076,33 +1076,32 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                         const banner = document.getElementById('cedula-found-banner');
                         if (data && data.exists) {
                             EXISTING_PATIENT_FOUND = true;
-                            if (banner) banner.style.display = 'block';
                             const filledSet = new Set(Array.isArray(data.filled_fields) ? data.filled_fields : []);
-                            document.querySelectorAll('.saved-field-pill').forEach(p => p.remove());
+                            let hiddenCount = 0;
                             (CONFIG.campos || []).filter(f => f.enabled).forEach(f => {
                                 if (f.key === 'cedula') return;
                                 const el = document.getElementById(`fld_${f.key}`);
                                 if (!el) return;
                                 const grp = el.closest('.field-group');
-                                const lbl = grp ? grp.querySelector('.field-label') : null;
                                 if (filledSet.has(f.key)) {
                                     el.removeAttribute('required');
-                                    if (el.tagName !== 'SELECT' && el.type !== 'date') {
-                                        el.placeholder = '✓ Ya registrado — deja vacío para conservar o escribe para actualizar';
-                                    }
-                                    el.style.background = '#f0fdf4';
-                                    el.style.borderColor = '#86efac';
-                                    if (lbl) {
-                                        const reqSpan = lbl.querySelector('.req');
-                                        if (reqSpan) reqSpan.style.display = 'none';
-                                        const pill = document.createElement('span');
-                                        pill.className = 'saved-field-pill';
-                                        pill.textContent = '✓ Ya registrado';
-                                        pill.style.cssText = 'display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:0.7rem;font-weight:700;background:#dcfce7;color:#15803d;border:1px solid #86efac;';
-                                        lbl.appendChild(pill);
-                                    }
+                                    if (grp) grp.style.display = 'none';
+                                    hiddenCount++;
+                                } else {
+                                    if (grp) grp.style.display = '';
                                 }
                             });
+                            // Ocultar secciones completas si todos sus campos ya estaban llenos
+                            document.querySelectorAll('#dynamic-sections .card').forEach(card => {
+                                const visibleGroups = [...card.querySelectorAll('.field-group')].filter(g => g.style.display !== 'none');
+                                card.style.display = visibleGroups.length > 0 ? '' : 'none';
+                            });
+                            if (banner) {
+                                banner.innerHTML = hiddenCount > 0
+                                    ? `✅ Ya encontramos tu registro previo con ${escapeHtml(PSYCH_NAME)}. Ocultamos los <strong>${hiddenCount} campos</strong> que ya teníamos guardados; solo completa los datos que faltan abajo.`
+                                    : `✅ Ya encontramos tu registro previo con ${escapeHtml(PSYCH_NAME)}. Completa los datos que faltan abajo.`;
+                                banner.style.display = 'block';
+                            }
                         }
                     } catch (e) {}
                 };
