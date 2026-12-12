@@ -1928,6 +1928,148 @@ def process_cudit_r_scoring(answers):
 
 
 # =========================================================================
+# TEST DE MATRICES PROGRESIVAS DE RAVEN (ESCALA GENERAL - SPM, 60 ÍTEMS)
+# =========================================================================
+RAVEN_SPM_ANSWER_KEY = {
+    # Serie A (1-12)
+    'A1': 4, 'A2': 5, 'A3': 1, 'A4': 2, 'A5': 6, 'A6': 3,
+    'A7': 6, 'A8': 2, 'A9': 1, 'A10': 3, 'A11': 4, 'A12': 5,
+    # Serie B (13-24)
+    'B1': 2, 'B2': 6, 'B3': 1, 'B4': 2, 'B5': 1, 'B6': 3,
+    'B7': 5, 'B8': 6, 'B9': 4, 'B10': 3, 'B11': 4, 'B12': 5,
+    # Serie C (25-36)
+    'C1': 8, 'C2': 2, 'C3': 3, 'C4': 8, 'C5': 7, 'C6': 4,
+    'C7': 5, 'C8': 1, 'C9': 7, 'C10': 6, 'C11': 1, 'C12': 2,
+    # Serie D (37-48)
+    'D1': 3, 'D2': 4, 'D3': 3, 'D4': 7, 'D5': 8, 'D6': 6,
+    'D7': 5, 'D8': 4, 'D9': 1, 'D10': 2, 'D11': 5, 'D12': 6,
+    # Serie E (49-60)
+    'E1': 7, 'E2': 6, 'E3': 8, 'E4': 2, 'E5': 1, 'E6': 5,
+    'E7': 1, 'E8': 6, 'E9': 3, 'E10': 2, 'E11': 4, 'E12': 5,
+}
+
+# Composición esperada aproximada por serie (A, B, C, D, E) según Puntaje Directo total (Raven SPM)
+_RAVEN_EXPECTED_TABLE = [
+    (15, (7, 4, 2, 1, 1)),
+    (20, (8, 5, 3, 3, 1)),
+    (25, (9, 6, 5, 4, 1)),
+    (30, (10, 7, 6, 5, 2)),
+    (35, (10, 8, 7, 7, 3)),
+    (40, (11, 9, 8, 8, 4)),
+    (45, (11, 10, 9, 9, 6)),
+    (50, (12, 11, 10, 10, 7)),
+    (55, (12, 12, 11, 11, 9)),
+    (60, (12, 12, 12, 12, 12)),
+]
+
+
+def _get_raven_expected_series(total_pd):
+    closest = min(_RAVEN_EXPECTED_TABLE, key=lambda row: abs(row[0] - total_pd))
+    return closest[1]
+
+
+def process_raven_scoring(answers, patient_info=None):
+    """
+    Corrige el Test de Matrices Progresivas de Raven (Escala General - 60 ítems, Series A-E).
+    Compara cada respuesta contra la clave oficial de respuestas correctas (1 pt por acierto, máx. 60).
+    """
+    ans_map = {}
+    if isinstance(answers, dict):
+        for k, v in answers.items():
+            ans_map[str(k).strip().upper()] = v
+
+    series_scores = {'A': 0, 'B': 0, 'C': 0, 'D': 0, 'E': 0}
+    total_correct = 0
+    answered_count = 0
+
+    series_list = ['A', 'B', 'C', 'D', 'E']
+    idx = 0
+    for s_letter in series_list:
+        for num_in_series in range(1, 13):
+            idx += 1
+            mat_code = f"{s_letter}{num_in_series}"
+            correct_opt = RAVEN_SPM_ANSWER_KEY[mat_code]
+            raw_val = ans_map.get(mat_code)
+            if raw_val is None:
+                raw_val = ans_map.get(str(idx))
+            if raw_val is not None and str(raw_val).strip() != '':
+                answered_count += 1
+                try:
+                    if int(float(str(raw_val).strip())) == correct_opt:
+                        series_scores[s_letter] += 1
+                        total_correct += 1
+                except (TypeError, ValueError):
+                    pass
+
+    # Consistencia / Discrepancia por serie
+    exp_a, exp_b, exp_c, exp_d, exp_e = _get_raven_expected_series(total_correct)
+    exp_map = {'A': exp_a, 'B': exp_b, 'C': exp_c, 'D': exp_d, 'E': exp_e}
+    discrepancies = {s: series_scores[s] - exp_map[s] for s in series_list}
+    max_abs_disc = max(abs(v) for v in discrepancies.values()) if discrepancies else 0
+    if max_abs_disc <= 2:
+        consistencia_str = "Consistente (Protocolo válido; discrepancias ≤ ±2 por serie)"
+    elif max_abs_disc == 3:
+        consistencia_str = "Discrepancia leve (±3 en alguna serie; interpretar con cautela)"
+    else:
+        consistencia_str = f"Inconsistente (discrepancia máxima ±{max_abs_disc}; considerar fatiga, impulsividad o respuestas al azar)"
+
+    # Baremo general de percentiles y Rango Intelectual (Raven SPM - población general jóvenes/adultos)
+    if total_correct >= 56:
+        percentil = "≥ 95"
+        rango = "Rango I — Intelectualmente Superior"
+    elif total_correct >= 53:
+        percentil = "90"
+        rango = "Rango II+ — Superior al Término Medio"
+    elif total_correct >= 48:
+        percentil = "75"
+        rango = "Rango II — Superior al Término Medio"
+    elif total_correct >= 44:
+        percentil = "50–74"
+        rango = "Rango III+ — Término Medio"
+    elif total_correct >= 40:
+        percentil = "50"
+        rango = "Rango III — Término Medio"
+    elif total_correct >= 35:
+        percentil = "25–49"
+        rango = "Rango III- — Término Medio (Límite Inferior)"
+    elif total_correct >= 28:
+        percentil = "10–24"
+        rango = "Rango IV — Inferior al Término Medio"
+    else:
+        percentil = "≤ 5"
+        rango = "Rango V — Deficiente"
+
+    disc_summary = " | ".join(f"{s}: {discrepancies[s]:+d}" for s in series_list)
+
+    subscales_dict = {
+        "Puntuación Directa (Aciertos / 60)": total_correct,
+        "Percentil Estimado (Baremo General)": percentil,
+        "Serie A (Aciertos / 12)": series_scores['A'],
+        "Serie B (Aciertos / 12)": series_scores['B'],
+        "Serie C (Aciertos / 12)": series_scores['C'],
+        "Serie D (Aciertos / 12)": series_scores['D'],
+        "Serie E (Aciertos / 12)": series_scores['E'],
+        "Consistencia del Protocolo": consistencia_str,
+    }
+
+    interpretation = (
+        f"RESULTADO TEST DE MATRICES PROGRESIVAS DE RAVEN (ESCALA GENERAL - SPM)\n"
+        f"• Puntuación Directa (PD): {total_correct} / 60 aciertos ({answered_count} ítems respondidos).\n"
+        f"• Percentil Estimado (Baremo General Adultos/Jóvenes): Percentil {percentil}.\n"
+        f"• Diagnóstico / Rango Intelectual: {rango}.\n\n"
+        f"DESGLOSE POR SERIES:\n"
+        f"• Serie A: {series_scores['A']}/12 | Serie B: {series_scores['B']}/12 | Serie C: {series_scores['C']}/12 | "
+        f"Serie D: {series_scores['D']}/12 | Serie E: {series_scores['E']}/12.\n"
+        f"• Discrepancias vs. composición esperada: {disc_summary}.\n"
+        f"• Validez / Consistencia: {consistencia_str}.\n\n"
+        f"Nota clínica: La Escala General de Raven evalúa capacidad eductiva y razonamiento analógico no verbal (factor g). "
+        f"Interpretar siempre junto con la edad exacta del consultante, escolaridad, tiempo de ejecución y observación clínica."
+    )
+
+    return float(total_correct), subscales_dict, rango, interpretation
+
+
+# =========================================================================
 def calculate_test_scoring(test_code, answers, patient_info=None, db=None):
     """
     Dispatcher maestro para calcular el baremo psicométrico oficial de cualquier test.
@@ -1935,7 +2077,11 @@ def calculate_test_scoring(test_code, answers, patient_info=None, db=None):
     """
     code = (test_code or '').strip().upper()
     patient_info = patient_info or {}
-    
+
+    # 0. RAVEN (Matrices Progresivas - Escala General, 60 ítems)
+    if code in ('RAVEN', 'RAVEN-SPM', 'RAVEN-GENERAL', 'MATRICES-RAVEN') or 'RAVEN' in code:
+        return process_raven_scoring(answers, patient_info=patient_info)
+
     # 1.1 ASRS v1.1 Informantes / Familiares (TDAH Adultos)
     if code in ('ASRS-INF', 'ASRS_INF', 'ASRS-ADHD-INF', 'ASRS-INFORMANTES', 'ASRS-FAMILIARES', 'ASRS-OBSERVADOR') or ('ASRS' in code and ('INF' in code or 'FAM' in code or 'OBS' in code)):
         return process_asrs_inf_scoring(answers)
