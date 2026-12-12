@@ -571,8 +571,13 @@ def _check_cedula_filled_fields(cursor, psic_id, cedula):
                                 filled.append(item["key"])
                 except Exception:
                     pass
-            return {"exists": True, "filled_fields": filled}
-    return {"exists": False, "filled_fields": []}
+            return {
+                "exists": True,
+                "filled_fields": filled,
+                "nombres": str(d.get("nombres") or "").strip(),
+                "apellidos": str(d.get("apellidos") or "").strip()
+            }
+    return {"exists": False, "filled_fields": [], "nombres": "", "apellidos": ""}
 
 
 @preentrevista_bp.route('/api/public/pre-entrevista-slug/<psych_slug>/check-cedula', methods=['POST'])
@@ -1083,6 +1088,19 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                                 const el = document.getElementById(`fld_${f.key}`);
                                 if (!el) return;
                                 const grp = el.closest('.field-group');
+
+                                // Mostrar Nombres y Apellidos precargados pero bloqueados para confirmar identidad
+                                if ((f.key === 'nombres' && data.nombres) || (f.key === 'apellidos' && data.apellidos)) {
+                                    el.value = f.key === 'nombres' ? data.nombres : data.apellidos;
+                                    el.readOnly = true;
+                                    el.removeAttribute('required');
+                                    el.style.background = '#f1f5f9';
+                                    el.style.color = '#334155';
+                                    el.style.cursor = 'not-allowed';
+                                    if (grp) grp.style.display = '';
+                                    return;
+                                }
+
                                 if (filledSet.has(f.key)) {
                                     el.removeAttribute('required');
                                     if (grp) grp.style.display = 'none';
