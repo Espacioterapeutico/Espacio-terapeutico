@@ -20530,6 +20530,71 @@ function backToFastHours() {
 }
 window.backToFastHours = backToFastHours;
 
+function buildInternationalPhone(prefix, rawNum) {
+    const cleanRaw = String(rawNum || '').trim();
+    if (!cleanRaw) return '';
+    // Si el usuario ya escribió el signo +, respetar su número internacional limpio
+    if (cleanRaw.startsWith('+')) {
+        return '+' + cleanRaw.replace(/\D/g, '');
+    }
+    const cleanPref = String(prefix || '').trim();
+    let digits = cleanRaw.replace(/\D/g, '');
+    if (!digits) return '';
+    if (!cleanPref) return digits;
+    const prefDigits = cleanPref.replace(/\D/g, '');
+    // Evitar duplicar el prefijo si el usuario ya lo pegó al inicio sin '+'
+    if (prefDigits && digits.startsWith(prefDigits) && digits.length >= prefDigits.length + 7) {
+        return '+' + digits;
+    }
+    // Quitar 0 inicial típico de números locales (ej. 0412... -> 412...)
+    digits = digits.replace(/^0+/, '');
+    return '+' + prefDigits + digits;
+}
+
+function autoSelectPhonePrefixFromTimezone(selectId = 'fast-telefono-prefix', tzOverride = null) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return;
+    const tz = tzOverride || (Intl && Intl.DateTimeFormat ? Intl.DateTimeFormat().resolvedOptions().timeZone : '') || '';
+    const tzToPrefix = {
+        'America/Caracas': '+58',
+        'America/Bogota': '+57',
+        'America/Lima': '+51',
+        'America/Santiago': '+56',
+        'America/Argentina/Buenos_Aires': '+54',
+        'America/Buenos_Aires': '+54',
+        'America/Mexico_City': '+52',
+        'America/Monterrey': '+52',
+        'America/Guayaquil': '+593',
+        'Europe/Madrid': '+34',
+        'Atlantic/Canary': '+34',
+        'America/New_York': '+1',
+        'America/Chicago': '+1',
+        'America/Denver': '+1',
+        'America/Los_Angeles': '+1',
+        'America/Miami': '+1',
+        'America/Toronto': '+1',
+        'America/Panama': '+507',
+        'America/Santo_Domingo': '+1809',
+        'America/Montevideo': '+598',
+        'America/Costa_Rica': '+506',
+        'America/Sao_Paulo': '+55',
+        'Europe/Lisbon': '+351',
+        'America/Asuncion': '+595',
+        'America/La_Paz': '+591',
+        'Europe/London': '+44'
+    };
+    let pref = tzToPrefix[tz] || '';
+    if (!pref && tz.startsWith('America/Argentina/')) pref = '+54';
+    if (!pref && (tz.startsWith('America/Mexico') || tz.startsWith('Mexico/'))) pref = '+52';
+    if (pref && [...sel.options].some(o => o.value === pref)) {
+        sel.value = pref;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    autoSelectPhonePrefixFromTimezone('fast-telefono-prefix');
+});
+
 async function submitFastBooking(e) {
     e.preventDefault();
     if (isSubmittingFastBooking) return;
@@ -20549,7 +20614,9 @@ async function submitFastBooking(e) {
     const cedula = document.getElementById('fast-cedula').value.trim();
     const nombres = document.getElementById('fast-nombres').value.trim();
     const apellidos = document.getElementById('fast-apellidos').value.trim();
-    const telefono = document.getElementById('fast-telefono').value.trim();
+    const rawTelefono = document.getElementById('fast-telefono').value.trim();
+    const telPrefix = document.getElementById('fast-telefono-prefix')?.value || '';
+    const telefono = buildInternationalPhone(telPrefix, rawTelefono);
     const emailEl = document.getElementById('fast-email');
     const email = emailEl ? emailEl.value.trim() : '';
     

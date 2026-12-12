@@ -722,12 +722,11 @@ def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
     etiqueta_sug = (token_row.get("etiqueta_sugerida") or "").strip() if token_row else ""
     zona_horaria = str(data.get("zona_horaria") or "").strip() or None
     detected_pais = ""
-    if zona_horaria:
-        try:
-            from routes_agenda import infer_country_from_timezone
-            detected_pais = infer_country_from_timezone(zona_horaria)
-        except Exception:
-            detected_pais = ""
+    try:
+        from routes_agenda import infer_country_from_timezone, infer_country_from_phone_prefix
+        detected_pais = infer_country_from_timezone(zona_horaria) or infer_country_from_phone_prefix(std_updates.get("telefono"))
+    except Exception:
+        detected_pais = ""
 
     try:
         if existing_patient:
@@ -1057,7 +1056,33 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                     const reqAttr = (f.required && !EXISTING_PATIENT_FOUND) ? 'required' : '';
                     const helpHtml = f.help ? `<div class="field-help">${escapeHtml(f.help)}</div>` : '';
                     let inputHtml = '';
-                    if (f.type === 'textarea') {
+                    if (f.key === 'telefono') {
+                        inputHtml = `
+                            <div style="display:flex;gap:0.45rem;align-items:stretch;">
+                                <select id="fld_telefono_prefix" aria-label="Prefijo de país" style="width:118px;flex-shrink:0;font-weight:700;">
+                                    <option value="+58">🇻🇪 +58</option>
+                                    <option value="+57">🇨🇴 +57</option>
+                                    <option value="+51">🇵🇪 +51</option>
+                                    <option value="+56">🇨🇱 +56</option>
+                                    <option value="+54">🇦🇷 +54</option>
+                                    <option value="+52">🇲🇽 +52</option>
+                                    <option value="+593">🇪🇨 +593</option>
+                                    <option value="+34">🇪🇸 +34</option>
+                                    <option value="+1">🇺🇸 +1</option>
+                                    <option value="+507">🇵🇦 +507</option>
+                                    <option value="+1809">🇩🇴 +1809</option>
+                                    <option value="+598">🇺🇾 +598</option>
+                                    <option value="+506">🇨🇷 +506</option>
+                                    <option value="+55">🇧🇷 +55</option>
+                                    <option value="+351">🇵🇹 +351</option>
+                                    <option value="+595">🇵🇾 +595</option>
+                                    <option value="+591">🇧🇴 +591</option>
+                                    <option value="+44">🇬🇧 +44</option>
+                                    <option value="">🌐 Otro</option>
+                                </select>
+                                <input type="tel" id="${id}" name="${escapeHtml(f.key)}" placeholder="Ej. 4123456789" style="flex:1;min-width:0;" ${reqAttr}>
+                            </div>`;
+                    } else if (f.type === 'textarea') {
                         inputHtml = `<textarea id="${id}" name="${escapeHtml(f.key)}" ${reqAttr}></textarea>`;
                     } else if (f.type === 'select' && Array.isArray(f.options) && f.options.length > 0) {
                         inputHtml = `<select id="${id}" name="${escapeHtml(f.key)}" ${reqAttr}><option value="">Seleccionar...</option>${f.options.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('')}</select>`;
@@ -1167,7 +1192,24 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
             const answers = {};
             (CONFIG.campos || []).filter(f => f.enabled).forEach(f => {
                 const el = document.getElementById(`fld_${f.key}`);
-                if (el) answers[f.key] = el.value.trim();
+                if (!el) return;
+                let val = el.value.trim();
+                if (f.key === 'telefono' && val) {
+                    const pref = document.getElementById('fld_telefono_prefix')?.value || '';
+                    if (val.startsWith('+')) {
+                        val = '+' + val.replace(/\D/g, '');
+                    } else if (pref) {
+                        const prefDigits = pref.replace(/\D/g, '');
+                        let digits = val.replace(/\D/g, '');
+                        if (digits.startsWith(prefDigits) && digits.length >= prefDigits.length + 7) {
+                            val = '+' + digits;
+                        } else {
+                            digits = digits.replace(/^0+/, '');
+                            val = digits ? ('+' + prefDigits + digits) : '';
+                        }
+                    }
+                }
+                answers[f.key] = val;
             });
             const consentEl = document.getElementById('consent-checkbox');
             const consentAccepted = consentEl ? consentEl.checked : false;
@@ -1204,7 +1246,7 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
         });
 
         renderForm();
-        (function initFirmaFecha() {
+        (function initFirmaFechaYPrefijo() {
             const f = document.getElementById('firma-fecha');
             if (f && !f.value) {
                 const now = new Date();
@@ -1212,6 +1254,24 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                 const m = String(now.getMonth() + 1).padStart(2, '0');
                 const d = String(now.getDate()).padStart(2, '0');
                 f.value = `${y}-${m}-${d}`;
+            }
+            const prefSel = document.getElementById('fld_telefono_prefix');
+            if (prefSel) {
+                const tz = (Intl && Intl.DateTimeFormat ? Intl.DateTimeFormat().resolvedOptions().timeZone : '') || '';
+                const map = {
+                    'America/Caracas': '+58', 'America/Bogota': '+57', 'America/Lima': '+51',
+                    'America/Santiago': '+56', 'America/Argentina/Buenos_Aires': '+54', 'America/Buenos_Aires': '+54',
+                    'America/Mexico_City': '+52', 'America/Guayaquil': '+593', 'Europe/Madrid': '+34',
+                    'Atlantic/Canary': '+34', 'America/New_York': '+1', 'America/Chicago': '+1',
+                    'America/Denver': '+1', 'America/Los_Angeles': '+1', 'America/Miami': '+1',
+                    'America/Panama': '+507', 'America/Santo_Domingo': '+1809', 'America/Montevideo': '+598',
+                    'America/Costa_Rica': '+506', 'America/Sao_Paulo': '+55', 'Europe/Lisbon': '+351',
+                    'America/Asuncion': '+595', 'America/La_Paz': '+591', 'Europe/London': '+44'
+                };
+                let pref = map[tz] || '';
+                if (!pref && tz.startsWith('America/Argentina/')) pref = '+54';
+                if (!pref && (tz.startsWith('America/Mexico') || tz.startsWith('Mexico/'))) pref = '+52';
+                if (pref && [...prefSel.options].some(o => o.value === pref)) prefSel.value = pref;
             }
         })();
     </script>

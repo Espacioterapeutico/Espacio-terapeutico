@@ -2080,6 +2080,48 @@ def infer_country_from_timezone(tz_name):
     return ''
 
 
+def infer_country_from_phone_prefix(telefono):
+    """Infiere el país a partir del prefijo telefónico internacional como respaldo de ubicación."""
+    raw = str(telefono or '').strip()
+    if not raw:
+        return ''
+    digits = re.sub(r'\D', '', raw)
+    if not digits:
+        return ''
+    # Ordenar de prefijos de 3 dígitos a 1 dígito para evitar falsos positivos
+    prefix_map = [
+        ('593', 'Ecuador'),
+        ('507', 'Panamá'),
+        ('598', 'Uruguay'),
+        ('506', 'Costa Rica'),
+        ('351', 'Portugal'),
+        ('595', 'Paraguay'),
+        ('591', 'Bolivia'),
+        ('502', 'Guatemala'),
+        ('503', 'El Salvador'),
+        ('504', 'Honduras'),
+        ('505', 'Nicaragua'),
+        ('1809', 'República Dominicana'),
+        ('1829', 'República Dominicana'),
+        ('1849', 'República Dominicana'),
+        ('58', 'Venezuela'),
+        ('57', 'Colombia'),
+        ('56', 'Chile'),
+        ('54', 'Argentina'),
+        ('52', 'México'),
+        ('51', 'Perú'),
+        ('34', 'España'),
+        ('55', 'Brasil'),
+        ('44', 'Reino Unido'),
+        ('1', 'Estados Unidos'),
+    ]
+    if raw.startswith('+') or len(digits) >= 11:
+        for pref, country in prefix_map:
+            if digits.startswith(pref):
+                return country
+    return ''
+
+
 @agenda_bp.route('/api/fast-booking/book', methods=['POST'])
 def fast_booking_book():
     data = request.json
@@ -2129,7 +2171,7 @@ def fast_booking_book():
 
     hora_paciente = (data.get('hora_paciente') or '').strip() or None
     zona_horaria = (data.get('zona_horaria') or '').strip() or None
-    detected_pais = (data.get('pais') or '').strip() or infer_country_from_timezone(zona_horaria)
+    detected_pais = (data.get('pais') or '').strip() or infer_country_from_timezone(zona_horaria) or infer_country_from_phone_prefix(telefono)
 
     fecha_norm = normalize_date_str(fecha)
     hora_norm = normalize_time_str(hora)
