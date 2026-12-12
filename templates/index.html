@@ -3570,6 +3570,15 @@
                             <button class="btn btn-primary exp-btn-action" onclick="openNewPatientModal()" style="font-weight: 700; border-radius: var(--radius-sm);" title="Abrir Nueva Historia Clínica">
                                 Abrir Historia
                             </button>
+                            <button class="btn btn-secondary exp-btn-action" onclick="openPreentrevistaTokenModal()" style="font-weight: 700; border-radius: var(--radius-sm); background: #ffffff; color: var(--primary-color); border: 1.5px solid var(--primary-color); display: inline-flex; align-items: center; gap: 0.4rem;" title="Generar enlace de Pre-entrevista confidencial">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="width: 17px; height: 17px; flex-shrink: 0;">
+                                    <path d="M8 2v4M12 2v4M16 2v4"></path>
+                                    <path d="M19 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"></path>
+                                    <path d="M7 10h6M7 14h4"></path>
+                                    <path d="M18.5 13.5a2.12 2.12 0 0 1 3 3L16 22l-4 1 1-4 5.5-5.5z"></path>
+                                </svg>
+                                <span>Pre-entrevista</span>
+                            </button>
                         </div>
                     </div>
 
@@ -4251,6 +4260,7 @@
                         <button type="button" id="set-tab-firebase" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('firebase')" style="display: none !important; font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Notificaciones FCM</button>
                         <button type="button" id="set-tab-enlaces" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('enlaces')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Enlaces de Paciente</button>
                         <button type="button" id="set-tab-terminos" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('terminos')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">📜 Términos y Condiciones</button>
+                        <button type="button" id="set-tab-preentrevista" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('preentrevista')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">📝 Pre-entrevista</button>
                         <button type="button" id="set-tab-password" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('password')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">🔑 Cambiar Contraseña</button>
                         <button type="button" id="set-tab-soporte" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('soporte')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Soporte Técnico</button>
                         <button type="button" id="set-tab-suscripcion" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('suscripcion')" style="font-weight: 700; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer; color: #702e5e; background: #fdf4ff; border: 1.5px solid #f0abfc;">💳 Mi Suscripción & Plan</button>
@@ -6371,6 +6381,95 @@
                                     </div>
                                 </form>
                                 <div id="admin-terms-status-msg" class="status-msg hide mt-3"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pre-entrevista Clínica Personalizable Tab Content -->
+                    <div id="set-card-preentrevista" class="settings-tab-content hide">
+                        <div class="card mb-4">
+                            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                                <div>
+                                    <h3 style="margin: 0;">📝 Configuración de Pre-entrevista Clínica</h3>
+                                    <p class="text-secondary" style="margin: 0.2rem 0 0 0; font-size: 0.82rem;">Personaliza los textos, campos activos, consentimiento informado y preguntas adicionales que reciben tus consultantes al enviarles un enlace de pre-entrevista.</p>
+                                </div>
+                                <button type="button" class="btn btn-primary btn-sm" onclick="savePreentrevistaConfigFromUI()" style="font-weight: 700; padding: 0.5rem 1.1rem;">💾 Guardar Pre-entrevista</button>
+                            </div>
+                            <div class="card-body">
+                                <div class="form-row" style="margin-bottom: 1rem;">
+                                    <div class="form-group col-12">
+                                        <label for="pe-cfg-titulo" style="font-weight: 700; display: block; margin-bottom: 0.25rem;">Título del formulario</label>
+                                        <input type="text" id="pe-cfg-titulo" class="form-control" placeholder="Ej. PRE-ENTREVISTA CLÍNICA">
+                                    </div>
+                                    <div class="form-group col-12" style="margin-top: 0.65rem;">
+                                        <label for="pe-cfg-intro" style="font-weight: 700; display: block; margin-bottom: 0.25rem;">Mensaje introductorio para el paciente</label>
+                                        <textarea id="pe-cfg-intro" rows="3" class="form-control" placeholder="Instrucciones de bienvenida y privacidad..."></textarea>
+                                    </div>
+                                </div>
+
+                                <!-- Consentimiento Informado -->
+                                <div style="background: #faf8fc; border: 1.5px solid #e9d5ff; border-radius: 12px; padding: 1rem; margin-bottom: 1.25rem;">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 0.65rem;">
+                                        <strong style="color: #702e5e;">📜 Consentimiento Informado y Confidencialidad</strong>
+                                        <div style="display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;">
+                                            <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                                                <input type="checkbox" id="pe-cfg-consent-active" style="accent-color: var(--primary-color);"> Mostrar al final
+                                            </label>
+                                            <label style="display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
+                                                <input type="checkbox" id="pe-cfg-consent-required" style="accent-color: var(--primary-color);"> Obligatorio aceptar
+                                            </label>
+                                        </div>
+                                    </div>
+                                    <textarea id="pe-cfg-consent-text" rows="5" class="form-control" style="font-size: 0.86rem; line-height: 1.5;"></textarea>
+                                    <small class="text-secondary" style="display: block; margin-top: 0.35rem; font-size: 0.76rem;">💡 Puedes usar <code>{psicologo}</code> en el texto y el sistema lo reemplazará automáticamente por tu nombre completo.</small>
+                                </div>
+
+                                <!-- Agregar nuevo campo personalizado -->
+                                <div style="background: var(--bg-light); border: 1.5px solid var(--border-color); border-radius: 12px; padding: 0.9rem; margin-bottom: 1.25rem;">
+                                    <strong style="display: block; margin-bottom: 0.6rem; font-size: 0.9rem;">➕ Agregar campo personalizado a tu pre-entrevista</strong>
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.6rem; align-items: end;">
+                                        <div>
+                                            <label style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Pregunta / Nombre del campo *</label>
+                                            <input type="text" id="pe-new-field-label" placeholder="Ej. ¿Cómo llegaste a mi consulta?" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Sección</label>
+                                            <select id="pe-new-field-section" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                                                <option value="personal">Datos Personales</option>
+                                                <option value="clinico">Antecedentes Médicos/Psicológicos</option>
+                                                <option value="emergencia">Contacto de Emergencia</option>
+                                                <option value="adicional" selected>Información Adicional</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Tipo de respuesta</label>
+                                            <select id="pe-new-field-type" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                                                <option value="text">Texto corto</option>
+                                                <option value="textarea">Párrafo largo</option>
+                                                <option value="number">Número</option>
+                                                <option value="date">Fecha</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Texto de ayuda (opc.)</label>
+                                            <input type="text" id="pe-new-field-help" placeholder="Ej. Instagram, recomendación..." style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                                        </div>
+                                        <div>
+                                            <button type="button" class="btn btn-secondary btn-sm" onclick="addCustomPreentrevistaField()" style="width: 100%; padding: 0.48rem 0.75rem; font-weight: 700;">➕ Añadir Campo</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Lista editable de campos -->
+                                <h4 style="margin: 0 0 0.65rem 0; font-size: 0.95rem;">Campos de la Pre-entrevista</h4>
+                                <div id="pe-cfg-fields-list" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                                    <p class="text-secondary" style="font-size: 0.85rem;">Cargando campos...</p>
+                                </div>
+
+                                <div style="display: flex; justify-content: flex-end; margin-top: 1.25rem;">
+                                    <button type="button" class="btn btn-primary" onclick="savePreentrevistaConfigFromUI()" style="padding: 0.6rem 1.5rem; font-weight: 700;">💾 Guardar Pre-entrevista</button>
+                                </div>
+                                <div id="pe-cfg-status" class="status-msg hide mt-2"></div>
                             </div>
                         </div>
                     </div>
@@ -8859,6 +8958,61 @@
     <!-- ==========================================
          MODALES DINÁMICOS
          ========================================== -->
+
+    <!-- MODAL GENERADOR DE TOKEN DE PRE-ENTREVISTA -->
+    <div id="preentrevista-token-modal" class="modal hide">
+        <div class="modal-content" style="max-width: 640px;">
+            <div class="modal-header">
+                <h3>📝 Enlace Confidencial de Pre-entrevista</h3>
+                <button type="button" class="btn-close-modal" onclick="closeModal('preentrevista-token-modal')">✕</button>
+            </div>
+            <div class="modal-body" style="padding: 1.25rem;">
+                <p class="text-secondary" style="font-size: 0.85rem; margin-top: 0; margin-bottom: 1rem;">
+                    Genera un enlace único y confidencial con tu nombre asignado. Al enviarlo, tu consultante llena su pre-entrevista sin iniciar sesión y los datos pasan directamente a su Historia Clínica (el enlace se cierra automáticamente tras enviarse).
+                </p>
+
+                <div style="background: var(--bg-light); border: 1.5px solid var(--border-color); border-radius: 12px; padding: 1rem; margin-bottom: 1rem;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem;">
+                        <div>
+                            <label for="pe-tok-paciente" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Consultante (opcional)</label>
+                            <select id="pe-tok-paciente" style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;">
+                                <option value="">✨ Nuevo consultante (o detectar por cédula)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="pe-tok-etiqueta" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Etiqueta a asignar (opcional)</label>
+                            <input type="text" id="pe-tok-etiqueta" placeholder="Escribe o deja vacío..." style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;">
+                        </div>
+                        <div>
+                            <label for="pe-tok-nota" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Referencia interna (opcional)</label>
+                            <input type="text" id="pe-tok-nota" placeholder="Ej. María Pérez - sesión martes" style="width: 100%; padding: 0.48rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;">
+                        </div>
+                        <div style="display: flex; align-items: flex-end;">
+                            <button type="button" id="pe-tok-generate-btn" class="btn btn-primary" onclick="generatePreentrevistaTokenFromUI()" style="width: 100%; padding: 0.52rem 0.9rem; font-weight: 700;">🔗 Generar Enlace Único</button>
+                        </div>
+                    </div>
+
+                    <!-- Resultado del enlace recién generado -->
+                    <div id="pe-tok-result-box" class="hide" style="margin-top: 1rem; padding: 0.85rem; background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 10px;">
+                        <div style="font-size: 0.8rem; font-weight: 800; color: #065f46; margin-bottom: 0.4rem;">✅ Enlace confidencial generado (un solo uso):</div>
+                        <input type="text" id="pe-tok-result-url" readonly style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 6px; border: 1px solid #6ee7b7; background: #ffffff; font-size: 0.8rem; font-weight: 600; color: #0f172a; margin-bottom: 0.55rem;">
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-sm btn-primary" onclick="copyPreentrevistaGeneratedLink()" style="font-weight: 700;">📋 Copiar Enlace</button>
+                            <a id="pe-tok-wa-link" href="#" target="_blank" class="btn btn-sm" style="background: #25D366; color: #ffffff; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">💬 Enviar por WhatsApp</a>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <strong style="font-size: 0.86rem;">Historial reciente de enlaces</strong>
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="closeModal('preentrevista-token-modal'); switchView('settings'); switchSettingsTab('preentrevista');" style="font-size: 0.76rem; padding: 0.25rem 0.6rem;">⚙️ Editar campos en Ajustes</button>
+                </div>
+                <div id="pe-tok-history-list" style="max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.45rem;">
+                    <p class="text-secondary" style="font-size: 0.82rem; text-align: center;">Cargando enlaces...</p>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <!-- 0. MODAL CONFIRMACIÓN RESET CREDENCIALES -->
     <div id="reset-credentials-modal" class="modal hide">

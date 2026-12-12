@@ -182,6 +182,13 @@ try:
 except Exception as _e:
     print("Aviso al registrar Blueprint de Estimulación Cognitiva:", _e)
 
+# Registrar Blueprint de Pre-entrevista Clínica (Tokens de un solo uso y personalización)
+try:
+    from routes_preentrevista import preentrevista_bp
+    app.register_blueprint(preentrevista_bp)
+except Exception as _e:
+    print("Aviso al registrar Blueprint de Pre-entrevista:", _e)
+
 import gzip
 
 @app.after_request

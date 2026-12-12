@@ -7373,6 +7373,24 @@ async function openSummaryModal(patientId) {
                     <p class="text-secondary" style="font-size:0.9rem; line-height:1.4;">
                         ${p.diagnostico ? p.diagnostico.replace(/\n/g, '<br>') : '<em>Sin impresión diagnóstica registrada aún.</em>'}
                     </p>
+                    ${(() => {
+                        let extraHtml = '';
+                        if (p.consentimiento_preentrevista_fecha) {
+                            const fStr = String(p.consentimiento_preentrevista_fecha).split('T')[0];
+                            extraHtml += `<div style="margin-top:0.75rem;padding:0.45rem 0.7rem;border-radius:8px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;font-size:0.78rem;font-weight:700;">✅ Consentimiento informado de pre-entrevista aceptado (${fStr})</div>`;
+                        }
+                        if (p.pre_entrevista_extra) {
+                            try {
+                                const arr = typeof p.pre_entrevista_extra === 'string' ? JSON.parse(p.pre_entrevista_extra) : p.pre_entrevista_extra;
+                                if (Array.isArray(arr) && arr.length > 0) {
+                                    extraHtml += `<h4 class="summary-block-title mt-6">Respuestas Adicionales (Pre-entrevista)</h4><ul class="summary-details-list">` +
+                                        arr.map(item => `<li><strong>${String(item.label || item.key || '').replace(/</g,'&lt;')}:</strong> ${String(item.value || '').replace(/</g,'&lt;').replace(/\n/g,'<br>')}</li>`).join('') +
+                                        `</ul>`;
+                                }
+                            } catch (e) {}
+                        }
+                        return extraHtml;
+                    })()}
                 </div>
                 
                 <!-- Columna Derecha: Finanzas y Última Sesión -->
@@ -24339,6 +24357,235 @@ function initAppTheme() {
     syncThemeCardsUI(saved);
 }
 
+// =========================================================================
+// PRE-ENTREVISTA CLÍNICA (TOKENS DE UN SOLO USO + EDITOR EN AJUSTES)
+// =========================================================================
+
+let _preentrevistaConfigState = null;
+
+async function openPreentrevistaTokenModal() {
+    const sel = document.getElementById('pe-tok-paciente');
+    if (sel) {
+        let html = '<option value="">✨ Nuevo consultante (o detectar por cédula)</option>';
+        if (Array.isArray(patients)) {
+            const sorted = [...patients].sort((a, b) => `${a.nombres || ''} ${a.apellidos || ''}`.localeCompare(`${b.nombres || ''} ${b.apellidos || ''}`, 'es'));
+            sorted.forEach(p => {
+                const ced = p.cedula ? ` (${p.cedula})` : '';
+                html += `<option value="${p.id}">${(p.nombres || '')} ${(p.apellidos || '')}${ced}</option>`;
+            });
+        }
+        sel.innerHTML = html;
+    }
+    const resBox = document.getElementById('pe-tok-result-box');
+    if (resBox) resBox.classList.add('hide');
+    if (document.getElementById('pe-tok-etiqueta')) document.getElementById('pe-tok-etiqueta').value = '';
+    if (document.getElementById('pe-tok-nota')) document.getElementById('pe-tok-nota').value = '';
+
+    openModal('preentrevista-token-modal');
+    loadPreentrevistaTokensList();
+}
+
+async function generatePreentrevistaTokenFromUI() {
+    const btn = document.getElementById('pe-tok-generate-btn');
+    const paciente_id = document.getElementById('pe-tok-paciente')?.value || '';
+    const etiqueta_sugerida = document.getElementById('pe-tok-etiqueta')?.value?.trim() || '';
+    const nota_interna = document.getElementById('pe-tok-nota')?.value?.trim() || '';
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Generando...'; }
+    try {
+        const res = await fetch('/api/admin/pre-entrevista/tokens', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ paciente_id: paciente_id || null, etiqueta_sugerida, nota_interna, dias_validez: 7 })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo generar el enlace');
+
+        const urlInput = document.getElementById('pe-tok-result-url');
+        const waLink = document.getElementById('pe-tok-wa-link');
+        const resBox = document.getElementById('pe-tok-result-box');
+        if (urlInput) urlInput.value = data.url;
+        if (waLink) waLink.href = `https://wa.me/?text=${encodeURIComponent(data.whatsapp_message || data.url)}`;
+        if (resBox) resBox.classList.remove('hide');
+        if (typeof showToast === 'function') showToast('✅ Enlace de pre-entrevista generado.', 'success');
+        loadPreentrevistaTokensList();
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error generando enlace.', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔗 Generar Enlace Único'; }
+    }
+}
+
+async function copyPreentrevistaGeneratedLink(customUrl = null) {
+    const url = customUrl || document.getElementById('pe-tok-result-url')?.value || '';
+    if (!url) return;
+    try {
+        await navigator.clipboard.writeText(url);
+        if (typeof showToast === 'function') showToast('📋 Enlace copiado al portapapeles.', 'success');
+    } catch (e) {
+        const inp = document.getElementById('pe-tok-result-url');
+        if (inp) { inp.select(); document.execCommand('copy'); }
+        if (typeof showToast === 'function') showToast('📋 Enlace copiado.', 'success');
+    }
+}
+
+async function loadPreentrevistaTokensList() {
+    const listEl = document.getElementById('pe-tok-history-list');
+    if (!listEl) return;
+    try {
+        const res = await fetch('/api/admin/pre-entrevista/tokens');
+        const data = await res.json();
+        const tokens = (data && Array.isArray(data.tokens)) ? data.tokens : [];
+        if (tokens.length === 0) {
+            listEl.innerHTML = '<p class="text-secondary" style="font-size:0.82rem;text-align:center;padding:0.75rem;">Aún no has generado enlaces de pre-entrevista.</p>';
+            return;
+        }
+        listEl.innerHTML = tokens.map(t => {
+            const st = t.estado || 'Pendiente';
+            const stColors = st === 'Completada'
+                ? 'background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;'
+                : (st === 'Pendiente'
+                    ? 'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;'
+                    : 'background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;');
+            const pacLabel = (t.nombres || t.apellidos)
+                ? `${t.nombres || ''} ${t.apellidos || ''}`.trim()
+                : (t.nota_interna || 'Nuevo consultante');
+            const fecha = (t.fecha_creacion || '').split('T')[0];
+            const safeUrl = (t.url || '').replace(/'/g, "\\'");
+            const actions = st === 'Pendiente'
+                ? `<button type="button" class="btn btn-sm btn-secondary" onclick="copyPreentrevistaGeneratedLink('${safeUrl}')" style="padding:2px 7px;font-size:0.72rem;">📋 Copiar</button>
+                   <button type="button" class="btn btn-sm" onclick="revokePreentrevistaToken(${t.id})" style="padding:2px 7px;font-size:0.72rem;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;">Revocar</button>`
+                : '';
+            return `
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.55rem 0.75rem;border:1px solid var(--border-color);border-radius:10px;background:var(--card-bg);flex-wrap:wrap;">
+                    <div style="min-width:0;">
+                        <div style="font-size:0.82rem;font-weight:700;color:var(--text-dark);">${pacLabel}</div>
+                        <div style="font-size:0.72rem;color:var(--text-muted);">Creado: ${fecha}${t.etiqueta_sugerida ? ' · 🏷️ ' + t.etiqueta_sugerida : ''}</div>
+                    </div>
+                    <div style="display:flex;align-items:center;gap:0.35rem;">
+                        <span style="font-size:0.7rem;font-weight:800;padding:2px 8px;border-radius:999px;${stColors}">${st}</span>
+                        ${actions}
+                    </div>
+                </div>`;
+        }).join('');
+    } catch (e) {
+        listEl.innerHTML = '<p class="text-danger" style="font-size:0.82rem;text-align:center;">Error al cargar historial.</p>';
+    }
+}
+
+async function revokePreentrevistaToken(tokenId) {
+    try {
+        const res = await fetch(`/api/admin/pre-entrevista/tokens/${tokenId}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Error revocando enlace');
+        if (typeof showToast === 'function') showToast('Enlace revocado.', 'success');
+        loadPreentrevistaTokensList();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error revocando enlace.', 'error');
+    }
+}
+
+async function loadPreentrevistaConfigForSettings() {
+    const listEl = document.getElementById('pe-cfg-fields-list');
+    if (listEl) listEl.innerHTML = '<p class="text-secondary" style="font-size:0.85rem;">Cargando configuración...</p>';
+    try {
+        const res = await fetch('/api/admin/pre-entrevista/config');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error cargando configuración');
+        _preentrevistaConfigState = data.config;
+
+        if (document.getElementById('pe-cfg-titulo')) document.getElementById('pe-cfg-titulo').value = _preentrevistaConfigState.titulo || '';
+        if (document.getElementById('pe-cfg-intro')) document.getElementById('pe-cfg-intro').value = _preentrevistaConfigState.intro || '';
+        if (document.getElementById('pe-cfg-consent-active')) document.getElementById('pe-cfg-consent-active').checked = !!_preentrevistaConfigState.consentimiento_activo;
+        if (document.getElementById('pe-cfg-consent-required')) document.getElementById('pe-cfg-consent-required').checked = !!_preentrevistaConfigState.consentimiento_obligatorio;
+        if (document.getElementById('pe-cfg-consent-text')) document.getElementById('pe-cfg-consent-text').value = _preentrevistaConfigState.consentimiento_texto || '';
+
+        renderPreentrevistaConfigFields();
+    } catch (err) {
+        if (listEl) listEl.innerHTML = `<p class="text-danger" style="font-size:0.85rem;">${err.message || 'Error al cargar campos.'}</p>`;
+    }
+}
+
+function renderPreentrevistaConfigFields() {
+    const listEl = document.getElementById('pe-cfg-fields-list');
+    if (!listEl || !_preentrevistaConfigState) return;
+    const secLabels = { personal: 'Datos Personales', clinico: 'Antecedentes', emergencia: 'Emergencia', adicional: 'Adicional' };
+    listEl.innerHTML = (_preentrevistaConfigState.campos || []).map((f, idx) => {
+        const safeLabel = String(f.label || '').replace(/"/g, '&quot;');
+        const safeHelp = String(f.help || '').replace(/"/g, '&quot;');
+        const delBtn = f.custom
+            ? `<button type="button" onclick="removeCustomPreentrevistaField(${idx})" title="Eliminar campo personalizado" style="border:1px solid #fecaca;background:#fef2f2;color:#dc2626;border-radius:6px;padding:3px 7px;font-size:0.74rem;cursor:pointer;">🗑️</button>`
+            : '';
+        return `
+            <div style="display:grid;grid-template-columns:auto 1.3fr 1.2fr auto auto auto;gap:0.5rem;align-items:center;padding:0.55rem 0.75rem;border:1px solid var(--border-color);border-radius:10px;background:var(--card-bg);">
+                <input type="checkbox" ${f.enabled ? 'checked' : ''} onchange="_preentrevistaConfigState.campos[${idx}].enabled = this.checked" title="Mostrar en pre-entrevista" style="width:16px;height:16px;accent-color:var(--primary-color);cursor:pointer;">
+                <input type="text" value="${safeLabel}" oninput="_preentrevistaConfigState.campos[${idx}].label = this.value" placeholder="Etiqueta del campo" style="padding:0.35rem 0.5rem;border:1px solid var(--border-color);border-radius:6px;font-size:0.82rem;font-weight:600;">
+                <input type="text" value="${safeHelp}" oninput="_preentrevistaConfigState.campos[${idx}].help = this.value" placeholder="Texto de ayuda (opcional)" style="padding:0.35rem 0.5rem;border:1px solid var(--border-color);border-radius:6px;font-size:0.78rem;color:var(--text-muted);">
+                <span style="font-size:0.7rem;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--bg-light);color:var(--text-muted);white-space:nowrap;">${secLabels[f.section] || f.section}</span>
+                <label style="display:inline-flex;align-items:center;gap:4px;font-size:0.74rem;font-weight:700;white-space:nowrap;cursor:pointer;">
+                    <input type="checkbox" ${f.required ? 'checked' : ''} onchange="_preentrevistaConfigState.campos[${idx}].required = this.checked" style="accent-color:var(--primary-color);"> Oblig.
+                </label>
+                <div>${delBtn}</div>
+            </div>`;
+    }).join('');
+}
+
+function addCustomPreentrevistaField() {
+    if (!_preentrevistaConfigState) return;
+    const label = document.getElementById('pe-new-field-label')?.value?.trim() || '';
+    const section = document.getElementById('pe-new-field-section')?.value || 'adicional';
+    const type = document.getElementById('pe-new-field-type')?.value || 'text';
+    const help = document.getElementById('pe-new-field-help')?.value?.trim() || '';
+    if (!label) {
+        if (typeof showToast === 'function') showToast('Escribe el nombre o pregunta del nuevo campo.', 'error');
+        return;
+    }
+    const key = 'custom_' + Date.now();
+    _preentrevistaConfigState.campos.push({
+        key, label, help, type, section, enabled: true, required: false, custom: true, options: []
+    });
+    document.getElementById('pe-new-field-label').value = '';
+    document.getElementById('pe-new-field-help').value = '';
+    renderPreentrevistaConfigFields();
+    if (typeof showToast === 'function') showToast('Campo añadido. Recuerda pulsar "Guardar Pre-entrevista".', 'success');
+}
+
+function removeCustomPreentrevistaField(idx) {
+    if (!_preentrevistaConfigState || !Array.isArray(_preentrevistaConfigState.campos)) return;
+    _preentrevistaConfigState.campos.splice(idx, 1);
+    renderPreentrevistaConfigFields();
+}
+
+async function savePreentrevistaConfigFromUI() {
+    if (!_preentrevistaConfigState) return;
+    const payload = {
+        titulo: document.getElementById('pe-cfg-titulo')?.value?.trim() || 'PRE-ENTREVISTA CLÍNICA',
+        intro: document.getElementById('pe-cfg-intro')?.value?.trim() || '',
+        consentimiento_activo: !!document.getElementById('pe-cfg-consent-active')?.checked,
+        consentimiento_obligatorio: !!document.getElementById('pe-cfg-consent-required')?.checked,
+        consentimiento_texto: document.getElementById('pe-cfg-consent-text')?.value?.trim() || '',
+        campos: _preentrevistaConfigState.campos || []
+    };
+    const statusEl = document.getElementById('pe-cfg-status');
+    try {
+        const res = await fetch('/api/admin/pre-entrevista/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+        _preentrevistaConfigState = data.config;
+        if (typeof showToast === 'function') showToast('✅ Configuración de Pre-entrevista guardada.', 'success');
+        if (statusEl) {
+            statusEl.textContent = '✅ Cambios guardados correctamente.';
+            statusEl.className = 'status-msg success mt-2';
+            setTimeout(() => statusEl.classList.add('hide'), 3000);
+        }
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al guardar.', 'error');
+    }
+}
+
 function switchSettingsTab(tabName) {
     const cleanRole = ((window.currentUser && (window.currentUser.role || window.currentUser.rol)) || sessionStorage.getItem('user_role') || sessionStorage.getItem('role') || '').toLowerCase();
     const cleanUser = ((window.currentUser && window.currentUser.username) || sessionStorage.getItem('username') || '').toLowerCase();
@@ -24381,7 +24628,7 @@ function switchSettingsTab(tabName) {
     }
 
     if (tabName === 'contrasena') tabName = 'password';
-    const tabs = ['perfil', 'apariencia', 'equipo', 'suscripcion', 'backup', 'google', 'whatsapp', 'horarios', 'pagos', 'firebase', 'enlaces', 'password', 'contrasena', 'terminos', 'soporte'];
+    const tabs = ['perfil', 'apariencia', 'equipo', 'suscripcion', 'backup', 'google', 'whatsapp', 'horarios', 'pagos', 'firebase', 'enlaces', 'password', 'contrasena', 'terminos', 'preentrevista', 'soporte'];
     tabs.forEach(t => {
         const btn = document.getElementById(`set-tab-${t}`);
         const card = document.getElementById(`set-card-${t}`);
@@ -24416,6 +24663,9 @@ function switchSettingsTab(tabName) {
 
     if (tabName === 'apariencia') {
         syncThemeCardsUI();
+    }
+    if (tabName === 'preentrevista') {
+        loadPreentrevistaConfigForSettings();
     }
 
     if (tabName !== 'whatsapp' && typeof waPollInterval !== 'undefined' && waPollInterval) {

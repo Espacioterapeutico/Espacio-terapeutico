@@ -1,0 +1,955 @@
+# -*- coding: utf-8 -*-
+"""
+Módulo de Pre-entrevista Clínica con Tokens de un Solo Uso (routes_preentrevista.py)
+Permite a cada psicólogo:
+- Personalizar los campos, texto introductorio y consentimiento informado de su pre-entrevista en Ajustes.
+- Generar enlaces con token único (con el nombre del psicólogo en el enlace y encabezado) desde Expedientes.
+- Recibir respuestas cifradas/seguras que crean o completan la Historia Clínica sin duplicados (verificación por cédula).
+"""
+
+import os
+import re
+import json
+import time
+import secrets
+import sqlite3
+import datetime
+import unicodedata
+from functools import wraps
+from flask import Blueprint, request, jsonify, session, g, render_template_string
+from werkzeug.security import generate_password_hash
+
+preentrevista_bp = Blueprint('preentrevista', __name__)
+
+
+def get_db():
+    db = getattr(g, '_database', None)
+    if db is None:
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        db_path = os.path.join(base_dir, 'clinica.db')
+        db = g._database = sqlite3.connect(db_path, timeout=30.0)
+        db.row_factory = sqlite3.Row
+    return db
+
+
+def login_required(f):
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session:
+            return jsonify({'error': 'No autorizado. Por favor inicia sesión.'}), 401
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+def ensure_preentrevista_schema(cursor, db=None):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS pre_entrevista_tokens (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            token TEXT UNIQUE NOT NULL,
+            psicologo_id INTEGER NOT NULL,
+            paciente_id INTEGER,
+            etiqueta_sugerida TEXT DEFAULT '',
+            nota_interna TEXT DEFAULT '',
+            estado TEXT DEFAULT 'Pendiente',
+            fecha_creacion TEXT,
+            fecha_expiracion TEXT,
+            fecha_completado TEXT
+        )
+    """)
+    try:
+        cursor.execute("PRAGMA table_info(usuarios)")
+        u_cols = [r[1] for r in cursor.fetchall()]
+        if 'pre_entrevista_config' not in u_cols:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN pre_entrevista_config TEXT")
+    except Exception:
+        pass
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        p_cols = [r[1] for r in cursor.fetchall()]
+        if 'pre_entrevista_extra' not in p_cols:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN pre_entrevista_extra TEXT")
+        if 'consentimiento_preentrevista_fecha' not in p_cols:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN consentimiento_preentrevista_fecha TEXT")
+        if 'etiqueta' not in p_cols:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
+    except Exception:
+        pass
+    if db is not None:
+        try:
+            db.commit()
+        except Exception:
+            pass
+
+
+DEFAULT_CONSENTIMIENTO_TEXTO = (
+    "Declaro que la información proporcionada en esta pre-entrevista es veraz y la comparto de manera "
+    "voluntaria con fines exclusivamente de evaluación y acompañamiento psicológico.\n\n"
+    "Comprendo que los datos suministrados serán tratados bajo estricto secreto profesional y confidencialidad, "
+    "resguardados dentro de mi historia clínica digital, y que únicamente podrán ser revelados en las excepciones "
+    "éticas y legales vigentes (riesgo inminente para mi integridad física o la de terceros, o requerimiento judicial).\n\n"
+    "Autorizo a {psicologo} a incorporar esta información en mi expediente clínico para la preparación y seguimiento "
+    "de mi proceso terapéutico."
+)
+
+DEFAULT_PREENTREVISTA_FIELDS = [
+    # Datos Personales (Cédula primero para evitar duplicados)
+    {"key": "cedula", "label": "Cédula / Documento de identidad", "help": "Si ya has agendado antes, al escribir tu cédula vincularemos tus respuestas a tu expediente sin duplicarlo.", "type": "text", "section": "personal", "enabled": True, "required": True, "custom": False},
+    {"key": "nombres", "label": "Nombres identitarios", "help": "", "type": "text", "section": "personal", "enabled": True, "required": True, "custom": False},
+    {"key": "apellidos", "label": "Apellidos", "help": "", "type": "text", "section": "personal", "enabled": True, "required": True, "custom": False},
+    {"key": "pronombre", "label": "Pronombre", "help": "Ej. Él, Ella, Elle", "type": "text", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "genero", "label": "Género", "help": "", "type": "text", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "fecha_nacimiento", "label": "Fecha de nacimiento", "help": "", "type": "date", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "edad", "label": "Edad", "help": "", "type": "number", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "lugar_nacimiento", "label": "Lugar de nacimiento", "help": "", "type": "text", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "residencia_actual", "label": "Lugar de residencia actual", "help": "País y ciudad", "type": "text", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "con_quien_reside", "label": "Con quién reside", "help": "", "type": "text", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "nivel_academico", "label": "Nivel académico", "help": "", "type": "text", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "ocupacion", "label": "Ocupación", "help": "", "type": "text", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "estado_civil", "label": "Estado civil / relacional", "help": "", "type": "text", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "telefono", "label": "Teléfono / WhatsApp", "help": "", "type": "text", "section": "personal", "enabled": True, "required": False, "custom": False},
+    {"key": "email", "label": "Correo electrónico", "help": "", "type": "email", "section": "personal", "enabled": True, "required": False, "custom": False},
+    # Antecedentes Médicos y Psicológicos
+    {"key": "antecedentes_medicos_familiares", "label": "Antecedentes médicos familiares", "help": "Enfermedades crónicas, condiciones, intervenciones médicas (especificar el parentesco)", "type": "textarea", "section": "clinico", "enabled": True, "required": False, "custom": False},
+    {"key": "antecedentes_medicos_personales", "label": "Antecedentes médicos personales", "help": "Enfermedades crónicas, condiciones, intervenciones médicas", "type": "textarea", "section": "clinico", "enabled": True, "required": False, "custom": False},
+    {"key": "antecedentes_psicologicos_familiares", "label": "Antecedentes psicológicos familiares", "help": "Condiciones, trastornos o enfermedades mentales", "type": "textarea", "section": "clinico", "enabled": True, "required": False, "custom": False},
+    {"key": "antecedentes_psicologicos_personales", "label": "Antecedentes psicológicos personales", "help": "Condiciones, trastornos o enfermedades mentales", "type": "textarea", "section": "clinico", "enabled": True, "required": False, "custom": False},
+    {"key": "asistencia_previa_psicologo", "label": "¿Has asistido al psicólogo con anterioridad?", "help": "", "type": "textarea", "section": "clinico", "enabled": True, "required": False, "custom": False},
+    {"key": "motivo_consulta", "label": "¿Qué deseas trabajar en consulta?", "help": "", "type": "textarea", "section": "clinico", "enabled": True, "required": False, "custom": False},
+    {"key": "expectativas", "label": "Expectativas", "help": "", "type": "textarea", "section": "clinico", "enabled": True, "required": False, "custom": False},
+    {"key": "farmacologia", "label": "¿Actualmente estás en tratamiento farmacológico?", "help": "Indica medicamento y dosis si aplica", "type": "textarea", "section": "clinico", "enabled": True, "required": False, "custom": False},
+    # Contacto de Emergencia
+    {"key": "contacto_emergencia_nombre", "label": "Contacto de emergencia", "help": "Nombre completo y teléfono", "type": "text", "section": "emergencia", "enabled": True, "required": False, "custom": False},
+    {"key": "contacto_emergencia_parentesco", "label": "Parentesco o vinculación", "help": "", "type": "text", "section": "emergencia", "enabled": True, "required": False, "custom": False},
+]
+
+STANDARD_PATIENT_COLUMNS = {f["key"] for f in DEFAULT_PREENTREVISTA_FIELDS}
+
+
+def get_default_preentrevista_config():
+    return {
+        "titulo": "PRE-ENTREVISTA CLÍNICA",
+        "intro": "A continuación te comparto esta pre-entrevista, la cual deberás llenar y enviar antes de tu primera sesión. Tus respuestas llegarán directamente a tu historia clínica de forma confidencial y segura.",
+        "consentimiento_activo": True,
+        "consentimiento_obligatorio": True,
+        "consentimiento_texto": DEFAULT_CONSENTIMIENTO_TEXTO,
+        "campos": [dict(f) for f in DEFAULT_PREENTREVISTA_FIELDS]
+    }
+
+
+def load_psych_preentrevista_config(cursor, psicologo_id):
+    default_cfg = get_default_preentrevista_config()
+    cursor.execute("SELECT pre_entrevista_config FROM usuarios WHERE id = ?", (psicologo_id,))
+    row = cursor.fetchone()
+    if not row or not row["pre_entrevista_config"]:
+        return default_cfg
+    try:
+        saved = json.loads(row["pre_entrevista_config"])
+        if not isinstance(saved, dict):
+            return default_cfg
+    except Exception:
+        return default_cfg
+
+    merged = {
+        "titulo": saved.get("titulo") or default_cfg["titulo"],
+        "intro": saved.get("intro") if saved.get("intro") is not None else default_cfg["intro"],
+        "consentimiento_activo": bool(saved.get("consentimiento_activo", True)),
+        "consentimiento_obligatorio": bool(saved.get("consentimiento_obligatorio", True)),
+        "consentimiento_texto": saved.get("consentimiento_texto") or default_cfg["consentimiento_texto"],
+        "campos": []
+    }
+    saved_fields = saved.get("campos") if isinstance(saved.get("campos"), list) else []
+    if saved_fields:
+        seen_keys = set()
+        for f in saved_fields:
+            if not isinstance(f, dict) or not f.get("key"):
+                continue
+            key = str(f["key"]).strip()
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            merged["campos"].append({
+                "key": key,
+                "label": str(f.get("label") or key).strip(),
+                "help": str(f.get("help") or "").strip(),
+                "type": str(f.get("type") or "text").strip(),
+                "section": str(f.get("section") or "personal").strip(),
+                "enabled": bool(f.get("enabled", True)),
+                "required": bool(f.get("required", False)),
+                "custom": bool(f.get("custom", key not in STANDARD_PATIENT_COLUMNS)),
+                "options": f.get("options") if isinstance(f.get("options"), list) else []
+            })
+        # Asegurar que ningún campo estándar nuevo falte
+        for df in DEFAULT_PREENTREVISTA_FIELDS:
+            if df["key"] not in seen_keys:
+                merged["campos"].append(dict(df))
+    else:
+        merged["campos"] = default_cfg["campos"]
+
+    return merged
+
+
+def slugify_psych_name(name_or_slug):
+    raw = str(name_or_slug or "profesional").strip().lower()
+    raw = re.sub(r'^psic\.', '', raw)
+    raw = ''.join(c for c in unicodedata.normalize('NFD', raw) if unicodedata.category(c) != 'Mn')
+    raw = re.sub(r'[^a-z0-9]+', '-', raw).strip('-')
+    return raw or "profesional"
+
+
+def get_psych_display_info(cursor, psicologo_id):
+    cursor.execute("""
+        SELECT id, nombre_completo, nomenclatura, slug, foto_perfil, foto_titulo
+        FROM usuarios WHERE id = ?
+    """, (psicologo_id,))
+    row = cursor.fetchone()
+    if not row:
+        return {
+            "id": psicologo_id,
+            "nombre": "Profesional de Psicología",
+            "nomenclatura": "Psicólogo Clínico",
+            "slug": "profesional",
+            "foto": "/static/logo.png"
+        }
+    u = dict(row)
+    nombre = (u.get("nombre_completo") or "Profesional de Psicología").strip()
+    nomen = (u.get("nomenclatura") or "Psicólogo Clínico").strip()
+    slug = slugify_psych_name(u.get("slug") or nombre)
+    foto = u.get("foto_perfil") or u.get("foto_titulo") or "/static/logo.png"
+    return {
+        "id": u["id"],
+        "nombre": nombre,
+        "nomenclatura": nomen,
+        "slug": slug,
+        "foto": foto
+    }
+
+
+def build_token_url(psych_slug, token):
+    host = request.host_url.rstrip('/')
+    return f"{host}/pre-entrevista/{psych_slug}/{token}"
+
+
+# =====================================================================
+# ENDPOINTS DE ADMINISTRACIÓN (PSICÓLOGO AUTENTICADO)
+# =====================================================================
+
+@preentrevista_bp.route('/api/admin/pre-entrevista/config', methods=['GET', 'POST'])
+@login_required
+def admin_preentrevista_config():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    if request.method == 'GET':
+        cfg = load_psych_preentrevista_config(cursor, psic_id)
+        psych = get_psych_display_info(cursor, psic_id)
+        return jsonify({"config": cfg, "psicologo": psych})
+
+    data = request.json or {}
+    cfg = {
+        "titulo": str(data.get("titulo") or "PRE-ENTREVISTA CLÍNICA").strip(),
+        "intro": str(data.get("intro") or "").strip(),
+        "consentimiento_activo": bool(data.get("consentimiento_activo", True)),
+        "consentimiento_obligatorio": bool(data.get("consentimiento_obligatorio", True)),
+        "consentimiento_texto": str(data.get("consentimiento_texto") or DEFAULT_CONSENTIMIENTO_TEXTO).strip(),
+        "campos": []
+    }
+    raw_fields = data.get("campos") if isinstance(data.get("campos"), list) else []
+    seen = set()
+    for f in raw_fields:
+        if not isinstance(f, dict):
+            continue
+        key = str(f.get("key") or "").strip()
+        if not key:
+            lbl = str(f.get("label") or "").strip()
+            if not lbl:
+                continue
+            key = f"custom_{slugify_psych_name(lbl).replace('-', '_')}_{int(time.time()) % 10000}"
+        if key in seen:
+            continue
+        seen.add(key)
+        ftype = str(f.get("type") or "text").strip()
+        if ftype not in ("text", "textarea", "number", "date", "email", "select"):
+            ftype = "text"
+        section = str(f.get("section") or "personal").strip()
+        if section not in ("personal", "clinico", "emergencia", "adicional"):
+            section = "adicional"
+        opts = []
+        if isinstance(f.get("options"), list):
+            opts = [str(o).strip() for o in f.get("options") if str(o).strip()]
+        elif isinstance(f.get("options"), str):
+            opts = [o.strip() for o in f.get("options").split(',') if o.strip()]
+
+        cfg["campos"].append({
+            "key": key,
+            "label": str(f.get("label") or key).strip(),
+            "help": str(f.get("help") or "").strip(),
+            "type": ftype,
+            "section": section,
+            "enabled": bool(f.get("enabled", True)),
+            "required": bool(f.get("required", False)),
+            "custom": key not in STANDARD_PATIENT_COLUMNS,
+            "options": opts
+        })
+
+    if not cfg["campos"]:
+        cfg["campos"] = [dict(f) for f in DEFAULT_PREENTREVISTA_FIELDS]
+
+    try:
+        cursor.execute(
+            "UPDATE usuarios SET pre_entrevista_config = ? WHERE id = ?",
+            (json.dumps(cfg, ensure_ascii=False), psic_id)
+        )
+        db.commit()
+        return jsonify({"success": "Configuración de pre-entrevista guardada.", "config": cfg})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@preentrevista_bp.route('/api/admin/pre-entrevista/tokens', methods=['GET', 'POST'])
+@login_required
+def admin_preentrevista_tokens():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+    psych = get_psych_display_info(cursor, psic_id)
+
+    if request.method == 'GET':
+        cursor.execute("""
+            SELECT t.*, p.nombres, p.apellidos, p.cedula
+            FROM pre_entrevista_tokens t
+            LEFT JOIN pacientes p ON t.paciente_id = p.id
+            WHERE t.psicologo_id = ?
+            ORDER BY t.id DESC
+            LIMIT 40
+        """, (psic_id,))
+        rows = []
+        now_iso = datetime.datetime.now().isoformat()
+        for r in cursor.fetchall():
+            d = dict(r)
+            if d.get("estado") == "Pendiente" and d.get("fecha_expiracion") and d["fecha_expiracion"] < now_iso:
+                d["estado"] = "Expirada"
+            d["url"] = build_token_url(psych["slug"], d["token"])
+            d["psicologo_nombre"] = psych["nombre"]
+            rows.append(d)
+        return jsonify({"tokens": rows, "psicologo": psych})
+
+    # POST: Crear nuevo token de un solo uso
+    data = request.json or {}
+    raw_pac_id = data.get("paciente_id")
+    paciente_id = None
+    if raw_pac_id not in (None, "", "null", 0, "0"):
+        try:
+            paciente_id = int(raw_pac_id)
+        except (TypeError, ValueError):
+            paciente_id = None
+
+    etiqueta_sugerida = str(data.get("etiqueta_sugerida") or "").strip()
+    nota_interna = str(data.get("nota_interna") or "").strip()
+    try:
+        dias_validez = int(data.get("dias_validez") or 7)
+        dias_validez = max(1, min(dias_validez, 30))
+    except (TypeError, ValueError):
+        dias_validez = 7
+
+    token = secrets.token_urlsafe(24)
+    now = datetime.datetime.now()
+    exp = now + datetime.timedelta(days=dias_validez)
+
+    try:
+        cursor.execute("""
+            INSERT INTO pre_entrevista_tokens (
+                token, psicologo_id, paciente_id, etiqueta_sugerida, nota_interna,
+                estado, fecha_creacion, fecha_expiracion
+            ) VALUES (?, ?, ?, ?, ?, 'Pendiente', ?, ?)
+        """, (token, psic_id, paciente_id, etiqueta_sugerida, nota_interna, now.isoformat(), exp.isoformat()))
+        db.commit()
+        token_id = cursor.lastrowid
+        url = build_token_url(psych["slug"], token)
+        wa_msg = (
+            f"Hola 👋 Te comparto el enlace confidencial para completar tu *Pre-entrevista* con *{psych['nombre']}* "
+            f"antes de nuestra primera sesión:\n\n{url}\n\n"
+            f"Este enlace es personal y de un solo uso para proteger tu privacidad."
+        )
+        return jsonify({
+            "success": True,
+            "id": token_id,
+            "token": token,
+            "url": url,
+            "psicologo_nombre": psych["nombre"],
+            "fecha_expiracion": exp.strftime("%Y-%m-%d"),
+            "whatsapp_message": wa_msg
+        })
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+@preentrevista_bp.route('/api/admin/pre-entrevista/tokens/<int:token_id>', methods=['DELETE'])
+@login_required
+def revoke_preentrevista_token(token_id):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+    cursor.execute("""
+        UPDATE pre_entrevista_tokens
+        SET estado = 'Revocada'
+        WHERE id = ? AND psicologo_id = ? AND estado = 'Pendiente'
+    """, (token_id, psic_id))
+    db.commit()
+    return jsonify({"success": True})
+
+
+# =====================================================================
+# ENDPOINTS PÚBLICOS (PACIENTE CON TOKEN)
+# =====================================================================
+
+def _get_valid_token_row(cursor, token):
+    cursor.execute("SELECT * FROM pre_entrevista_tokens WHERE token = ?", (token,))
+    row = cursor.fetchone()
+    if not row:
+        return None, "El enlace de pre-entrevista no existe o es inválido."
+    d = dict(row)
+    if d.get("estado") == "Completada":
+        return None, "Esta pre-entrevista ya fue completada y enviada de forma segura. El enlace ha sido cerrado por privacidad."
+    if d.get("estado") == "Revocada":
+        return None, "Este enlace fue desactivado por el profesional. Solicita un nuevo enlace si aún necesitas llenarla."
+    now_iso = datetime.datetime.now().isoformat()
+    if d.get("fecha_expiracion") and d["fecha_expiracion"] < now_iso:
+        return None, "Este enlace de pre-entrevista ha expirado. Por favor solicita un nuevo enlace a tu psicólogo."
+    return d, None
+
+
+@preentrevista_bp.route('/pre-entrevista/<token>', methods=['GET'])
+@preentrevista_bp.route('/pre-entrevista/<psych_slug>/<token>', methods=['GET'])
+def render_public_preentrevista_page(token, psych_slug=None):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    token_row, err_msg = _get_valid_token_row(cursor, token)
+
+    if err_msg:
+        return render_template_string(PUBLIC_ERROR_HTML, error_message=err_msg), 200
+
+    psic_id = token_row["psicologo_id"]
+    psych = get_psych_display_info(cursor, psic_id)
+    cfg = load_psych_preentrevista_config(cursor, psic_id)
+    consent_rendered = (cfg.get("consentimiento_texto") or DEFAULT_CONSENTIMIENTO_TEXTO).replace("{psicologo}", psych["nombre"])
+    linked_existing = bool(token_row.get("paciente_id"))
+
+    return render_template_string(
+        PUBLIC_PREENTREVISTA_HTML,
+        token=token,
+        psych=psych,
+        config_json=json.dumps(cfg, ensure_ascii=False),
+        titulo=cfg.get("titulo") or "PRE-ENTREVISTA CLÍNICA",
+        intro=cfg.get("intro") or "",
+        consent_active=bool(cfg.get("consentimiento_activo", True)),
+        consent_required=bool(cfg.get("consentimiento_obligatorio", True)),
+        consent_text=consent_rendered,
+        linked_existing=linked_existing
+    )
+
+
+@preentrevista_bp.route('/api/public/pre-entrevista/<token>/check-cedula', methods=['POST'])
+def public_check_cedula(token):
+    """Verifica de forma privada si ya existe un paciente con esa cédula para este psicólogo (no expone datos)."""
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    token_row, err_msg = _get_valid_token_row(cursor, token)
+    if err_msg:
+        return jsonify({"error": err_msg}), 400
+
+    data = request.json or {}
+    cedula = str(data.get("cedula") or "").strip()
+    if not cedula:
+        return jsonify({"exists": False})
+
+    psic_id = token_row["psicologo_id"]
+    clean_digits = re.sub(r'[^a-zA-Z0-9]', '', cedula).lower()
+    cursor.execute("""
+        SELECT id, cedula FROM pacientes
+        WHERE (psicologo_id = ? OR psicologo_id IS NULL)
+          AND (fecha_baja IS NULL OR fecha_baja = '')
+          AND cedula IS NOT NULL AND TRIM(cedula) != ''
+    """, (psic_id,))
+    found = False
+    for r in cursor.fetchall():
+        c_val = re.sub(r'[^a-zA-Z0-9]', '', str(r["cedula"] or '')).lower()
+        if c_val and c_val == clean_digits:
+            found = True
+            break
+    return jsonify({"exists": found})
+
+
+@preentrevista_bp.route('/api/public/pre-entrevista/<token>/submit', methods=['POST'])
+def public_submit_preentrevista(token):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    token_row, err_msg = _get_valid_token_row(cursor, token)
+    if err_msg:
+        return jsonify({"error": err_msg}), 400
+
+    psic_id = token_row["psicologo_id"]
+    cfg = load_psych_preentrevista_config(cursor, psic_id)
+    data = request.json or {}
+    answers = data.get("answers") if isinstance(data.get("answers"), dict) else {}
+    consent_accepted = bool(data.get("consent_accepted", False))
+
+    if cfg.get("consentimiento_activo") and cfg.get("consentimiento_obligatorio") and not consent_accepted:
+        return jsonify({"error": "Debes aceptar el consentimiento informado para enviar tu pre-entrevista."}), 400
+
+    # Buscar si ya existe un paciente (por token vinculado o por cédula)
+    existing_patient = None
+    if token_row.get("paciente_id"):
+        cursor.execute("SELECT * FROM pacientes WHERE id = ? AND (psicologo_id = ? OR psicologo_id IS NULL)", (token_row["paciente_id"], psic_id))
+        row = cursor.fetchone()
+        if row:
+            existing_patient = dict(row)
+
+    cedula_raw = str(answers.get("cedula") or "").strip()
+    if not existing_patient and cedula_raw:
+        clean_digits = re.sub(r'[^a-zA-Z0-9]', '', cedula_raw).lower()
+        cursor.execute("""
+            SELECT * FROM pacientes
+            WHERE (psicologo_id = ? OR psicologo_id IS NULL)
+              AND (fecha_baja IS NULL OR fecha_baja = '')
+              AND cedula IS NOT NULL AND TRIM(cedula) != ''
+        """, (psic_id,))
+        for r in cursor.fetchall():
+            c_val = re.sub(r'[^a-zA-Z0-9]', '', str(r["cedula"] or '')).lower()
+            if c_val and c_val == clean_digits:
+                existing_patient = dict(r)
+                break
+
+    # Validar campos requeridos (si ya existe el paciente, solo exigir si no tiene dato previo)
+    for f in cfg.get("campos", []):
+        if not f.get("enabled") or not f.get("required"):
+            continue
+        k = f["key"]
+        val = str(answers.get(k) or "").strip()
+        if not val:
+            if existing_patient and k in existing_patient and str(existing_patient.get(k) or "").strip():
+                continue
+            return jsonify({"error": f"Por favor completa el campo obligatorio: {f.get('label', k)}"}), 400
+
+    # Separar respuestas estándar y personalizadas
+    std_updates = {}
+    custom_answers = []
+    for f in cfg.get("campos", []):
+        if not f.get("enabled"):
+            continue
+        k = f["key"]
+        val = str(answers.get(k) or "").strip()
+        if k in STANDARD_PATIENT_COLUMNS:
+            if val:
+                std_updates[k] = val
+        else:
+            if val:
+                custom_answers.append({"key": k, "label": f.get("label", k), "value": val})
+
+    now_iso = datetime.datetime.now().isoformat()
+    etiqueta_sug = (token_row.get("etiqueta_sugerida") or "").strip()
+
+    try:
+        if existing_patient:
+            patient_id = existing_patient["id"]
+            # Mezclar respuestas personalizadas previas
+            prev_extra = []
+            if existing_patient.get("pre_entrevista_extra"):
+                try:
+                    prev_extra = json.loads(existing_patient["pre_entrevista_extra"])
+                    if not isinstance(prev_extra, list):
+                        prev_extra = []
+                except Exception:
+                    prev_extra = []
+            extra_by_key = {item.get("key") or item.get("label"): item for item in prev_extra if isinstance(item, dict)}
+            for item in custom_answers:
+                extra_by_key[item["key"]] = item
+            merged_extra = list(extra_by_key.values())
+
+            set_clauses = []
+            params = []
+            for col, val in std_updates.items():
+                if col == "edad":
+                    try:
+                        val = int(val)
+                    except (TypeError, ValueError):
+                        continue
+                set_clauses.append(f"{col} = ?")
+                params.append(val)
+
+            if etiqueta_sug and not (existing_patient.get("etiqueta") or "").strip():
+                set_clauses.append("etiqueta = ?")
+                params.append(etiqueta_sug)
+
+            if merged_extra:
+                set_clauses.append("pre_entrevista_extra = ?")
+                params.append(json.dumps(merged_extra, ensure_ascii=False))
+
+            if consent_accepted:
+                set_clauses.append("consentimiento_preentrevista_fecha = ?")
+                params.append(now_iso)
+                set_clauses.append("terminos_aceptados = 1")
+                set_clauses.append("fecha_aceptacion_terminos = COALESCE(fecha_aceptacion_terminos, ?)")
+                params.append(now_iso)
+
+            if set_clauses:
+                params.append(patient_id)
+                cursor.execute(f"UPDATE pacientes SET {', '.join(set_clauses)} WHERE id = ?", tuple(params))
+
+            pac_nombre_final = f"{std_updates.get('nombres') or existing_patient.get('nombres') or ''} {std_updates.get('apellidos') or existing_patient.get('apellidos') or ''}".strip()
+        else:
+            nombres = std_updates.get("nombres", "").strip()
+            apellidos = std_updates.get("apellidos", "").strip()
+            if not nombres or not apellidos:
+                return jsonify({"error": "Nombres y Apellidos son obligatorios para crear tu ficha."}), 400
+
+            cedula_final = std_updates.get("cedula") or None
+            if cedula_final:
+                base_username = cedula_final
+                cursor.execute("SELECT id FROM pacientes WHERE username = ?", (base_username,))
+                if cursor.fetchone() is not None:
+                    base_username = f"{cedula_final}_{psic_id}"
+                username = base_username
+                password_hash = generate_password_hash(cedula_final)
+            else:
+                username = f"user_{int(time.time())}_{psic_id}"
+                password_hash = ""
+
+            edad_val = None
+            if std_updates.get("edad"):
+                try:
+                    edad_val = int(std_updates["edad"])
+                except (TypeError, ValueError):
+                    edad_val = None
+
+            cursor.execute("""
+                INSERT INTO pacientes (
+                    nombres, apellidos, cedula, pronombre, genero, edad,
+                    lugar_nacimiento, fecha_nacimiento, residencia_actual,
+                    con_quien_reside, nivel_academico, ocupacion, estado_civil,
+                    telefono, email,
+                    antecedentes_medicos_familiares, antecedentes_medicos_personales,
+                    antecedentes_psicologicos_familiares, antecedentes_psicologicos_personales,
+                    asistencia_previa_psicologo, motivo_consulta, expectativas, farmacologia,
+                    contacto_emergencia_nombre, contacto_emergencia_parentesco,
+                    etiqueta, pre_entrevista_extra,
+                    terminos_aceptados, fecha_aceptacion_terminos, consentimiento_preentrevista_fecha,
+                    username, password_hash, psicologo_id, estado
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Activo')
+            """, (
+                nombres, apellidos, cedula_final,
+                std_updates.get("pronombre"), std_updates.get("genero"), edad_val,
+                std_updates.get("lugar_nacimiento"), std_updates.get("fecha_nacimiento"), std_updates.get("residencia_actual"),
+                std_updates.get("con_quien_reside"), std_updates.get("nivel_academico"), std_updates.get("ocupacion"), std_updates.get("estado_civil"),
+                std_updates.get("telefono"), std_updates.get("email"),
+                std_updates.get("antecedentes_medicos_familiares"), std_updates.get("antecedentes_medicos_personales"),
+                std_updates.get("antecedentes_psicologicos_familiares"), std_updates.get("antecedentes_psicologicos_personales"),
+                std_updates.get("asistencia_previa_psicologo"), std_updates.get("motivo_consulta"), std_updates.get("expectativas"), std_updates.get("farmacologia"),
+                std_updates.get("contacto_emergencia_nombre"), std_updates.get("contacto_emergencia_parentesco"),
+                etiqueta_sug,
+                json.dumps(custom_answers, ensure_ascii=False) if custom_answers else None,
+                1 if consent_accepted else 0,
+                now_iso if consent_accepted else None,
+                now_iso if consent_accepted else None,
+                username, password_hash, psic_id
+            ))
+            patient_id = cursor.lastrowid
+            pac_nombre_final = f"{nombres} {apellidos}".strip()
+
+        # Marcar token como completado (un solo uso)
+        cursor.execute("""
+            UPDATE pre_entrevista_tokens
+            SET estado = 'Completada', paciente_id = ?, fecha_completado = ?
+            WHERE id = ?
+        """, (patient_id, now_iso, token_row["id"]))
+        db.commit()
+
+        # Notificar al psicólogo en segundo plano si la función existe
+        try:
+            from app import notify_psychologist
+            notify_psychologist(
+                psic_id,
+                "📝 Pre-entrevista completada",
+                f"{pac_nombre_final} completó su pre-entrevista clínica y su historia ya fue actualizada.",
+                tipo="preentrevista"
+            )
+        except Exception:
+            pass
+
+        return jsonify({
+            "success": True,
+            "updated_existing": bool(existing_patient),
+            "message": "¡Gracias! Tu pre-entrevista fue enviada de forma confidencial y tu historia clínica ya quedó actualizada."
+        })
+    except Exception as e:
+        return jsonify({"error": f"No se pudo guardar la pre-entrevista: {str(e)}"}), 500
+
+
+# =====================================================================
+# PLANTILLAS HTML PÚBLICAS (STANDALONE, MOBILE-FIRST)
+# =====================================================================
+
+PUBLIC_ERROR_HTML = """<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pre-entrevista Clínica — Espacio Terapéutico</title>
+    <style>
+        body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem; }
+        .card { max-width: 460px; width: 100%; background: #ffffff; border-radius: 20px; padding: 2rem; text-align: center; box-shadow: 0 12px 32px rgba(15,23,42,0.08); border: 1px solid #e2e8f0; }
+        .icon { font-size: 2.5rem; margin-bottom: 0.75rem; }
+        h1 { font-size: 1.25rem; margin: 0 0 0.65rem 0; color: #702e5e; }
+        p { font-size: 0.94rem; color: #475569; line-height: 1.55; margin: 0; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <div class="icon">🔒</div>
+        <h1>Enlace no disponible</h1>
+        <p>{{ error_message }}</p>
+    </div>
+</body>
+</html>
+"""
+
+PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ titulo }} — {{ psych.nombre }}</title>
+    <style>
+        :root { --primary: #702e5e; --primary-soft: #faf4f8; --border: #e2e8f0; --text: #0f172a; --muted: #64748b; }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: linear-gradient(180deg, #faf4f8 0%, #f8fafc 300px); color: var(--text); padding: 1.25rem 0.9rem 3rem; }
+        .container { max-width: 720px; margin: 0 auto; }
+        .psych-header { background: #ffffff; border: 1px solid var(--border); border-radius: 20px; padding: 1.25rem 1.4rem; display: flex; align-items: center; gap: 1rem; box-shadow: 0 8px 24px rgba(15,23,42,0.05); margin-bottom: 1rem; }
+        .psych-avatar { width: 64px; height: 64px; border-radius: 16px; object-fit: cover; border: 2px solid #f3e0ed; flex-shrink: 0; background: #faf4f8; }
+        .psych-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-weight: 700; color: var(--primary); background: var(--primary-soft); padding: 3px 10px; border-radius: 999px; margin-bottom: 0.25rem; }
+        .psych-name { margin: 0; font-size: 1.15rem; font-weight: 800; color: var(--text); }
+        .psych-role { margin: 0.1rem 0 0 0; font-size: 0.84rem; color: var(--muted); font-weight: 600; }
+        .card { background: #ffffff; border: 1px solid var(--border); border-radius: 20px; padding: 1.4rem; box-shadow: 0 8px 24px rgba(15,23,42,0.04); margin-bottom: 1rem; }
+        .title { margin: 0 0 0.45rem 0; font-size: 1.3rem; font-weight: 800; color: var(--primary); }
+        .intro { margin: 0; font-size: 0.92rem; color: #334155; line-height: 1.55; white-space: pre-line; }
+        .section-title { margin: 0 0 0.9rem 0; font-size: 1rem; font-weight: 800; color: var(--primary); padding-bottom: 0.5rem; border-bottom: 1.5px solid #f3e0ed; display: flex; align-items: center; gap: 0.45rem; }
+        .field-group { margin-bottom: 0.95rem; }
+        .field-label { display: block; font-size: 0.86rem; font-weight: 700; color: #1e293b; margin-bottom: 0.3rem; }
+        .req { color: #dc2626; margin-left: 2px; }
+        .field-help { font-size: 0.76rem; color: var(--muted); margin: -0.15rem 0 0.35rem 0; font-style: italic; }
+        input[type="text"], input[type="number"], input[type="date"], input[type="email"], select, textarea {
+            width: 100%; padding: 0.65rem 0.8rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.92rem; font-family: inherit; color: var(--text); background: #ffffff; transition: border-color 0.15s;
+        }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(112,46,94,0.1); }
+        textarea { min-height: 82px; resize: vertical; }
+        .cedula-banner { margin-top: 0.55rem; padding: 0.65rem 0.85rem; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 0.82rem; font-weight: 600; display: none; line-height: 1.45; }
+        .consent-box { background: #faf8fc; border: 1.5px solid #e9d5ff; border-radius: 14px; padding: 1rem 1.1rem; }
+        .consent-text { font-size: 0.84rem; color: #334155; line-height: 1.55; white-space: pre-line; margin-bottom: 0.85rem; }
+        .consent-check { display: flex; align-items: flex-start; gap: 0.6rem; cursor: pointer; font-size: 0.86rem; font-weight: 700; color: #1e293b; }
+        .consent-check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--primary); flex-shrink: 0; }
+        .submit-btn { width: 100%; padding: 0.9rem 1.4rem; border: none; border-radius: 12px; background: linear-gradient(135deg, #702e5e, #984b80); color: #ffffff; font-size: 1rem; font-weight: 800; cursor: pointer; box-shadow: 0 8px 20px rgba(112,46,94,0.28); transition: transform 0.12s, opacity 0.12s; }
+        .submit-btn:hover { opacity: 0.95; }
+        .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+        .err-box { display: none; margin-bottom: 1rem; padding: 0.75rem 1rem; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.86rem; font-weight: 600; }
+        .success-card { display: none; text-align: center; padding: 2.2rem 1.5rem; }
+        .success-card .check { font-size: 3rem; margin-bottom: 0.75rem; }
+        .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75rem; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="psych-header">
+            <img src="{{ psych.foto }}" alt="{{ psych.nombre }}" class="psych-avatar" onerror="this.src='/static/logo.png'">
+            <div>
+                <div class="psych-badge">🔒 Enlace confidencial de un solo uso</div>
+                <h2 class="psych-name">{{ psych.nombre }}</h2>
+                <p class="psych-role">{{ psych.nomenclatura }}</p>
+            </div>
+        </div>
+
+        <div id="form-wrapper">
+            <div class="card">
+                <h1 class="title">{{ titulo }}</h1>
+                {% if intro %}<p class="intro">{{ intro }}</p>{% endif %}
+            </div>
+
+            <form id="preentrevista-form">
+                <div id="dynamic-sections"></div>
+
+                {% if consent_active %}
+                <div class="card">
+                    <h3 class="section-title">📜 Consentimiento Informado y Confidencialidad</h3>
+                    <div class="consent-box">
+                        <div class="consent-text">{{ consent_text }}</div>
+                        <label class="consent-check">
+                            <input type="checkbox" id="consent-checkbox" {% if consent_required %}required{% endif %}>
+                            <span>He leído y acepto el consentimiento informado y el tratamiento confidencial de mis datos.</span>
+                        </label>
+                    </div>
+                </div>
+                {% endif %}
+
+                <div id="form-error" class="err-box"></div>
+                <button type="submit" id="submit-btn" class="submit-btn">🔒 Enviar Pre-entrevista Confidencial</button>
+            </form>
+        </div>
+
+        <div id="success-wrapper" class="card success-card">
+            <div class="check">✅</div>
+            <h2 style="margin:0 0 0.5rem 0; color:#065f46;">¡Pre-entrevista enviada con éxito!</h2>
+            <p id="success-message" style="color:#334155; font-size:0.95rem; line-height:1.55; max-width:480px; margin:0 auto;">
+                Tus respuestas se guardaron de forma segura y confidencial en tu historia clínica con <strong>{{ psych.nombre }}</strong>. Este enlace ya ha sido cerrado por seguridad.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        const TOKEN = {{ token|tojson }};
+        const CONFIG = {{ config_json|safe }};
+        const PSYCH_NAME = {{ psych.nombre|tojson }};
+        let EXISTING_PATIENT_FOUND = {{ 'true' if linked_existing else 'false' }};
+
+        const SECTION_META = {
+            personal: { title: '👤 Datos Personales' },
+            clinico: { title: '🩺 Antecedentes Médicos y Psicológicos' },
+            emergencia: { title: '🚨 Contacto de Emergencia' },
+            adicional: { title: '📝 Información Adicional' }
+        };
+
+        function escapeHtml(str) {
+            return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+        }
+
+        function renderForm() {
+            const root = document.getElementById('dynamic-sections');
+            const enabledFields = (CONFIG.campos || []).filter(f => f.enabled);
+            const grouped = { personal: [], clinico: [], emergencia: [], adicional: [] };
+            enabledFields.forEach(f => {
+                const sec = grouped[f.section] ? f.section : 'adicional';
+                grouped[sec].push(f);
+            });
+
+            let html = '';
+            ['personal', 'clinico', 'emergencia', 'adicional'].forEach(secKey => {
+                const list = grouped[secKey];
+                if (!list || list.length === 0) return;
+                html += `<div class="card"><h3 class="section-title">${SECTION_META[secKey].title}</h3>`;
+                list.forEach(f => {
+                    const id = `fld_${f.key}`;
+                    const reqMark = f.required ? '<span class="req">*</span>' : '';
+                    const reqAttr = (f.required && !EXISTING_PATIENT_FOUND) ? 'required' : '';
+                    const helpHtml = f.help ? `<div class="field-help">${escapeHtml(f.help)}</div>` : '';
+                    let inputHtml = '';
+                    if (f.type === 'textarea') {
+                        inputHtml = `<textarea id="${id}" name="${escapeHtml(f.key)}" ${reqAttr}></textarea>`;
+                    } else if (f.type === 'select' && Array.isArray(f.options) && f.options.length > 0) {
+                        inputHtml = `<select id="${id}" name="${escapeHtml(f.key)}" ${reqAttr}><option value="">Seleccionar...</option>${f.options.map(o => `<option value="${escapeHtml(o)}">${escapeHtml(o)}</option>`).join('')}</select>`;
+                    } else {
+                        const t = ['number','date','email'].includes(f.type) ? f.type : 'text';
+                        inputHtml = `<input type="${t}" id="${id}" name="${escapeHtml(f.key)}" ${reqAttr}>`;
+                    }
+                    const cedulaExtra = f.key === 'cedula'
+                        ? `<div id="cedula-found-banner" class="cedula-banner">✅ Ya encontramos tu registro previo con ${escapeHtml(PSYCH_NAME)}. Completa o actualiza los campos que necesites; los campos que dejes en blanco conservarán la información que ya teníamos guardada.</div>`
+                        : '';
+                    html += `<div class="field-group"><label class="field-label" for="${id}">${escapeHtml(f.label)}${reqMark}</label>${helpHtml}${inputHtml}${cedulaExtra}</div>`;
+                });
+                html += `</div>`;
+            });
+            root.innerHTML = html;
+
+            if (EXISTING_PATIENT_FOUND) {
+                const banner = document.getElementById('cedula-found-banner');
+                if (banner) banner.style.display = 'block';
+            }
+
+            // Verificar cédula al salir del campo para evitar duplicados
+            const cedInput = document.getElementById('fld_cedula');
+            if (cedInput) {
+                let lastChecked = '';
+                const checkCed = async () => {
+                    const val = cedInput.value.trim();
+                    if (!val || val === lastChecked || val.length < 4) return;
+                    lastChecked = val;
+                    try {
+                        const res = await fetch(`/api/public/pre-entrevista/${encodeURIComponent(TOKEN)}/check-cedula`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ cedula: val })
+                        });
+                        const data = await res.json();
+                        const banner = document.getElementById('cedula-found-banner');
+                        if (data && data.exists) {
+                            EXISTING_PATIENT_FOUND = true;
+                            if (banner) banner.style.display = 'block';
+                            // Al actualizar expediente existente, permitir dejar campos en blanco
+                            document.querySelectorAll('#dynamic-sections [required]').forEach(el => {
+                                if (el.id !== 'fld_cedula') el.removeAttribute('required');
+                            });
+                        }
+                    } catch (e) {}
+                };
+                cedInput.addEventListener('blur', checkCed);
+            }
+
+            // Autocalcular edad al seleccionar fecha de nacimiento
+            const dobInput = document.getElementById('fld_fecha_nacimiento');
+            const ageInput = document.getElementById('fld_edad');
+            if (dobInput && ageInput) {
+                dobInput.addEventListener('change', () => {
+                    if (!dobInput.value) return;
+                    const dob = new Date(dobInput.value + 'T00:00:00');
+                    const now = new Date();
+                    let age = now.getFullYear() - dob.getFullYear();
+                    const m = now.getMonth() - dob.getMonth();
+                    if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) age--;
+                    if (age >= 0 && age < 130) ageInput.value = age;
+                });
+            }
+        }
+
+        document.getElementById('preentrevista-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errBox = document.getElementById('form-error');
+            const btn = document.getElementById('submit-btn');
+            errBox.style.display = 'none';
+
+            const answers = {};
+            (CONFIG.campos || []).filter(f => f.enabled).forEach(f => {
+                const el = document.getElementById(`fld_${f.key}`);
+                if (el) answers[f.key] = el.value.trim();
+            });
+            const consentEl = document.getElementById('consent-checkbox');
+            const consentAccepted = consentEl ? consentEl.checked : false;
+
+            btn.disabled = true;
+            btn.textContent = 'Enviando de forma segura...';
+            try {
+                const res = await fetch(`/api/public/pre-entrevista/${encodeURIComponent(TOKEN)}/submit`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ answers, consent_accepted: consentAccepted })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'No se pudo enviar la pre-entrevista.');
+                document.getElementById('form-wrapper').style.display = 'none';
+                document.getElementById('success-wrapper').style.display = 'block';
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            } catch (err) {
+                errBox.textContent = err.message || 'Ocurrió un error al enviar.';
+                errBox.style.display = 'block';
+                btn.disabled = false;
+                btn.textContent = '🔒 Enviar Pre-entrevista Confidencial';
+            }
+        });
+
+        renderForm();
+    </script>
+</body>
+</html>
+"""
