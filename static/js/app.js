@@ -43613,6 +43613,10 @@ async function loadTalleresView() {
 function renderTalleresList() {
     const box = document.getElementById('talleres-list-container');
     if (!box) return;
+    const headerNewBtn = document.getElementById('btn-talleres-nueva-header');
+    if (headerNewBtn) {
+        headerNewBtn.classList.toggle('hide', _allTalleresCache.length === 0);
+    }
     if (!_allTalleresCache.length) {
         box.innerHTML = `
             <div class="card" style="grid-column:1/-1;text-align:center;padding:2.5rem 1.5rem;border:1.5px dashed var(--border-color);border-radius:14px;background:var(--card-bg);">
