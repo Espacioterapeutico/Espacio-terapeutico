@@ -22314,6 +22314,10 @@ async function openPatientSessionHistoryModal() {
                         <p class="text-secondary" style="font-size: 0.9rem; margin: 0; white-space: pre-wrap; line-height: 1.45;">${s.recursos_entregados}</p>
                     </div>` : ''}
                     ${attachmentHtml}
+                    ${s.psicologo_nombre ? `
+                    <div class="mt-3 pt-2" style="border-top: 1px solid rgba(0,0,0,0.06); display: flex; justify-content: flex-end; align-items: center; gap: 0.35rem; font-size: 0.78rem; color: var(--text-muted); font-style: italic;">
+                        <span>Atendido por <strong style="font-style: normal; color: var(--text-dark);">${s.psicologo_nombre.replace(/</g, '&lt;')}</strong></span>
+                    </div>` : ''}
                 </div>
             `;
             body.appendChild(card);

@@ -186,6 +186,36 @@ def clean_digits_only(s):
         return ""
     return re.sub(r'\D', '', str(s))
 
+def _get_patient_sibling_ids(cursor, patient_id):
+    """Retorna todos los IDs activos de expedientes que pertenecen a la misma persona (misma cédula) con distintos psicólogos."""
+    ids = [int(patient_id)]
+    try:
+        cursor.execute("SELECT cedula FROM pacientes WHERE id = ?", (patient_id,))
+        row = cursor.fetchone()
+        ced = (row['cedula'] if row else '') or ''
+        digits = clean_digits_only(ced)
+        if len(digits) >= 5:
+            cursor.execute("""
+                SELECT id FROM pacientes
+                WHERE (estado IS NULL OR estado != 'Archivado')
+                  AND REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(cedula, ''), 'V-', ''), 'E-', ''), 'v-', ''), '.', ''), ' ', '') = ?
+            """, (digits,))
+            for r in cursor.fetchall():
+                rid = int(r['id'])
+                if rid not in ids:
+                    ids.append(rid)
+    except Exception:
+        pass
+    return ids
+
+def _format_psych_signature(nombres, apellidos):
+    full = f"{nombres or ''} {apellidos or ''}".strip()
+    if not full:
+        return ''
+    if full.lower().startswith(('psic.', 'psic ', 'lic.', 'dr.', 'dra.')):
+        return full
+    return f"Psic. {full}"
+
 def decrypt_clinical_text(txt):
     if not txt:
         return ""
@@ -2392,29 +2422,34 @@ def get_patient_portal_data_dict(patient_id):
     if not metodos:
         metodos = "Contacta a tu psicólogo para conocer los métodos de pago disponibles."
 
-    # 1. Citas próximas activas del consultante (individuales privadas + citas en pareja de ambos integrantes)
+    # 1. Citas próximas activas del consultante (individuales privadas + citas en pareja, incluyendo múltiples especialistas por cédula)
     try:
         from routes_parejas import ensure_parejas_schema
         ensure_parejas_schema(cursor, db)
     except Exception:
         pass
 
+    sibling_ids = _get_patient_sibling_ids(cursor, patient_id)
+    ph = ','.join(['?'] * len(sibling_ids))
+
     today_str = datetime.now().strftime("%Y-%m-%d")
     now_time_str = datetime.now().strftime("%H:%M")
 
-    cursor.execute("""
+    cursor.execute(f"""
         SELECT af.id, af.fecha, af.hora, af.tipo_consulta, af.confirmada, af.estado_pago, af.referencia,
-               af.pareja_id, pr.nombre_pareja
+               af.pareja_id, pr.nombre_pareja, u.nombres AS psic_nombres, u.apellidos AS psic_apellidos
         FROM agenda_finanzas af
+        LEFT JOIN pacientes pac ON af.paciente_id = pac.id
         LEFT JOIN parejas pr ON af.pareja_id = pr.id
+        LEFT JOIN usuarios u ON COALESCE(pr.psicologo_id, pac.psicologo_id) = u.id
         WHERE (
-            (af.paciente_id = ? AND (af.pareja_id IS NULL OR af.pareja_id = 0))
-            OR (af.pareja_id IS NOT NULL AND af.pareja_id > 0 AND (pr.paciente_1_id = ? OR pr.paciente_2_id = ?))
+            (af.paciente_id IN ({ph}) AND (af.pareja_id IS NULL OR af.pareja_id = 0))
+            OR (af.pareja_id IS NOT NULL AND af.pareja_id > 0 AND (pr.paciente_1_id IN ({ph}) OR pr.paciente_2_id IN ({ph})))
         )
           AND (af.fecha > ? OR (af.fecha = ? AND af.hora >= ?))
           AND (af.estado_pago IS NULL OR (af.estado_pago NOT LIKE 'Cancelada%' AND af.estado_pago != 'Reprogramada'))
         ORDER BY af.fecha ASC, af.hora ASC
-    """, (patient_id, patient_id, patient_id, today_str, today_str, now_time_str))
+    """, tuple(sibling_ids) * 3 + (today_str, today_str, now_time_str))
     
     citas_rows = cursor.fetchall()
     proximas_citas = []
@@ -2445,18 +2480,21 @@ def get_patient_portal_data_dict(patient_id):
         proximas_citas.append(c_dict)
 
     # 2. Resumen de la última sesión evolucionada del consultante (individual privada o sesión de pareja compartida)
-    cursor.execute("""
+    cursor.execute(f"""
         SELECT s.resumen_paciente, s.anotaciones_proxima, s.tareas_asignadas, s.recursos_entregados,
-               s.archivo_adjunto, s.pareja_id, pr.nombre_pareja
+               s.archivo_adjunto, s.pareja_id, pr.nombre_pareja,
+               u.nombres AS psic_nombres, u.apellidos AS psic_apellidos
         FROM sesiones s
+        LEFT JOIN pacientes pac ON s.paciente_id = pac.id
         LEFT JOIN parejas pr ON s.pareja_id = pr.id
+        LEFT JOIN usuarios u ON COALESCE(pr.psicologo_id, pac.psicologo_id) = u.id
         WHERE (
-            (s.paciente_id = ? AND (s.pareja_id IS NULL OR s.pareja_id = 0))
-            OR (s.pareja_id IS NOT NULL AND s.pareja_id > 0 AND (pr.paciente_1_id = ? OR pr.paciente_2_id = ?))
+            (s.paciente_id IN ({ph}) AND (s.pareja_id IS NULL OR s.pareja_id = 0))
+            OR (s.pareja_id IS NOT NULL AND s.pareja_id > 0 AND (pr.paciente_1_id IN ({ph}) OR pr.paciente_2_id IN ({ph})))
         )
           AND (s.estado IS NULL OR s.estado != 'Cancelada')
         ORDER BY s.fecha DESC, s.id DESC LIMIT 1
-    """, (patient_id, patient_id, patient_id))
+    """, tuple(sibling_ids) * 3)
     s_row = cursor.fetchone()
     compartido = {}
     if s_row:
@@ -2467,7 +2505,8 @@ def get_patient_portal_data_dict(patient_id):
             'recursos_entregados': decrypt_clinical_text(s_row['recursos_entregados']) or '',
             'archivo_adjunto': s_row['archivo_adjunto'] or '',
             'es_pareja': bool(s_row['pareja_id']),
-            'nombre_pareja': s_row['nombre_pareja'] or ''
+            'nombre_pareja': s_row['nombre_pareja'] or '',
+            'psicologo_nombre': _format_psych_signature(s_row['psic_nombres'], s_row['psic_apellidos'])
         }
 
     # 3. Resumen financiero (prepagadas y deudas)
@@ -2900,19 +2939,24 @@ def get_patient_session_history():
         ensure_parejas_schema(cursor, db)
     except Exception:
         pass
-    cursor.execute("""
+    sibling_ids = _get_patient_sibling_ids(cursor, patient_id)
+    ph = ','.join(['?'] * len(sibling_ids))
+    cursor.execute(f"""
         SELECT s.id, s.fecha, s.modalidad, s.resumen_paciente, s.tareas_asignadas,
                s.recursos_entregados, s.anotaciones_proxima, s.archivo_adjunto,
-               s.pareja_id, pr.nombre_pareja
+               s.pareja_id, pr.nombre_pareja,
+               u.nombres AS psic_nombres, u.apellidos AS psic_apellidos
         FROM sesiones s
+        LEFT JOIN pacientes pac ON s.paciente_id = pac.id
         LEFT JOIN parejas pr ON s.pareja_id = pr.id
+        LEFT JOIN usuarios u ON COALESCE(pr.psicologo_id, pac.psicologo_id) = u.id
         WHERE (
-            (s.paciente_id = ? AND (s.pareja_id IS NULL OR s.pareja_id = 0))
-            OR (s.pareja_id IS NOT NULL AND s.pareja_id > 0 AND (pr.paciente_1_id = ? OR pr.paciente_2_id = ?))
+            (s.paciente_id IN ({ph}) AND (s.pareja_id IS NULL OR s.pareja_id = 0))
+            OR (s.pareja_id IS NOT NULL AND s.pareja_id > 0 AND (pr.paciente_1_id IN ({ph}) OR pr.paciente_2_id IN ({ph})))
         )
           AND s.estado = 'Realizada'
         ORDER BY s.fecha DESC, s.id DESC
-    """, (patient_id, patient_id, patient_id))
+    """, tuple(sibling_ids) * 3)
     rows = cursor.fetchall()
     results = []
     for r in rows:
@@ -2923,6 +2967,7 @@ def get_patient_session_history():
         d['recursos_entregados'] = decrypt_clinical_text(d.get('recursos_entregados')) or ''
         d['es_pareja'] = bool(d.get('pareja_id'))
         d['nombre_pareja'] = d.get('nombre_pareja') or ''
+        d['psicologo_nombre'] = _format_psych_signature(d.get('psic_nombres'), d.get('psic_apellidos'))
         results.append(d)
     return jsonify(results)
 
