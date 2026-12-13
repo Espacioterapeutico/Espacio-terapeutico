@@ -1232,7 +1232,7 @@ def manage_agenda_blocks():
     rows = [dict(r) for r in cursor.fetchall()]
     return jsonify(rows)
 
-@agenda_bp.route('/api/agenda/blocks/<int:block_id>', methods=['DELETE'])
+@agenda_bp.route('/api/agenda/blocks/<int:block_id>', methods=['PUT', 'DELETE'])
 @login_required
 def delete_agenda_block(block_id):
     db = get_db()
@@ -1240,6 +1240,31 @@ def delete_agenda_block(block_id):
     psic_id = get_psicologo_id_filter()
     user_id = session.get('user_id')
     target_psic_id = psic_id if psic_id is not None else user_id
+
+    if request.method == 'PUT':
+        data = request.json or {}
+        fecha = normalize_date_str(data.get('fecha') or '')
+        raw_fin = data.get('fecha_fin')
+        fecha_fin = normalize_date_str(raw_fin) if raw_fin else None
+        todo_el_dia = 1 if data.get('todo_el_dia', True) else 0
+        hora_inicio = None if todo_el_dia else (normalize_time_str(data.get('hora_inicio') or '') or None)
+        hora_fin = None if todo_el_dia else (normalize_time_str(data.get('hora_fin') or '') or None)
+        motivo = (data.get('motivo') or 'Bloqueo de Espacio').strip()
+        modalidad = (data.get('modalidad') or 'Todas').strip() or 'Todas'
+
+        if not fecha:
+            return jsonify({'error': 'La fecha de inicio es obligatoria.'}), 400
+        if fecha_fin and fecha_fin < fecha:
+            return jsonify({'error': 'La fecha fin no puede ser anterior a la fecha inicio.'}), 400
+
+        cursor.execute("""
+            UPDATE bloqueos_agenda_especificos
+            SET fecha = ?, fecha_fin = ?, hora_inicio = ?, hora_fin = ?,
+                todo_el_dia = ?, motivo = ?, modalidad = ?
+            WHERE id = ? AND psicologo_id = ?
+        """, (fecha, fecha_fin, hora_inicio, hora_fin, todo_el_dia, motivo, modalidad, block_id, target_psic_id))
+        db.commit()
+        return jsonify({'success': 'Bloqueo actualizado correctamente.', 'message': 'Bloqueo actualizado correctamente.'})
 
     cursor.execute("DELETE FROM bloqueos_agenda_especificos WHERE id = ? AND psicologo_id = ?", (block_id, target_psic_id))
     db.commit()

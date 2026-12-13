@@ -11805,7 +11805,10 @@ function renderBloqueoCard(b, isPast = false) {
                 </span>
             </div>
         </div>
-        <div>
+        <div style="display: flex; align-items: center; gap: 0.45rem; flex-shrink: 0;">
+            <button type="button" class="btn btn-sm btn-secondary" onclick="openEditBloqueoModal(${b.id})" style="font-weight: 600; border-radius: 8px; padding: 0.4rem 0.8rem; display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer;">
+                ✏️ Editar
+            </button>
             <button type="button" class="btn btn-sm btn-outline-danger" onclick="deleteAgendaBlock(${b.id})" style="font-weight: 600; border-radius: 8px; padding: 0.4rem 0.8rem; display: inline-flex; align-items: center; gap: 0.35rem; border: 1.5px solid #e11d48; color: #e11d48; background: transparent; cursor: pointer;">
                 <i class="fas fa-trash-alt"></i> Eliminar
             </button>
@@ -11829,6 +11832,7 @@ async function loadHorariosBloqueos() {
         const res = await fetch('/api/agenda/blocks');
         if (!res.ok) throw new Error('Error al consultar bloqueos');
         const blocks = await res.json();
+        window._allAgendaBlocksCache = Array.isArray(blocks) ? blocks : [];
 
         const todayStr = getLocalDateString();
 
@@ -11945,6 +11949,12 @@ async function loadHorariosBloqueos() {
 async function openNuevoBloqueoModal() {
     const form = document.getElementById('form-nuevo-bloqueo-espacio');
     if (form) form.reset();
+    const editIdEl = document.getElementById('block-modal-edit-id');
+    if (editIdEl) editIdEl.value = '';
+    const titleEl = document.getElementById('block-modal-title');
+    if (titleEl) titleEl.textContent = 'Bloquear Espacio o Fecha';
+    const submitBtn = document.getElementById('block-modal-submit-btn');
+    if (submitBtn) submitBtn.textContent = '🚫 Guardar Bloqueo';
 
     // Default dates to today
     const today = new Date().toISOString().split('T')[0];
@@ -12119,14 +12129,16 @@ async function handleSaveBloqueoEspacio(e) {
     };
 
     try {
-        const res = await fetch('/api/agenda/blocks', {
-            method: 'POST',
+        const editId = (document.getElementById('block-modal-edit-id')?.value || '').trim();
+        const url = editId ? `/api/agenda/blocks/${editId}` : '/api/agenda/blocks';
+        const res = await fetch(url, {
+            method: editId ? 'PUT' : 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (res.ok) {
-            alert(data.success || data.message || 'Bloqueo de espacio registrado correctamente.');
+            alert(data.success || data.message || (editId ? 'Bloqueo actualizado correctamente.' : 'Bloqueo de espacio registrado correctamente.'));
             if (typeof closeModal === 'function') {
                 closeModal('modal-nuevo-bloqueo-espacio');
             } else {
@@ -12142,6 +12154,59 @@ async function handleSaveBloqueoEspacio(e) {
         alert('Error de conexión al intentar guardar el bloqueo.');
     }
 }
+
+async function openEditBloqueoModal(blockId) {
+    const b = (window._allAgendaBlocksCache || []).find(x => String(x.id) === String(blockId));
+    if (!b) return;
+
+    await openNuevoBloqueoModal();
+
+    const editIdEl = document.getElementById('block-modal-edit-id');
+    if (editIdEl) editIdEl.value = String(b.id);
+    const titleEl = document.getElementById('block-modal-title');
+    if (titleEl) titleEl.textContent = 'Editar Bloqueo de Espacio';
+    const submitBtn = document.getElementById('block-modal-submit-btn');
+    if (submitBtn) submitBtn.textContent = '💾 Actualizar Bloqueo';
+
+    const selectMod = document.getElementById('block-modal-modalidad');
+    const modVal = (b.modalidad || 'Todas').trim();
+    if (selectMod) {
+        if (!Array.from(selectMod.options).some(o => o.value === modVal)) {
+            const opt = document.createElement('option');
+            opt.value = modVal;
+            opt.textContent = `🏷️ Solo ${modVal}`;
+            selectMod.appendChild(opt);
+        }
+        selectMod.value = modVal;
+    }
+
+    const isRango = Boolean(b.fecha_fin && b.fecha_fin.trim() && b.fecha_fin.trim() !== (b.fecha || '').trim());
+    const rTipo = document.querySelector(`input[name="block_modal_tipo_periodo"][value="${isRango ? 'rango' : 'unico'}"]`);
+    if (rTipo) rTipo.checked = true;
+    toggleBloqueoTipoPeriodo(isRango ? 'rango' : 'unico');
+
+    if (isRango) {
+        if (document.getElementById('block-modal-fecha-inicio')) document.getElementById('block-modal-fecha-inicio').value = b.fecha || '';
+        if (document.getElementById('block-modal-fecha-fin')) document.getElementById('block-modal-fecha-fin').value = b.fecha_fin || '';
+    } else {
+        if (document.getElementById('block-modal-fecha')) document.getElementById('block-modal-fecha').value = b.fecha || '';
+    }
+
+    const isTodoDia = Boolean(b.todo_el_dia);
+    const chkTodo = document.getElementById('block-modal-todo-dia');
+    if (chkTodo) chkTodo.checked = isTodoDia;
+    toggleBloqueoHoras(isTodoDia);
+    if (!isTodoDia) {
+        if (document.getElementById('block-modal-hora-inicio')) document.getElementById('block-modal-hora-inicio').value = b.hora_inicio || '08:00';
+        if (document.getElementById('block-modal-hora-fin')) document.getElementById('block-modal-hora-fin').value = b.hora_fin || '18:00';
+    }
+
+    if (document.getElementById('block-modal-motivo')) {
+        document.getElementById('block-modal-motivo').value = b.motivo || '';
+    }
+}
+
+window.openEditBloqueoModal = openEditBloqueoModal;
 
 window.switchHorariosMode = switchHorariosMode;
 window.loadHorariosBloqueos = loadHorariosBloqueos;
