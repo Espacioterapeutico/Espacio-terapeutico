@@ -251,7 +251,8 @@ def login():
                     'confirmaciones': 0 if user['role'] == 'admin' else (u_dict.get('bloqueo_confirmaciones') or 0),
                     'examen_mental': 0 if user['role'] == 'admin' else (u_dict.get('bloqueo_examen_mental') or 0),
                     'tests': 0 if user['role'] == 'admin' else (u_dict.get('bloqueo_tests') or 0),
-                    'recursos': 0 if user['role'] == 'admin' else (u_dict.get('bloqueo_recursos') or 0)
+                    'recursos': 0 if user['role'] == 'admin' else (u_dict.get('bloqueo_recursos') or 0),
+                    'talleres': 0 if user['role'] in ('admin', 'superadmin') else (1 if u_dict.get('bloqueo_talleres') is None else int(u_dict.get('bloqueo_talleres')))
                 }
             })
         
@@ -327,7 +328,8 @@ def check_session():
                 'confirmaciones': 0 if r_dict.get('role') == 'admin' else (r_dict.get('bloqueo_confirmaciones') or 0),
                 'examen_mental': 0 if r_dict.get('role') == 'admin' else (r_dict.get('bloqueo_examen_mental') or 0),
                 'tests': 0 if r_dict.get('role') == 'admin' else (r_dict.get('bloqueo_tests') or 0),
-                'recursos': 0 if r_dict.get('role') == 'admin' else (r_dict.get('bloqueo_recursos') or 0)
+                'recursos': 0 if r_dict.get('role') == 'admin' else (r_dict.get('bloqueo_recursos') or 0),
+                'talleres': 0 if r_dict.get('role') in ('admin', 'superadmin') else (1 if r_dict.get('bloqueo_talleres') is None else int(r_dict.get('bloqueo_talleres')))
             }
         })
     elif 'patient_id' in session:
@@ -438,7 +440,8 @@ def auth_google():
                 'confirmaciones': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_confirmaciones') or 0),
                 'examen_mental': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_examen_mental') or 0),
                 'tests': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_tests') or 0),
-                'recursos': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_recursos') or 0)
+                'recursos': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_recursos') or 0),
+                'talleres': 0 if u_dict['role'] in ('admin', 'superadmin') else (1 if u_dict.get('bloqueo_talleres') is None else int(u_dict.get('bloqueo_talleres')))
             }
         })
         
@@ -535,7 +538,8 @@ def auth_google_link():
                     'confirmaciones': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_confirmaciones') or 0),
                     'examen_mental': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_examen_mental') or 0),
                     'tests': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_tests') or 0),
-                    'recursos': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_recursos') or 0)
+                    'recursos': 0 if u_dict['role'] == 'admin' else (u_dict.get('bloqueo_recursos') or 0),
+                    'talleres': 0 if u_dict['role'] in ('admin', 'superadmin') else (1 if u_dict.get('bloqueo_talleres') is None else int(u_dict.get('bloqueo_talleres')))
                 }
             })
         else:
@@ -1526,6 +1530,7 @@ def superadmin_save_therapist_settings(user_id):
     bloqueo_examen_mental = 1 if data.get('bloqueo_examen_mental') else 0
     bloqueo_tests = 1 if data.get('bloqueo_tests') else 0
     bloqueo_recursos = 1 if data.get('bloqueo_recursos') else 0
+    bloqueo_talleres = 1 if data.get('bloqueo_talleres', 1) else 0
     
     try:
         cursor.execute("""
@@ -1533,11 +1538,11 @@ def superadmin_save_therapist_settings(user_id):
             SET mostrar_en_directorio = ?, aviso_pago = ?,
                 bloqueo_registro = ?, bloqueo_registro_rapido = ?, bloqueo_evoluciones = ?, bloqueo_finanzas = ?,
                 bloqueo_agenda = ?, bloqueo_mensajes = ?, bloqueo_pizarra = ?, bloqueo_herramientas = ?, bloqueo_confirmaciones = ?,
-                bloqueo_examen_mental = ?, bloqueo_tests = ?, bloqueo_recursos = ?
+                bloqueo_examen_mental = ?, bloqueo_tests = ?, bloqueo_recursos = ?, bloqueo_talleres = ?
             WHERE id = ?
         """, (mostrar_en_directorio, aviso_pago, bloqueo_registro, bloqueo_registro_rapido, bloqueo_evoluciones, bloqueo_finanzas,
               bloqueo_agenda, bloqueo_mensajes, bloqueo_pizarra, bloqueo_herramientas, bloqueo_confirmaciones,
-              bloqueo_examen_mental, bloqueo_tests, bloqueo_recursos, user_id))
+              bloqueo_examen_mental, bloqueo_tests, bloqueo_recursos, bloqueo_talleres, user_id))
         db.commit()
         return jsonify({'success': '¡Cambios guardados con éxito en la base de datos!'})
     except Exception as ex:

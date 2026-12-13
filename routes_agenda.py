@@ -647,6 +647,25 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
         except Exception:
             pass
 
+    # 1.B Bloqueo automático por Talleres, Conferencias y Grupos activos del psicólogo
+    try:
+        from routes_talleres import get_talleres_busy_intervals
+        for t_in, t_fi, t_title in get_talleres_busy_intervals(cursor, psic_id_int, target_date_str):
+            try:
+                t_start = datetime.strptime(normalize_time_str(t_in), "%H:%M")
+                t_end = datetime.strptime(normalize_time_str(t_fi), "%H:%M")
+                if t_end > t_start:
+                    base_busy_intervals.append({
+                        'start': t_start,
+                        'end': t_end,
+                        'busy_until': t_end,
+                        'tipo_consulta': f'Taller/Grupo: {t_title}'
+                    })
+            except Exception:
+                pass
+    except Exception:
+        pass
+
     # 2. Obtener bloqueos personales y específicos
     try:
         cursor.execute("PRAGMA table_info(bloqueos_agenda_especificos)")

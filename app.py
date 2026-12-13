@@ -196,6 +196,12 @@ try:
 except Exception as _e:
     print("Aviso al registrar Blueprint de Parejas:", _e)
 
+try:
+    from routes_talleres import talleres_bp
+    app.register_blueprint(talleres_bp)
+except Exception as _e:
+    print("Aviso al registrar Blueprint de Talleres:", _e)
+
 import gzip
 
 @app.after_request
@@ -1083,6 +1089,8 @@ def init_db():
             cursor.execute("ALTER TABLE usuarios ADD COLUMN consultorios_nombres TEXT DEFAULT ''")
         if 'ultimo_acceso' not in cols_usr:
             cursor.execute("ALTER TABLE usuarios ADD COLUMN ultimo_acceso TEXT")
+        if 'bloqueo_talleres' not in cols_usr:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN bloqueo_talleres INTEGER DEFAULT 1")
         db.commit()
 
     cursor.execute("""

@@ -1964,6 +1964,13 @@ function switchView(viewId, fromPopState = false) {
         alert("La función de Recursos está suspendida por administración.");
         return;
     }
+    if (viewId === 'talleres' && isFeatureBlocked('talleres')) {
+        alert("Talleres, Conferencias y Trabajo Grupal es una función exclusiva del Plan Profesional Full.");
+        return;
+    }
+    if (viewId === 'talleres' && typeof loadTalleresView === 'function') {
+        loadTalleresView();
+    }
     if (viewId === 'recursos' && typeof initRecursosView === 'function') {
         initRecursosView();
     }
@@ -3269,12 +3276,13 @@ function isFeatureBlocked(feature) {
         return true;
     }
     const blocksStr = sessionStorage.getItem('bloqueos');
-    if (!blocksStr) return false;
+    if (!blocksStr) return feature === 'talleres';
     try {
         const blocks = JSON.parse(blocksStr);
+        if (feature === 'talleres' && blocks[feature] === undefined) return true;
         return blocks[feature] === 1;
     } catch(e) {
-        return false;
+        return feature === 'talleres';
     }
 }
 
@@ -3485,6 +3493,12 @@ function applyUserBlocks(bloqueos) {
     } else {
         if (navRecursos) navRecursos.classList.remove('hide');
         if (recursosTab) recursosTab.classList.remove('hide');
+    }
+
+    // Talleres, Conferencias y Grupos (exclusivo Plan Profesional Full / Admin)
+    const navTalleres = document.getElementById('nav-item-talleres') || document.querySelector('a[data-view="talleres"]');
+    if (navTalleres) {
+        navTalleres.classList.toggle('hide', isFeatureBlocked('talleres'));
     }
 
     // Ocultar pestaña de Suscripción para cuenta demo de Google Play
@@ -6407,23 +6421,49 @@ function getPatientTagColors(tag) {
 
 const TAG_OUTLINE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px;flex-shrink:0;vertical-align:-2px;"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path><circle cx="7" cy="7" r="1.4" fill="currentColor" stroke="none"></circle></svg>`;
 
+function parsePatientTags(raw) {
+    if (!raw) return [];
+    const seen = new Set();
+    const out = [];
+    String(raw).split(/[,·]+/).forEach(part => {
+        const clean = part.trim();
+        if (!clean) return;
+        const low = clean.toLowerCase();
+        if (!seen.has(low)) {
+            seen.add(low);
+            out.push(clean);
+        }
+    });
+    return out;
+}
+
+function hasPatientTag(raw, targetTag) {
+    const tLow = String(targetTag || '').trim().toLowerCase();
+    if (!tLow) return true;
+    return parsePatientTags(raw).some(t => t.toLowerCase() === tLow);
+}
+
 function renderPatientTagBadge(etiqueta, patientId = null, patientName = '') {
-    const tag = String(etiqueta || '').trim();
+    const tags = parsePatientTags(etiqueta);
+    const fullStr = tags.join(', ');
     const safeNameJs = String(patientName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-    const safeTagJs = tag.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    const safeFullJs = fullStr.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;');
     const clickAttr = patientId
-        ? `onclick="openQuickTagPopover(event, ${patientId}, '${safeNameJs}', '${safeTagJs}')" style="cursor:pointer;`
+        ? `onclick="openQuickTagPopover(event, ${patientId}, '${safeNameJs}', '${safeFullJs}')" style="cursor:pointer;`
         : `style="`;
 
-    if (!tag) {
+    if (tags.length === 0) {
         if (!patientId) return '';
         return `<button type="button" onclick="openQuickTagPopover(event, ${patientId}, '${safeNameJs}', '')" title="Asignar etiqueta" aria-label="Asignar etiqueta" style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#64748b;cursor:pointer;margin-left:6px;vertical-align:middle;transition:all 0.15s ease;" onmouseover="this.style.borderColor='var(--primary-color)';this.style.color='var(--primary-color)';this.style.background='#faf5ff';" onmouseout="this.style.borderColor='#cbd5e1';this.style.color='#64748b';this.style.background='#ffffff';">${TAG_OUTLINE_SVG}</button>`;
     }
 
-    const { bg, color, border } = getPatientTagColors(tag);
-    const safe = tag.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const titleAttr = patientId ? `title="Clic para cambiar o quitar etiqueta"` : '';
-    return `<span ${titleAttr} ${clickAttr}display:inline-flex;align-items:center;gap:4px;background:${bg};color:${color};border:1px solid ${border};font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;margin-left:6px;vertical-align:middle;">${TAG_OUTLINE_SVG}<span>${safe}</span></span>`;
+    const titleAttr = patientId ? `title="Clic para agregar o quitar etiquetas"` : '';
+    const pillsHtml = tags.map(tag => {
+        const { bg, color, border } = getPatientTagColors(tag);
+        const safe = tag.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return `<span ${titleAttr} ${clickAttr}display:inline-flex;align-items:center;gap:4px;background:${bg};color:${color};border:1px solid ${border};font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;margin-left:4px;vertical-align:middle;">${TAG_OUTLINE_SVG}<span>${safe}</span></span>`;
+    }).join('');
+    return pillsHtml;
 }
 
 function getAllCreatedPatientTags() {
@@ -6437,10 +6477,11 @@ function getAllCreatedPatientTags() {
         });
     }
     sources.forEach(p => {
-        const t = String((p && p.etiqueta) || '').trim();
-        if (t && !tagMap.has(t.toLowerCase())) {
-            tagMap.set(t.toLowerCase(), t);
-        }
+        parsePatientTags(p && p.etiqueta).forEach(t => {
+            if (!tagMap.has(t.toLowerCase())) {
+                tagMap.set(t.toLowerCase(), t);
+            }
+        });
     });
     return Array.from(tagMap.values()).sort((a, b) => a.localeCompare(b, 'es'));
 }
@@ -6450,15 +6491,25 @@ function renderDynamicPatientTagChips() {
     if (!container) return;
     const uniqueTags = getAllCreatedPatientTags();
     if (uniqueTags.length === 0) {
-        container.innerHTML = '<small style="font-size: 0.74rem; color: #64748b;">Escribe una nueva etiqueta arriba; luego aparecerá aquí para reutilizarla con un clic.</small>';
+        container.innerHTML = '<small style="font-size: 0.74rem; color: #64748b;">Escribe una o más etiquetas separadas por coma; luego aparecerán aquí para reutilizarlas con un clic.</small>';
         return;
     }
     container.innerHTML = uniqueTags.map(t => {
         const { bg, color, border } = getPatientTagColors(t);
         const safeText = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         const safeJs = t.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        return `<button type="button" onclick="document.getElementById('p-etiqueta').value='${safeJs}'" style="display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid ${border};background:${bg};color:${color};cursor:pointer;">${TAG_OUTLINE_SVG}<span>${safeText}</span></button>`;
+        return `<button type="button" onclick="toggleInputTagChip('p-etiqueta', '${safeJs}')" style="display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid ${border};background:${bg};color:${color};cursor:pointer;">${TAG_OUTLINE_SVG}<span>${safeText}</span></button>`;
     }).join('');
+}
+
+function toggleInputTagChip(inputId, tagToToggle) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    const tags = parsePatientTags(inp.value);
+    const idx = tags.findIndex(t => t.toLowerCase() === tagToToggle.toLowerCase());
+    if (idx >= 0) tags.splice(idx, 1);
+    else tags.push(tagToToggle);
+    inp.value = tags.join(', ');
 }
 
 function closeQuickTagPopover() {
@@ -6486,31 +6537,49 @@ function openQuickTagPopover(event, patientId, patientName, currentTag) {
     }
     closeQuickTagPopover();
 
+    const currentTags = parsePatientTags(currentTag);
     const uniqueTags = getAllCreatedPatientTags();
     const safeName = String(patientName || 'Paciente').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const safeCurrent = String(currentTag || '').replace(/"/g, '&quot;');
+    const safeNameJs = String(patientName || 'Paciente').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
     const pop = document.createElement('div');
     pop.id = 'quick-tag-popover';
-    pop.style.cssText = 'position:fixed;z-index:10050;width:270px;max-width:calc(100vw - 24px);background:#ffffff;border:1.5px solid #e2e8f0;border-radius:14px;box-shadow:0 16px 36px rgba(15,23,42,0.18);padding:0.85rem;font-family:inherit;';
+    pop.style.cssText = 'position:fixed;z-index:10050;width:290px;max-width:calc(100vw - 24px);background:#ffffff;border:1.5px solid #e2e8f0;border-radius:14px;box-shadow:0 16px 36px rgba(15,23,42,0.18);padding:0.85rem;font-family:inherit;';
 
-    const chipsHtml = uniqueTags.length > 0
-        ? `<div style="margin-top:0.6rem;">
-                <div style="font-size:0.7rem;font-weight:700;color:#64748b;margin-bottom:0.35rem;">Tus etiquetas creadas:</div>
-                <div style="display:flex;flex-wrap:wrap;gap:0.3rem;max-height:110px;overflow-y:auto;">
-                    ${uniqueTags.map(t => {
+    const assignedHtml = currentTags.length > 0
+        ? `<div style="margin-bottom:0.55rem;">
+                <div style="font-size:0.7rem;font-weight:700;color:#64748b;margin-bottom:0.3rem;">Etiquetas actuales (clic en ✕ para quitar):</div>
+                <div style="display:flex;flex-wrap:wrap;gap:0.3rem;">
+                    ${currentTags.map(t => {
                         const { bg, color, border } = getPatientTagColors(t);
                         const safeText = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                        const safeJs = t.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-                        return `<button type="button" onclick="saveQuickPatientTag(${patientId}, '${safeJs}')" style="display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;font-weight:700;padding:3px 8px;border-radius:999px;border:1px solid ${border};background:${bg};color:${color};cursor:pointer;">${TAG_OUTLINE_SVG}<span>${safeText}</span></button>`;
+                        const nextStr = currentTags.filter(x => x.toLowerCase() !== t.toLowerCase()).join(', ').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                        return `<span style="display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid ${border};background:${bg};color:${color};">${safeText}<button type="button" onclick="saveQuickPatientTag(${patientId}, '${nextStr}')" style="border:none;background:transparent;color:inherit;font-weight:900;cursor:pointer;padding:0 2px;line-height:1;">✕</button></span>`;
                     }).join('')}
                 </div>
            </div>`
-        : `<div style="margin-top:0.5rem;font-size:0.72rem;color:#64748b;">Escribe una nueva etiqueta y presiona Guardar.</div>`;
-
-    const clearBtnHtml = currentTag
-        ? `<button type="button" onclick="saveQuickPatientTag(${patientId}, '')" style="margin-top:0.55rem;width:100%;padding:0.35rem 0.6rem;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:0.76rem;font-weight:700;cursor:pointer;">Quitar etiqueta</button>`
         : '';
+
+    const availableTags = uniqueTags.filter(t => !currentTags.some(ct => ct.toLowerCase() === t.toLowerCase()));
+    const chipsHtml = availableTags.length > 0
+        ? `<div style="margin-top:0.55rem;">
+                <div style="font-size:0.7rem;font-weight:700;color:#64748b;margin-bottom:0.35rem;">Agregar etiqueta existente:</div>
+                <div style="display:flex;flex-wrap:wrap;gap:0.3rem;max-height:110px;overflow-y:auto;">
+                    ${availableTags.map(t => {
+                        const { bg, color, border } = getPatientTagColors(t);
+                        const safeText = t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        const mergedStr = [...currentTags, t].join(', ').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                        return `<button type="button" onclick="saveQuickPatientTag(${patientId}, '${mergedStr}')" style="display:inline-flex;align-items:center;gap:4px;font-size:0.72rem;font-weight:700;padding:3px 8px;border-radius:999px;border:1px solid ${border};background:${bg};color:${color};cursor:pointer;">+ ${safeText}</button>`;
+                    }).join('')}
+                </div>
+           </div>`
+        : `<div style="margin-top:0.5rem;font-size:0.72rem;color:#64748b;">Escribe una nueva etiqueta arriba y presiona Agregar.</div>`;
+
+    const clearBtnHtml = currentTags.length > 1
+        ? `<button type="button" onclick="saveQuickPatientTag(${patientId}, '')" style="margin-top:0.55rem;width:100%;padding:0.35rem 0.6rem;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:0.76rem;font-weight:700;cursor:pointer;">Quitar todas las etiquetas</button>`
+        : '';
+
+    const currentCsvJs = currentTags.join(', ').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 
     pop.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.5rem;">
@@ -6519,9 +6588,10 @@ function openQuickTagPopover(event, patientId, patientName, currentTag) {
             </div>
             <button type="button" onclick="closeQuickTagPopover()" style="border:none;background:#f1f5f9;color:#475569;width:22px;height:22px;border-radius:50%;font-size:0.75rem;cursor:pointer;flex-shrink:0;">✕</button>
         </div>
-        <form onsubmit="event.preventDefault(); saveQuickPatientTag(${patientId}, document.getElementById('quick-tag-input').value);" style="display:flex;gap:0.35rem;">
-            <input type="text" id="quick-tag-input" value="${safeCurrent}" placeholder="Ej. nueva etiqueta..." style="flex:1;min-width:0;padding:0.4rem 0.55rem;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.8rem;font-weight:600;color:#0f172a;outline:none;">
-            <button type="submit" class="btn btn-primary btn-sm" style="padding:0.4rem 0.65rem;font-size:0.76rem;font-weight:700;border-radius:8px;white-space:nowrap;">Guardar</button>
+        ${assignedHtml}
+        <form onsubmit="event.preventDefault(); const v=document.getElementById('quick-tag-input').value.trim(); if(!v) return; const merged=parsePatientTags('${currentCsvJs}, ' + v).join(', '); saveQuickPatientTag(${patientId}, merged);" style="display:flex;gap:0.35rem;">
+            <input type="text" id="quick-tag-input" value="" placeholder="Ej. nueva etiqueta..." style="flex:1;min-width:0;padding:0.4rem 0.55rem;border:1.5px solid #cbd5e1;border-radius:8px;font-size:0.8rem;font-weight:600;color:#0f172a;outline:none;">
+            <button type="submit" class="btn btn-primary btn-sm" style="padding:0.4rem 0.65rem;font-size:0.76rem;font-weight:700;border-radius:8px;white-space:nowrap;">+ Agregar</button>
         </form>
         ${chipsHtml}
         ${clearBtnHtml}
@@ -6601,11 +6671,10 @@ function populateTagFilterSelect(selectId, items, getter) {
     const prevVal = sel.value || '';
     const tagSet = new Map();
     (items || []).forEach(item => {
-        const t = String(getter(item) || '').trim();
-        if (t) {
+        parsePatientTags(getter(item)).forEach(t => {
             const key = t.toLowerCase();
             if (!tagSet.has(key)) tagSet.set(key, t);
-        }
+        });
     });
     const sorted = Array.from(tagSet.values()).sort((a, b) => a.localeCompare(b, 'es'));
     let html = '<option value="">🏷️ Todas las etiquetas</option>';
@@ -6636,9 +6705,9 @@ function renderPatientsTable(list) {
 
     const filtered = (list || []).filter(p => {
         if (tagFilter === '__sin_etiqueta__') {
-            if ((p.etiqueta || '').trim() !== '') return false;
+            if (parsePatientTags(p.etiqueta).length > 0) return false;
         } else if (tagFilter) {
-            if ((p.etiqueta || '').trim().toLowerCase() !== tagFilter.toLowerCase()) return false;
+            if (!hasPatientTag(p.etiqueta, tagFilter)) return false;
         }
         if (!query || !query.trim()) return true;
         const fullText = `${p.cedula || ''} ${p.nombres || ''} ${p.apellidos || ''} ${p.residencia_actual || ''} ${p.etiqueta || ''}`;
@@ -7735,9 +7804,9 @@ function applySessionsFilters(resetPage = false) {
 
     // 3. Filtrar por etiqueta del paciente
     if (tagFilter === '__sin_etiqueta__') {
-        filteredList = filteredList.filter(s => !(s.paciente_etiqueta || '').trim());
+        filteredList = filteredList.filter(s => parsePatientTags(s.paciente_etiqueta).length === 0);
     } else if (tagFilter) {
-        filteredList = filteredList.filter(s => (s.paciente_etiqueta || '').trim().toLowerCase() === tagFilter.toLowerCase());
+        filteredList = filteredList.filter(s => hasPatientTag(s.paciente_etiqueta, tagFilter));
     }
 
     // 4. Filtrar por tipo (Individual vs Terapia de Pareja)
@@ -19213,6 +19282,7 @@ function renderSuperadminTherapistsTable() {
                         <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="chk-bloqueo-examen-mental" ${p.bloqueo_examen_mental === 1 ? 'checked' : ''}> Bloquear Examen Mental</label>
                         <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="chk-bloqueo-tests" ${p.bloqueo_tests === 1 ? 'checked' : ''}> Bloquear Tests Psicológicos</label>
                         <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="chk-bloqueo-recursos" ${p.bloqueo_recursos === 1 ? 'checked' : ''}> Bloquear Recursos</label>
+                        <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer;"><input type="checkbox" class="chk-bloqueo-talleres" ${(p.bloqueo_talleres === undefined || p.bloqueo_talleres === null || p.bloqueo_talleres === 1) ? 'checked' : ''}> Bloquear Talleres y Grupos (Solo Full)</label>
                         <label style="display:flex; align-items:center; gap:0.4rem; cursor:pointer; color: #b91c1c; font-weight: 700; grid-column: 1 / -1; border-top: 1px dashed #cbd5e1; padding-top: 0.6rem; margin-top: 0.25rem;">
                             <input type="checkbox" class="chk-aviso-pago" ${p.aviso_pago === 1 ? 'checked' : ''}> ⚠️ Activar Aviso de Pago (Marcar No Solvente)
                         </label>
@@ -20082,10 +20152,11 @@ function applyPlanPreset(userId, planType) {
     const chkHerr = permRow.querySelector('.chk-bloqueo-herramientas');
     const chkExa = permRow.querySelector('.chk-bloqueo-examen-mental');
     const chkTest = permRow.querySelector('.chk-bloqueo-tests');
+    const chkTal = permRow.querySelector('.chk-bloqueo-talleres');
 
     if (planType === 'basico') {
         // Plan Básico: Agenda, Confirmaciones y Finanzas habilitados.
-        // Bloquea: Registro, Evoluciones, Pizarra, Herramientas, Examen Mental, Tests
+        // Bloquea: Registro, Evoluciones, Pizarra, Herramientas, Examen Mental, Tests, Talleres
         if (chkReg) chkReg.checked = true;
         if (chkEvo) chkEvo.checked = true;
         if (chkFin) chkFin.checked = false;
@@ -20095,9 +20166,10 @@ function applyPlanPreset(userId, planType) {
         if (chkHerr) chkHerr.checked = true;
         if (chkExa) chkExa.checked = true;
         if (chkTest) chkTest.checked = true;
+        if (chkTal) chkTal.checked = true;
     } else if (planType === 'estandar') {
         // Plan Estándar (Prueba 1er Mes Gratis): Incluye Agenda, Registro, Evoluciones, Finanzas, Pizarra, Herramientas, Confirmaciones.
-        // Bloquea únicamente: Examen Mental y Tests
+        // Bloquea: Examen Mental, Tests y Talleres/Grupos
         if (chkReg) chkReg.checked = false;
         if (chkEvo) chkEvo.checked = false;
         if (chkFin) chkFin.checked = false;
@@ -20107,8 +20179,9 @@ function applyPlanPreset(userId, planType) {
         if (chkHerr) chkHerr.checked = false;
         if (chkExa) chkExa.checked = true;
         if (chkTest) chkTest.checked = true;
+        if (chkTal) chkTal.checked = true;
     } else if (planType === 'profesional') {
-        // Plan Profesional Full: Acceso a todos los 9 módulos desmarcando todos los bloqueos.
+        // Plan Profesional Full: Acceso total incluyendo Examen Mental, Tests y Talleres/Grupos.
         if (chkReg) chkReg.checked = false;
         if (chkEvo) chkEvo.checked = false;
         if (chkFin) chkFin.checked = false;
@@ -20118,6 +20191,7 @@ function applyPlanPreset(userId, planType) {
         if (chkHerr) chkHerr.checked = false;
         if (chkExa) chkExa.checked = false;
         if (chkTest) chkTest.checked = false;
+        if (chkTal) chkTal.checked = false;
     }
 }
 window.applyPlanPreset = applyPlanPreset;
@@ -20142,7 +20216,8 @@ async function saveTherapistRowSettings(userId) {
         bloqueo_confirmaciones: container.querySelector('.chk-bloqueo-confirmaciones')?.checked ? 1 : 0,
         bloqueo_examen_mental: container.querySelector('.chk-bloqueo-examen-mental')?.checked ? 1 : 0,
         bloqueo_tests: container.querySelector('.chk-bloqueo-tests')?.checked ? 1 : 0,
-        bloqueo_recursos: container.querySelector('.chk-bloqueo-recursos')?.checked ? 1 : 0
+        bloqueo_recursos: container.querySelector('.chk-bloqueo-recursos')?.checked ? 1 : 0,
+        bloqueo_talleres: container.querySelector('.chk-bloqueo-talleres')?.checked ? 1 : 0
     };
     
     try {
@@ -43503,3 +43578,335 @@ function renderInAppAnnouncement(ann, context, isPreview) {
         }
     };
 })();
+
+
+// =========================================================================
+// MÓDULO DE TALLERES, CONFERENCIAS Y TRABAJO GRUPAL (PLAN PROFESIONAL FULL)
+// =========================================================================
+let _allTalleresCache = [];
+
+async function loadTalleresView() {
+    const box = document.getElementById('talleres-list-container');
+    if (!box) return;
+    box.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:2rem;color:var(--text-secondary);">Cargando actividades grupales...</div>';
+    try {
+        const res = await fetch('/api/talleres');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No autorizado');
+        _allTalleresCache = Array.isArray(data) ? data : [];
+        renderTalleresList();
+    } catch (e) {
+        box.innerHTML = `<div style="grid-column:1/-1;padding:1.25rem;background:#fef2f2;color:#b91c1c;border-radius:10px;font-size:0.86rem;">⚠️ ${e.message || 'Error cargando actividades.'}</div>`;
+    }
+}
+
+function renderTalleresList() {
+    const box = document.getElementById('talleres-list-container');
+    if (!box) return;
+    if (!_allTalleresCache.length) {
+        box.innerHTML = `
+            <div class="card" style="grid-column:1/-1;text-align:center;padding:2.5rem 1.5rem;border:1.5px dashed var(--border-color);border-radius:14px;background:var(--card-bg);">
+                <div style="font-size:2.3rem;margin-bottom:0.4rem;">🎓</div>
+                <h4 style="margin:0 0 0.35rem 0;color:var(--text-dark);">Aún no has creado Talleres, Conferencias ni Grupos</h4>
+                <p class="text-secondary" style="font-size:0.86rem;max-width:480px;margin:0 auto 1rem;">Crea tu primera actividad con fechas múltiples, flyer, cupo máximo y bloqueo automático en tu agenda.</p>
+                <button type="button" class="btn btn-primary" onclick="openTallerModal()" style="font-weight:700;padding:0.5rem 1.1rem;border-radius:9px;">➕ Crear Primera Actividad</button>
+            </div>`;
+        return;
+    }
+
+    box.innerHTML = _allTalleresCache.map(t => {
+        const st = t.estado_actividad || 'Activo';
+        const stStyle = st === 'Activo'
+            ? 'background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;'
+            : (st === 'Pausado'
+                ? 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;'
+                : 'background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;');
+        const fechasHtml = (t.fechas || []).slice(0, 3).map(f => `<span style="font-size:0.74rem;background:#f8fafc;border:1px solid #e2e8f0;padding:2px 7px;border-radius:6px;font-weight:600;">📅 ${f.fecha} · ${f.hora_inicio}–${f.hora_fin}</span>`).join(' ')
+            + ((t.fechas || []).length > 3 ? ` <span style="font-size:0.72rem;color:var(--text-muted);font-weight:700;">+${t.fechas.length - 3} fecha(s)</span>` : '');
+        const precioTxt = t.es_pago ? `💵 ${Number(t.costo || 0).toFixed(2)} ${t.moneda || 'USD'}` : '🆓 Gratuito';
+        const safeTit = (t.titulo || '').replace(/</g, '&lt;');
+        const safeDesc = (t.descripcion || '').replace(/</g, '&lt;');
+        const safeTipo = (t.tipo || 'Taller').replace(/</g, '&lt;');
+        const linkUrl = `${window.location.origin}/evento/${t.codigo}`;
+
+        return `
+            <div class="card" style="display:flex;flex-direction:column;border:1.5px solid var(--border-color);border-radius:14px;overflow:hidden;background:var(--card-bg);box-shadow:var(--shadow-sm);">
+                ${t.flyer_url ? `<img src="${t.flyer_url}" alt="${safeTit}" style="width:100%;height:150px;object-fit:cover;border-bottom:1px solid var(--border-color);">` : ''}
+                <div style="padding:1rem 1.1rem;display:flex;flex-direction:column;gap:0.5rem;flex:1;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;flex-wrap:wrap;">
+                        <span style="font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#fdf4ff;color:#86198f;border:1px solid #f0abfc;">${safeTipo}</span>
+                        <span style="font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;${stStyle}">${st}</span>
+                    </div>
+                    <h4 style="margin:0;font-size:0.98rem;font-weight:800;color:var(--text-dark);">${safeTit}</h4>
+                    ${safeDesc ? `<p style="margin:0;font-size:0.8rem;color:var(--text-secondary);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">${safeDesc}</p>` : ''}
+                    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:2px;">${fechasHtml}</div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);display:flex;flex-wrap:wrap;gap:0.65rem;margin-top:2px;font-weight:600;">
+                        <span>👥 ${t.inscritos_confirmados || 0} / ${t.cupo_maximo || 20} inscritos</span>
+                        <span>${precioTxt}</span>
+                        <span>${t.modalidad === 'Presencial' ? '🏛️ Presencial' : (t.modalidad === 'Híbrido' ? '🔄 Híbrido' : '💻 Online')}</span>
+                    </div>
+                    <div style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:auto;padding-top:0.65rem;border-top:1px solid var(--border-color);">
+                        <button type="button" class="btn btn-sm btn-primary" onclick="openTallerInscripcionesModal(${t.id})" style="padding:0.32rem 0.65rem;font-size:0.76rem;font-weight:700;">👥 Inscritos (${t.inscritos_total || 0})</button>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="copyTallerLink('${linkUrl}')" style="padding:0.32rem 0.65rem;font-size:0.76rem;font-weight:700;">🔗 Link</button>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="openTallerModal(${t.id})" style="padding:0.32rem 0.65rem;font-size:0.76rem;">✏️ Editar</button>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="toggleTallerActive(${t.id}, ${t.activo ? 'false' : 'true'})" style="padding:0.32rem 0.6rem;font-size:0.76rem;">${t.activo ? '⏸️' : '▶️'}</button>
+                        <button type="button" class="btn btn-sm" onclick="deleteTallerItem(${t.id})" style="padding:0.32rem 0.6rem;font-size:0.76rem;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;">🗑️</button>
+                    </div>
+                </div>
+            </div>`;
+    }).join('');
+}
+
+function addTallerFechaRow(fecha = '', horaInicio = '18:00', horaFin = '20:00') {
+    const list = document.getElementById('tal-fechas-list');
+    if (!list) return;
+    const removable = list.querySelectorAll('.tal-fecha-row').length > 0;
+    const row = document.createElement('div');
+    row.className = 'tal-fecha-row';
+    row.style.cssText = 'display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;background:#ffffff;border:1px solid var(--border-color);border-radius:8px;padding:0.4rem 0.6rem;';
+    row.innerHTML = `
+        <input type="date" class="tal-f-date" value="${fecha}" required style="padding:0.32rem 0.5rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
+        <span style="font-size:0.76rem;color:var(--text-muted);">de</span>
+        <input type="time" class="tal-f-start" value="${horaInicio}" required style="padding:0.32rem 0.45rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
+        <span style="font-size:0.76rem;color:var(--text-muted);">a</span>
+        <input type="time" class="tal-f-end" value="${horaFin}" required style="padding:0.32rem 0.45rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
+        ${removable ? `<button type="button" onclick="this.closest('.tal-fecha-row').remove()" style="border:none;background:#fee2e2;color:#dc2626;border-radius:6px;width:26px;height:26px;font-weight:800;cursor:pointer;">✕</button>` : ''}
+    `;
+    list.appendChild(row);
+}
+
+function openTallerModal(editId = null) {
+    const form = document.getElementById('taller-form');
+    if (form) form.reset();
+    if (document.getElementById('tal-edit-id')) document.getElementById('tal-edit-id').value = '';
+    if (document.getElementById('tal-flyer-url')) document.getElementById('tal-flyer-url').value = '';
+    const prevImg = document.getElementById('tal-flyer-preview');
+    if (prevImg) { prevImg.src = ''; prevImg.classList.add('hide'); }
+    if (document.getElementById('tal-pago-fields')) document.getElementById('tal-pago-fields').classList.add('hide');
+    if (document.getElementById('tal-edad-rango-wrap')) document.getElementById('tal-edad-rango-wrap').classList.add('hide');
+    const fList = document.getElementById('tal-fechas-list');
+    if (fList) fList.innerHTML = '';
+
+    const t = editId ? _allTalleresCache.find(x => Number(x.id) === Number(editId)) : null;
+    if (t) {
+        if (document.getElementById('taller-modal-title')) document.getElementById('taller-modal-title').textContent = '✏️ Editar Actividad Grupal';
+        if (document.getElementById('tal-edit-id')) document.getElementById('tal-edit-id').value = String(t.id);
+        if (document.getElementById('tal-tipo')) document.getElementById('tal-tipo').value = t.tipo || 'Taller';
+        if (document.getElementById('tal-titulo')) document.getElementById('tal-titulo').value = t.titulo || '';
+        if (document.getElementById('tal-descripcion')) document.getElementById('tal-descripcion').value = t.descripcion || '';
+        if (document.getElementById('tal-flyer-url')) document.getElementById('tal-flyer-url').value = t.flyer_url || '';
+        if (t.flyer_url && prevImg) { prevImg.src = t.flyer_url; prevImg.classList.remove('hide'); }
+        if (document.getElementById('tal-modalidad')) document.getElementById('tal-modalidad').value = t.modalidad || 'Online';
+        if (document.getElementById('tal-ubicacion')) document.getElementById('tal-ubicacion').value = t.ubicacion_o_link || '';
+        if (document.getElementById('tal-cupo')) document.getElementById('tal-cupo').value = t.cupo_maximo || 15;
+        if (document.getElementById('tal-admision')) document.getElementById('tal-admision').value = t.modo_admision || 'directa';
+        if (document.getElementById('tal-es-pago')) {
+            document.getElementById('tal-es-pago').checked = !!t.es_pago;
+            document.getElementById('tal-pago-fields')?.classList.toggle('hide', !t.es_pago);
+        }
+        if (document.getElementById('tal-costo')) document.getElementById('tal-costo').value = t.costo || '';
+        if (document.getElementById('tal-moneda')) document.getElementById('tal-moneda').value = t.moneda || 'USD';
+        if (document.getElementById('tal-instrucciones-pago')) document.getElementById('tal-instrucciones-pago').value = t.instrucciones_pago || '';
+        if (document.getElementById('tal-criterio-genero')) document.getElementById('tal-criterio-genero').value = t.criterio_genero || 'Todos';
+        if (document.getElementById('tal-criterio-edad')) {
+            document.getElementById('tal-criterio-edad').value = t.criterio_edad_tipo || 'todas';
+            document.getElementById('tal-edad-rango-wrap')?.classList.toggle('hide', (t.criterio_edad_tipo || 'todas') !== 'rango');
+        }
+        if (document.getElementById('tal-edad-min')) document.getElementById('tal-edad-min').value = t.edad_min || '';
+        if (document.getElementById('tal-edad-max')) document.getElementById('tal-edad-max').value = t.edad_max || '';
+        if (document.getElementById('tal-preguntas')) document.getElementById('tal-preguntas').value = (t.preguntas || []).join('\n');
+        if (document.getElementById('tal-confidencialidad')) document.getElementById('tal-confidencialidad').checked = !!t.requiere_confidencialidad;
+        if (document.getElementById('tal-lista-espera')) document.getElementById('tal-lista-espera').checked = !!t.lista_espera;
+        if (document.getElementById('tal-visible-perfil')) document.getElementById('tal-visible-perfil').checked = t.visible_perfil !== 0;
+
+        if (Array.isArray(t.fechas) && t.fechas.length > 0) {
+            t.fechas.forEach(f => addTallerFechaRow(f.fecha, f.hora_inicio, f.hora_fin));
+        } else {
+            addTallerFechaRow();
+        }
+    } else {
+        if (document.getElementById('taller-modal-title')) document.getElementById('taller-modal-title').textContent = '🎓 Nueva Actividad Grupal';
+        if (document.getElementById('tal-visible-perfil')) document.getElementById('tal-visible-perfil').checked = true;
+        addTallerFechaRow();
+    }
+    openModal('taller-modal');
+}
+
+async function uploadTallerFlyerFile(input) {
+    const file = input?.files?.[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+        const res = await fetch('/api/talleres/upload-flyer', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error subiendo imagen');
+        if (document.getElementById('tal-flyer-url')) document.getElementById('tal-flyer-url').value = data.url;
+        const prev = document.getElementById('tal-flyer-preview');
+        if (prev) { prev.src = data.url; prev.classList.remove('hide'); }
+        if (typeof showToast === 'function') showToast('✅ Flyer cargado.', 'success');
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error subiendo flyer.', 'error');
+    }
+}
+
+async function saveTallerFromUI(e) {
+    if (e) e.preventDefault();
+    const editId = document.getElementById('tal-edit-id')?.value || '';
+    const fechas = [];
+    document.querySelectorAll('#tal-fechas-list .tal-fecha-row').forEach(r => {
+        const fecha = r.querySelector('.tal-f-date')?.value || '';
+        const hora_inicio = r.querySelector('.tal-f-start')?.value || '';
+        const hora_fin = r.querySelector('.tal-f-end')?.value || '';
+        if (fecha && hora_inicio && hora_fin && hora_inicio < hora_fin) {
+            fechas.push({ fecha, hora_inicio, hora_fin });
+        }
+    });
+    if (fechas.length === 0) {
+        if (typeof showToast === 'function') showToast('Agrega al menos una fecha con horario válido (inicio < fin).', 'error');
+        return;
+    }
+
+    const preguntasRaw = document.getElementById('tal-preguntas')?.value || '';
+    const preguntas = preguntasRaw.split('\n').map(s => s.trim()).filter(Boolean);
+
+    const payload = {
+        tipo: document.getElementById('tal-tipo')?.value || 'Taller',
+        titulo: document.getElementById('tal-titulo')?.value?.trim() || '',
+        descripcion: document.getElementById('tal-descripcion')?.value?.trim() || '',
+        flyer_url: document.getElementById('tal-flyer-url')?.value?.trim() || '',
+        modalidad: document.getElementById('tal-modalidad')?.value || 'Online',
+        ubicacion_o_link: document.getElementById('tal-ubicacion')?.value?.trim() || '',
+        cupo_maximo: parseInt(document.getElementById('tal-cupo')?.value || '15', 10) || 15,
+        modo_admision: document.getElementById('tal-admision')?.value || 'directa',
+        es_pago: !!document.getElementById('tal-es-pago')?.checked,
+        costo: document.getElementById('tal-costo')?.value || 0,
+        moneda: document.getElementById('tal-moneda')?.value || 'USD',
+        instrucciones_pago: document.getElementById('tal-instrucciones-pago')?.value?.trim() || '',
+        criterio_genero: document.getElementById('tal-criterio-genero')?.value || 'Todos',
+        criterio_edad_tipo: document.getElementById('tal-criterio-edad')?.value || 'todas',
+        edad_min: document.getElementById('tal-edad-min')?.value || null,
+        edad_max: document.getElementById('tal-edad-max')?.value || null,
+        preguntas,
+        requiere_confidencialidad: !!document.getElementById('tal-confidencialidad')?.checked,
+        lista_espera: !!document.getElementById('tal-lista-espera')?.checked,
+        visible_perfil: !!document.getElementById('tal-visible-perfil')?.checked,
+        fechas
+    };
+
+    try {
+        const res = await fetch(editId ? `/api/talleres/${editId}` : '/api/talleres', {
+            method: editId ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error guardando actividad');
+        if (typeof showToast === 'function') showToast('✅ ' + (data.success || 'Actividad guardada.'), 'success');
+        closeModal('taller-modal');
+        await loadTalleresView();
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error guardando actividad.', 'error');
+    }
+}
+
+async function toggleTallerActive(tallerId, nextActive) {
+    try {
+        const res = await fetch(`/api/talleres/${tallerId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ activo: !!nextActive })
+        });
+        if (!res.ok) throw new Error('Error actualizando estado');
+        if (typeof showToast === 'function') showToast(nextActive ? '▶️ Actividad activada.' : '⏸️ Actividad pausada.', 'success');
+        await loadTalleresView();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error.', 'error');
+    }
+}
+
+async function deleteTallerItem(tallerId) {
+    if (!confirm('¿Eliminar esta actividad y liberar sus horarios en la agenda?')) return;
+    try {
+        const res = await fetch(`/api/talleres/${tallerId}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('No se pudo eliminar');
+        if (typeof showToast === 'function') showToast('🗑️ Actividad eliminada.', 'success');
+        await loadTalleresView();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error al eliminar.', 'error');
+    }
+}
+
+function copyTallerLink(url) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(() => {
+            if (typeof showToast === 'function') showToast('🔗 Enlace de inscripción copiado.', 'success');
+        }).catch(() => prompt('Copia el enlace de inscripción:', url));
+    } else {
+        prompt('Copia el enlace de inscripción:', url);
+    }
+}
+
+async function openTallerInscripcionesModal(tallerId) {
+    const body = document.getElementById('tal-insc-body');
+    const titleEl = document.getElementById('tal-insc-title');
+    const subEl = document.getElementById('tal-insc-subtitle');
+    if (body) body.innerHTML = '<p class="text-secondary" style="text-align:center;">Cargando inscritos...</p>';
+    openModal('taller-inscripciones-modal');
+    try {
+        const res = await fetch(`/api/talleres/${tallerId}/inscripciones`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error cargando inscritos');
+        const ev = data.evento || {};
+        const inscs = data.inscripciones || [];
+        if (titleEl) titleEl.textContent = `👥 Inscritos — ${ev.titulo || ''}`;
+        if (subEl) subEl.textContent = `${inscs.length} registrado(s) · Cupo máximo: ${ev.cupo_maximo || 0}`;
+        if (!inscs.length) {
+            body.innerHTML = '<p class="text-secondary" style="text-align:center;padding:1.5rem;">Aún no hay personas inscritas en esta actividad.</p>';
+            return;
+        }
+        body.innerHTML = inscs.map(i => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.65rem;flex-wrap:wrap;padding:0.75rem 0.9rem;border:1px solid var(--border-color);border-radius:10px;background:var(--card-bg);">
+                <div>
+                    <div style="font-weight:800;font-size:0.9rem;">${(i.nombres || '').replace(/</g,'&lt;')} ${(i.apellidos || '').replace(/</g,'&lt;')} <span style="font-size:0.72rem;font-weight:700;padding:2px 7px;border-radius:999px;background:#f1f5f9;color:#334155;">${i.estado || 'Confirmado'}</span></div>
+                    <div style="font-size:0.78rem;color:var(--text-muted);margin-top:2px;">🪪 ${i.cedula || '—'} · 📱 ${i.telefono || '—'} · ✉️ ${i.email || '—'}${i.edad ? ' · ' + i.edad + ' años' : ''}</div>
+                </div>
+                <div style="display:flex;gap:0.35rem;flex-wrap:wrap;align-items:center;">
+                    ${ev.es_pago ? `<button type="button" class="btn btn-sm ${i.pagado ? 'btn-primary' : 'btn-secondary'}" onclick="updateTallerInscripcionRow(${tallerId}, ${i.id}, {pagado: ${i.pagado ? 'false' : 'true'}})" style="padding:3px 8px;font-size:0.74rem;">${i.pagado ? '✅ Pagado' : '💵 Marcar pago'}</button>` : ''}
+                    ${i.estado === 'Pendiente' ? `<button type="button" class="btn btn-sm btn-primary" onclick="updateTallerInscripcionRow(${tallerId}, ${i.id}, {estado: 'Confirmado'})" style="padding:3px 8px;font-size:0.74rem;">✅ Aprobar</button>` : ''}
+                    <button type="button" class="btn btn-sm" onclick="updateTallerInscripcionRow(${tallerId}, ${i.id}, {estado: 'Cancelado'})" style="padding:3px 8px;font-size:0.74rem;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;">Cancelar</button>
+                </div>
+            </div>`).join('');
+    } catch (e) {
+        if (body) body.innerHTML = `<p class="text-danger" style="text-align:center;">${e.message || 'Error'}</p>`;
+    }
+}
+
+async function updateTallerInscripcionRow(tallerId, inscId, patch) {
+    try {
+        const res = await fetch(`/api/talleres/inscripciones/${inscId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(patch)
+        });
+        if (!res.ok) throw new Error('Error actualizando inscripción');
+        await openTallerInscripcionesModal(tallerId);
+        await loadTalleresView();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error.', 'error');
+    }
+}
+
+window.loadTalleresView = loadTalleresView;
+window.openTallerModal = openTallerModal;
+window.addTallerFechaRow = addTallerFechaRow;
+window.uploadTallerFlyerFile = uploadTallerFlyerFile;
+window.saveTallerFromUI = saveTallerFromUI;
+window.toggleTallerActive = toggleTallerActive;
+window.deleteTallerItem = deleteTallerItem;
+window.copyTallerLink = copyTallerLink;
+window.openTallerInscripcionesModal = openTallerInscripcionesModal;
+window.updateTallerInscripcionRow = updateTallerInscripcionRow;
+window.parsePatientTags = parsePatientTags;
+window.hasPatientTag = hasPatientTag;
+window.toggleInputTagChip = toggleInputTagChip;
