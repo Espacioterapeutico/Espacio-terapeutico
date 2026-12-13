@@ -33050,6 +33050,11 @@ async function loadDedicatedTherapistProfile(slug) {
             }
         }
 
+        // 5.B Renderizar Talleres, Conferencias y Grupos públicos (solo Plan Profesional Full con actividades activas)
+        if (typeof loadPublicProfileTalleres === 'function') {
+            loadPublicProfileTalleres(t.id || t.slug);
+        }
+
         // 6. Renderizar Preguntas Frecuentes (FAQ) en Acordeón
         const faqListEl = document.getElementById('pub-profile-faq-list');
         if (faqListEl) {
@@ -43910,3 +43915,53 @@ window.updateTallerInscripcionRow = updateTallerInscripcionRow;
 window.parsePatientTags = parsePatientTags;
 window.hasPatientTag = hasPatientTag;
 window.toggleInputTagChip = toggleInputTagChip;
+
+
+async function loadPublicProfileTalleres(psicIdentifier) {
+    const tabBtn = document.getElementById('prof-tab-btn-talleres');
+    const listEl = document.getElementById('pub-profile-talleres-list');
+    if (!tabBtn || !listEl || !psicIdentifier) return;
+    tabBtn.style.display = 'none';
+    try {
+        const res = await fetch(`/api/public/talleres/${encodeURIComponent(psicIdentifier)}`);
+        if (!res.ok) return;
+        const items = await res.json();
+        if (!Array.isArray(items) || items.length === 0) {
+            listEl.innerHTML = '';
+            return;
+        }
+        tabBtn.style.display = 'inline-flex';
+        const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        listEl.innerHTML = `<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 1.15rem;">` +
+            items.map(ev => {
+                const fechasHtml = (ev.fechas || []).slice(0, 4).map(f =>
+                    `<span style="display:inline-block;background:#f8fafc;border:1px solid #e2e8f0;padding:2px 7px;border-radius:6px;font-size:0.75rem;font-weight:700;color:#334155;">📅 ${esc(f.fecha)} · ${esc(f.hora_inicio)}–${esc(f.hora_fin)}</span>`
+                ).join(' ') + ((ev.fechas || []).length > 4 ? ` <span style="font-size:0.73rem;color:#64748b;font-weight:700;">+${ev.fechas.length - 4} más</span>` : '');
+                const cupoBadge = ev.lleno
+                    ? (ev.lista_espera ? `<span style="font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#fef3c7;color:#92400e;">Lista de espera</span>` : `<span style="font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#fef2f2;color:#b91c1c;">Agotado</span>`)
+                    : `<span style="font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#ecfdf5;color:#065f46;">${ev.cupos_restantes} cupo(s)</span>`;
+                const precioTxt = ev.es_pago ? `💵 ${Number(ev.costo || 0).toFixed(2)} ${esc(ev.moneda || 'USD')}` : '🆓 Gratuito';
+                return `
+                    <article style="background:#ffffff;border:1.5px solid #e2e8f0;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 4px 14px rgba(15,23,42,0.04);">
+                        ${ev.flyer_url ? `<img src="${esc(ev.flyer_url)}" alt="${esc(ev.titulo)}" style="width:100%;height:175px;object-fit:cover;border-bottom:1px solid #e2e8f0;">` : ''}
+                        <div style="padding:1.1rem;display:flex;flex-direction:column;gap:0.55rem;flex:1;">
+                            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                                <span style="font-size:0.72rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#fdf4ff;color:#86198f;border:1px solid #f0abfc;">${esc(ev.tipo || 'Taller')}</span>
+                                ${cupoBadge}
+                            </div>
+                            <h4 style="margin:0;font-size:1.05rem;font-weight:800;color:#0f172a;line-height:1.3;">${esc(ev.titulo)}</h4>
+                            ${ev.descripcion ? `<p style="margin:0;font-size:0.86rem;color:#475569;line-height:1.5;">${esc(ev.descripcion)}</p>` : ''}
+                            <div style="display:flex;flex-wrap:wrap;gap:0.35rem;">${fechasHtml}</div>
+                            <div style="font-size:0.8rem;color:#64748b;font-weight:700;display:flex;gap:0.75rem;flex-wrap:wrap;">
+                                <span>${precioTxt}</span>
+                                <span>${ev.modalidad === 'Presencial' ? '🏛️ Presencial' : (ev.modalidad === 'Híbrido' ? '🔄 Híbrido' : '💻 Online')}</span>
+                            </div>
+                            <a href="/evento/${encodeURIComponent(ev.codigo)}" target="_blank" style="margin-top:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0.65rem 1rem;border-radius:10px;background:var(--prof-accent, #722f80);color:#ffffff;font-weight:800;font-size:0.88rem;text-decoration:none;text-align:center;">
+                                ${ev.lleno && ev.lista_espera ? '📝 Lista de espera →' : '✅ Inscribirme →'}
+                            </a>
+                        </div>
+                    </article>`;
+            }).join('') + `</div>`;
+    } catch (e) {}
+}
+window.loadPublicProfileTalleres = loadPublicProfileTalleres;

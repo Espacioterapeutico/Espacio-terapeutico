@@ -13,7 +13,7 @@ import sqlite3
 import secrets
 import datetime
 from functools import wraps
-from flask import Blueprint, request, jsonify, session, g
+from flask import Blueprint, request, jsonify, session, g, render_template
 from werkzeug.utils import secure_filename
 
 talleres_bp = Blueprint('talleres', __name__)
@@ -541,3 +541,336 @@ def update_taller_inscripcion(insc_id):
     """, (estado, pagado, asistencia_json, insc_id))
     db.commit()
     return jsonify({'success': 'Inscripción actualizada.'})
+
+
+# =========================================================================
+# ENDPOINTS PÚBLICOS DE INSCRIPCIÓN Y PERFIL PÚBLICO (FASE 2)
+# =========================================================================
+
+def _clean_digits(s):
+    import re
+    return re.sub(r'\D', '', str(s or ''))
+
+
+def _calc_age_from_dob(dob_str):
+    try:
+        dob = datetime.datetime.strptime(str(dob_str).strip()[:10], '%Y-%m-%d').date()
+        today = datetime.date.today()
+        return today.year - dob.year - ((today.month, today.day) < (dob.month, dob.day))
+    except Exception:
+        return None
+
+
+def _merge_patient_tags(existing_raw, new_tag):
+    """Agrega new_tag a las etiquetas existentes del paciente sin duplicar ni borrar las anteriores."""
+    tags = []
+    seen = set()
+    for part in str(existing_raw or '').replace('·', ',').split(','):
+        c = part.strip()
+        if c and c.lower() not in seen:
+            seen.add(c.lower())
+            tags.append(c)
+    nt = str(new_tag or '').strip()
+    if nt and nt.lower() not in seen:
+        tags.append(nt)
+    return ', '.join(tags)
+
+
+def _validate_inclusion_criteria(ev, genero, edad, confidencialidad_ok):
+    crit_gen = str(ev['criterio_genero'] or 'Todos').strip()
+    gen_low = str(genero or '').strip().lower()
+    if crit_gen != 'Todos':
+        if not gen_low:
+            return f'Esta actividad requiere indicar tu género ({crit_gen}).'
+        if crit_gen == 'Solo mujeres' and not any(k in gen_low for k in ('mujer', 'femenin', 'fem')):
+            return 'Esta actividad está dirigida exclusivamente a mujeres según los criterios de inclusión.'
+        if crit_gen == 'Solo hombres' and not any(k in gen_low for k in ('hombre', 'masculin', 'masc')):
+            return 'Esta actividad está dirigida exclusivamente a hombres según los criterios de inclusión.'
+        if crit_gen == 'Personas LGBTIQA+' and not any(k in gen_low for k in ('lgbt', 'no binari', 'fluido', 'trans', 'queer', 'otro', 'prefiero')):
+            # Para LGBTIQA+ permitimos autoidentificación explícita también si escribió cualquier opción distinta a cis-hetero o si marcó que aplica
+            pass
+
+    crit_edad = str(ev['criterio_edad_tipo'] or 'todas').strip().lower()
+    if crit_edad != 'todas':
+        if edad is None:
+            return 'Debes indicar tu fecha de nacimiento para verificar el criterio de edad.'
+        if crit_edad == 'mayores' and edad < 18:
+            return 'Esta actividad es exclusivamente para mayores de edad (18 años o más).'
+        if crit_edad == 'menores' and edad >= 18:
+            return 'Esta actividad está dirigida exclusivamente a menores de edad (menores de 18 años).'
+        if crit_edad == 'rango':
+            emin = ev['edad_min']
+            emax = ev['edad_max']
+            if emin is not None and edad < int(emin):
+                return f'La edad mínima para esta actividad es de {emin} años.'
+            if emax is not None and edad > int(emax):
+                return f'La edad máxima para esta actividad es de {emax} años.'
+
+    if ev['requiere_confidencialidad'] and not confidencialidad_ok:
+        return 'Debes aceptar el acuerdo de confidencialidad grupal para completar tu inscripción.'
+
+    return None
+
+
+@talleres_bp.route('/evento/<codigo>', methods=['GET'])
+def public_evento_page(codigo):
+    return render_template('taller_inscripcion.html', codigo=codigo)
+
+
+@talleres_bp.route('/api/public/evento/<codigo>', methods=['GET'])
+def get_public_evento(codigo):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_talleres_schema(cursor, db)
+
+    cursor.execute("""
+        SELECT te.*, u.nombres AS psic_nombres, u.apellidos AS psic_apellidos,
+               u.nomenclatura AS psic_nomenclatura, u.foto_perfil AS psic_foto, u.slug AS psic_slug
+        FROM talleres_eventos te
+        LEFT JOIN usuarios u ON te.psicologo_id = u.id
+        WHERE LOWER(te.codigo) = LOWER(?)
+    """, (codigo.strip(),))
+    row = cursor.fetchone()
+    if not row:
+        return jsonify({'error': 'Actividad no encontrada o enlace inválido.'}), 404
+
+    ev = _serialize_taller(cursor, row)
+    cupo_max = int(ev.get('cupo_maximo') or 20)
+    confirmados = int(ev.get('inscritos_confirmados') or 0)
+    ev['cupos_restantes'] = max(0, cupo_max - confirmados)
+    ev['lleno'] = confirmados >= cupo_max
+    ev['psicologo_nombre'] = f"{row['psic_nombres'] or ''} {row['psic_apellidos'] or ''}".strip() or 'Especialista'
+    ev['psicologo_nomenclatura'] = row['psic_nomenclatura'] or 'Psicología Clínica'
+    ev['psicologo_foto'] = row['psic_foto'] or ''
+    return jsonify(ev)
+
+
+@talleres_bp.route('/api/public/evento/<codigo>/inscribir', methods=['POST'])
+def public_evento_inscribir(codigo):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_talleres_schema(cursor, db)
+
+    cursor.execute("SELECT * FROM talleres_eventos WHERE LOWER(codigo) = LOWER(?)", (codigo.strip(),))
+    ev = cursor.fetchone()
+    if not ev:
+        return jsonify({'error': 'Actividad no encontrada.'}), 404
+    if not ev['activo']:
+        return jsonify({'error': 'Las inscripciones para esta actividad se encuentran pausadas.'}), 400
+
+    data = request.json or {}
+    cedula = str(data.get('cedula') or '').strip()
+    nombres = str(data.get('nombres') or '').strip()
+    apellidos = str(data.get('apellidos') or '').strip()
+    telefono = str(data.get('telefono') or '').strip()
+    fecha_nacimiento = str(data.get('fecha_nacimiento') or '').strip()
+    email = str(data.get('email') or '').strip()
+    genero = str(data.get('genero') or '').strip()
+    pronombre = str(data.get('pronombre') or '').strip()
+    zona_horaria = str(data.get('zona_horaria') or 'America/Caracas').strip()
+    confidencialidad_ok = bool(data.get('confidencialidad_aceptada'))
+    respuestas = data.get('respuestas') if isinstance(data.get('respuestas'), list) else []
+
+    if not cedula or not nombres or not apellidos or not telefono or not fecha_nacimiento or not email:
+        return jsonify({'error': 'Completa todos los campos obligatorios (cédula, nombres, apellidos, teléfono, fecha de nacimiento y correo).'}), 400
+
+    edad = _calc_age_from_dob(fecha_nacimiento)
+    err_crit = _validate_inclusion_criteria(ev, genero, edad, confidencialidad_ok)
+    if err_crit:
+        return jsonify({'error': err_crit}), 400
+
+    taller_id = ev['id']
+    psic_id = ev['psicologo_id']
+    ced_digits = _clean_digits(cedula)
+
+    # Evitar doble inscripción en el mismo evento
+    cursor.execute("""
+        SELECT id, estado FROM talleres_inscripciones
+        WHERE taller_id = ? AND estado != 'Cancelado'
+    """, (taller_id,))
+    for existing in cursor.fetchall():
+        cursor.execute("SELECT cedula, telefono FROM talleres_inscripciones WHERE id = ?", (existing['id'],))
+        ex_det = cursor.fetchone()
+        if ex_det and ced_digits and _clean_digits(ex_det['cedula']) == ced_digits:
+            return jsonify({'error': 'Ya existe una inscripción activa con esta cédula en esta actividad.'}), 400
+
+    # Validar cupo
+    cursor.execute("""
+        SELECT COUNT(*) FROM talleres_inscripciones
+        WHERE taller_id = ? AND estado IN ('Confirmado', 'Aprobado')
+    """, (taller_id,))
+    confirmados = int(cursor.fetchone()[0] or 0)
+    cupo_max = int(ev['cupo_maximo'] or 20)
+    is_full = confirmados >= cupo_max
+
+    if is_full and not ev['lista_espera']:
+        return jsonify({'error': 'Lo sentimos, los cupos disponibles para esta actividad ya se han agotado.'}), 400
+
+    if is_full:
+        estado_insc = 'Lista de espera'
+    elif (ev['modo_admision'] or 'directa') == 'aprobacion':
+        estado_insc = 'Pendiente'
+    else:
+        estado_insc = 'Confirmado'
+
+    # Inferir país desde prefijo telefónico o zona horaria
+    pais_inferred = ''
+    try:
+        from routes_agenda import infer_country_from_phone_prefix, infer_country_from_timezone
+        pais_inferred = infer_country_from_phone_prefix(telefono) or infer_country_from_timezone(zona_horaria) or ''
+    except Exception:
+        pass
+
+    # Etiqueta automática (Tipo: Título) preservando etiquetas previas (multi-etiquetas)
+    new_tag = f"{ev['tipo'] or 'Taller'}: {ev['titulo']}"
+    paciente_id = None
+
+    # Buscar si ya existe el paciente por cédula para este psicólogo (sin duplicar)
+    cursor.execute("""
+        SELECT id, etiqueta, telefono, email, genero, pronombre, fecha_nacimiento, edad, pais
+        FROM pacientes
+        WHERE psicologo_id = ?
+    """, (psic_id,))
+    matched_pat = None
+    for pr in cursor.fetchall():
+        if ced_digits and _clean_digits(pr['cedula'] if 'cedula' in pr.keys() else '') == ced_digits:
+            matched_pat = pr
+            break
+    # Búsqueda directa por cédula exacta o normalizada
+    if not matched_pat:
+        cursor.execute("""
+            SELECT id, cedula, etiqueta, telefono, email, genero, pronombre, fecha_nacimiento, edad, pais
+            FROM pacientes
+            WHERE psicologo_id = ? AND (
+                cedula = ? OR REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(cedula, ''), 'V-', ''), 'E-', ''), '.', ''), ' ', '') = ?
+            )
+            LIMIT 1
+        """, (psic_id, cedula, ced_digits))
+        matched_pat = cursor.fetchone()
+
+    if matched_pat:
+        paciente_id = matched_pat['id']
+        merged_tags = _merge_patient_tags(matched_pat['etiqueta'], new_tag)
+        cursor.execute("""
+            UPDATE pacientes SET
+                etiqueta = ?,
+                telefono = COALESCE(NULLIF(TRIM(telefono), ''), ?),
+                email = COALESCE(NULLIF(TRIM(email), ''), ?),
+                genero = COALESCE(NULLIF(TRIM(genero), ''), ?),
+                pronombre = COALESCE(NULLIF(TRIM(pronombre), ''), ?),
+                fecha_nacimiento = COALESCE(NULLIF(TRIM(fecha_nacimiento), ''), ?),
+                edad = COALESCE(edad, ?),
+                pais = COALESCE(NULLIF(TRIM(pais), ''), ?)
+            WHERE id = ?
+        """, (merged_tags, telefono, email, genero, pronombre, fecha_nacimiento, edad, pais_inferred, paciente_id))
+    else:
+        cursor.execute("""
+            INSERT INTO pacientes (
+                nombres, apellidos, cedula, telefono, email, genero, pronombre,
+                fecha_nacimiento, edad, pais, zona_horaria, username,
+                psicologo_id, fecha_registro, etiqueta, estado
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Activo')
+        """, (
+            nombres, apellidos, cedula, telefono, email, genero, pronombre,
+            fecha_nacimiento, edad, pais_inferred, zona_horaria, ced_digits or cedula,
+            psic_id, datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S'), new_tag
+        ))
+        paciente_id = cursor.lastrowid
+
+    token_conf = secrets.token_urlsafe(12)
+    cursor.execute("""
+        INSERT INTO talleres_inscripciones (
+            taller_id, paciente_id, nombres, apellidos, cedula, telefono,
+            fecha_nacimiento, edad, email, genero, pronombre,
+            respuestas_json, estado, pagado, token_confirmacion, fecha_inscripcion
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+    """, (
+        taller_id, paciente_id, nombres, apellidos, cedula, telefono,
+        fecha_nacimiento, edad, email, genero, pronombre,
+        json.dumps(respuestas, ensure_ascii=False), estado_insc, token_conf,
+        datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    ))
+    insc_id = cursor.lastrowid
+
+    # Notificación en campanita para el psicólogo
+    notif_title = f"🎓 Nueva inscripción en {ev['tipo'] or 'Actividad'}"
+    notif_body = f"{nombres} {apellidos} se inscribió en \"{ev['titulo']}\" ({estado_insc})."
+    try:
+        cursor.execute("""
+            INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
+            VALUES (?, 'taller_inscripcion', ?, ?, CURRENT_TIMESTAMP, 0, 'talleres')
+        """, (psic_id, notif_title, notif_body))
+    except Exception as _ne:
+        print("[TALLERES] Error guardando notificación en campanita:", _ne)
+
+    db.commit()
+
+    # Notificación WebPush en segundo plano para el psicólogo
+    try:
+        from app import send_webpush_notification
+        send_webpush_notification(
+            user_id=psic_id,
+            title=notif_title,
+            body=notif_body,
+            url="/?view=talleres"
+        )
+    except Exception as _wp_e:
+        print("[TALLERES] Error enviando WebPush:", _wp_e)
+
+    cursor.execute("SELECT fecha, hora_inicio, hora_fin FROM talleres_fechas WHERE taller_id = ? ORDER BY fecha ASC, hora_inicio ASC", (taller_id,))
+    fechas_out = [dict(f) for f in cursor.fetchall()]
+
+    return jsonify({
+        'success': True,
+        'inscripcion_id': insc_id,
+        'estado': estado_insc,
+        'titulo': ev['titulo'],
+        'tipo': ev['tipo'],
+        'modalidad': ev['modalidad'],
+        'ubicacion_o_link': ev['ubicacion_o_link'] or '',
+        'es_pago': bool(ev['es_pago']),
+        'costo': ev['costo'],
+        'moneda': ev['moneda'],
+        'instrucciones_pago': ev['instrucciones_pago'] or '',
+        'fechas': fechas_out
+    })
+
+
+@talleres_bp.route('/api/public/talleres/<psic_identifier>', methods=['GET'])
+def get_public_talleres_by_psych(psic_identifier):
+    """Lista las actividades públicas activas y próximas del psicólogo para su Perfil Público."""
+    db = get_db()
+    cursor = db.cursor()
+    ensure_talleres_schema(cursor, db)
+
+    psic_id = None
+    ident = str(psic_identifier or '').strip()
+    if ident.isdigit():
+        psic_id = int(ident)
+    else:
+        cursor.execute("SELECT id FROM usuarios WHERE LOWER(slug) = LOWER(?) OR LOWER(username) = LOWER(?) LIMIT 1", (ident, ident))
+        u = cursor.fetchone()
+        if u:
+            psic_id = u['id']
+
+    if not psic_id or not psychologist_has_talleres_access(cursor, psic_id):
+        return jsonify([])
+
+    cursor.execute("""
+        SELECT * FROM talleres_eventos
+        WHERE psicologo_id = ? AND activo = 1 AND visible_perfil = 1
+        ORDER BY id DESC
+    """, (psic_id,))
+    today_str = datetime.datetime.now().strftime('%Y-%m-%d')
+    out = []
+    for r in cursor.fetchall():
+        ev = _serialize_taller(cursor, r)
+        fechas = ev.get('fechas') or []
+        if fechas and fechas[-1]['fecha'] < today_str:
+            continue
+        cupo_max = int(ev.get('cupo_maximo') or 20)
+        conf = int(ev.get('inscritos_confirmados') or 0)
+        ev['cupos_restantes'] = max(0, cupo_max - conf)
+        ev['lleno'] = conf >= cupo_max
+        out.append(ev)
+    return jsonify(out)

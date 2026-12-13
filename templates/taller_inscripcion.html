@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Inscripción — Espacio Terapéutico</title>
+    <style>
+        :root {
+            --primary: #722f80;
+            --primary-dark: #581c68;
+            --bg: #f6f4f9;
+            --card: #ffffff;
+            --text: #1e293b;
+            --muted: #64748b;
+            --border: #e2e8f0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.5;
+            padding: 16px 12px 48px;
+        }
+        .wrap { max-width: 660px; margin: 0 auto; }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(15,23,42,0.06);
+            overflow: hidden;
+        }
+        .flyer { width: 100%; max-height: 300px; object-fit: cover; display: block; border-bottom: 1px solid var(--border); }
+        .pad { padding: 1.35rem 1.4rem; }
+        .badges { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 0.65rem; }
+        .badge {
+            font-size: 0.74rem; font-weight: 800; padding: 3px 10px; border-radius: 999px;
+            background: #fdf4ff; color: var(--primary); border: 1px solid #f0abfc;
+        }
+        .badge-green { background: #ecfdf5; color: #065f46; border-color: #a7f3d0; }
+        .badge-amber { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+        .badge-red { background: #fef2f2; color: #b91c1c; border-color: #fecaca; }
+        h1 { margin: 0 0 0.35rem; font-size: 1.4rem; color: var(--text); line-height: 1.25; }
+        .psych { font-size: 0.86rem; color: var(--muted); font-weight: 600; margin-bottom: 0.85rem; }
+        .desc { font-size: 0.92rem; color: #334155; white-space: pre-wrap; margin: 0 0 1rem; }
+        .info-box {
+            background: #faf5ff; border: 1px solid #e9d5ff; border-radius: 12px;
+            padding: 0.9rem 1rem; margin-bottom: 1rem; font-size: 0.86rem;
+        }
+        .info-box h3 { margin: 0 0 0.45rem; font-size: 0.88rem; color: var(--primary); }
+        .fecha-pill {
+            display: inline-block; background: #fff; border: 1px solid #e2e8f0;
+            border-radius: 8px; padding: 4px 10px; margin: 3px 4px 3px 0;
+            font-size: 0.8rem; font-weight: 700; color: #334155;
+        }
+        .crit-box {
+            background: #f8fafc; border: 1px solid var(--border); border-radius: 10px;
+            padding: 0.75rem 0.95rem; margin-bottom: 1rem; font-size: 0.83rem; color: #475569;
+        }
+        .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+        @media (max-width: 540px) { .grid2 { grid-template-columns: 1fr; } }
+        .field { margin-bottom: 0.8rem; }
+        label { display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.25rem; color: #334155; }
+        input, select, textarea {
+            width: 100%; padding: 0.58rem 0.75rem; border: 1.5px solid #cbd5e1;
+            border-radius: 10px; font-size: 0.9rem; font-family: inherit; background: #fff;
+            color: var(--text); outline: none;
+        }
+        input:focus, select:focus, textarea:focus { border-color: var(--primary); }
+        .phone-row { display: flex; gap: 0.45rem; }
+        .phone-row select { width: 112px; flex-shrink: 0; font-weight: 700; }
+        .btn-submit {
+            width: 100%; padding: 0.82rem; border: none; border-radius: 12px;
+            background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+            color: #fff; font-size: 0.96rem; font-weight: 800; cursor: pointer;
+            box-shadow: 0 6px 16px rgba(114,47,128,0.28);
+        }
+        .btn-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+        .err {
+            background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca;
+            border-radius: 10px; padding: 0.75rem 0.9rem; font-size: 0.86rem; font-weight: 600;
+            margin-bottom: 0.85rem; display: none;
+        }
+        .ok-card { text-align: center; padding: 2rem 1.4rem; }
+        .ok-card h2 { color: #065f46; margin: 0.4rem 0; }
+        .hide { display: none !important; }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div id="loading-box" class="card pad" style="text-align:center;color:var(--muted);">Cargando actividad...</div>
+        <div id="error-fatal" class="card pad hide" style="text-align:center;color:#b91c1c;font-weight:700;"></div>
+
+        <div id="evento-card" class="card hide">
+            <img id="ev-flyer" class="flyer hide" src="" alt="Flyer">
+            <div class="pad">
+                <div class="badges" id="ev-badges"></div>
+                <h1 id="ev-titulo"></h1>
+                <div class="psych" id="ev-psych"></div>
+                <p class="desc" id="ev-desc"></p>
+
+                <div class="info-box">
+                    <h3>📅 Fechas y Horarios</h3>
+                    <div id="ev-fechas"></div>
+                    <div id="ev-pago-info" style="margin-top:0.55rem;font-weight:700;color:#1e293b;"></div>
+                </div>
+
+                <div id="ev-criterios-box" class="crit-box hide"></div>
+
+                <div id="ev-closed-msg" class="err"></div>
+
+                <form id="insc-form" onsubmit="submitInscripcion(event)">
+                    <div id="form-err" class="err"></div>
+
+                    <div class="grid2">
+                        <div class="field">
+                            <label for="f-cedula">Cédula / Documento de identidad *</label>
+                            <input type="text" id="f-cedula" required placeholder="Ej. 27654321">
+                        </div>
+                        <div class="field">
+                            <label for="f-dob">Fecha de nacimiento *</label>
+                            <input type="date" id="f-dob" required>
+                        </div>
+                    </div>
+
+                    <div class="grid2">
+                        <div class="field">
+                            <label for="f-nombres">Nombres *</label>
+                            <input type="text" id="f-nombres" required placeholder="Tus nombres">
+                        </div>
+                        <div class="field">
+                            <label for="f-apellidos">Apellidos *</label>
+                            <input type="text" id="f-apellidos" required placeholder="Tus apellidos">
+                        </div>
+                    </div>
+
+                    <div class="grid2">
+                        <div class="field">
+                            <label for="f-tel">Teléfono WhatsApp *</label>
+                            <div class="phone-row">
+                                <select id="f-prefijo">
+                                    <option value="+58">🇻🇪 +58</option>
+                                    <option value="+34">🇪🇸 +34</option>
+                                    <option value="+57">🇨🇴 +57</option>
+                                    <option value="+51">🇵🇪 +51</option>
+                                    <option value="+1">🇺🇸 +1</option>
+                                    <option value="+52">🇲🇽 +52</option>
+                                    <option value="+54">🇦🇷 +54</option>
+                                    <option value="+56">🇨🇱 +56</option>
+                                    <option value="+593">🇪🇨 +593</option>
+                                    <option value="+507">🇵🇦 +507</option>
+                                    <option value="+1809">🇩🇴 +1809</option>
+                                </select>
+                                <input type="tel" id="f-tel" required placeholder="4121234567">
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="f-email">Correo electrónico *</label>
+                            <input type="email" id="f-email" required placeholder="correo@ejemplo.com">
+                        </div>
+                    </div>
+
+                    <div class="grid2">
+                        <div class="field">
+                            <label for="f-genero">Género</label>
+                            <select id="f-genero">
+                                <option value="">Seleccionar...</option>
+                                <option value="Mujer">Mujer</option>
+                                <option value="Hombre">Hombre</option>
+                                <option value="No binario / Fluido">No binario / Fluido</option>
+                                <option value="Otro">Otro / Prefiero no decir</option>
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label for="f-pronombre">Pronombres (opcional)</label>
+                            <input type="text" id="f-pronombre" placeholder="Ej. Ella, Él, Elle">
+                        </div>
+                    </div>
+
+                    <div id="extra-preguntas"></div>
+
+                    <div id="confid-wrap" class="field hide" style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:0.75rem;">
+                        <label style="display:flex;align-items:flex-start;gap:0.5rem;margin:0;cursor:pointer;font-weight:600;font-size:0.82rem;">
+                            <input type="checkbox" id="f-confid" style="width:18px;height:18px;margin-top:2px;flex-shrink:0;">
+                            <span>Me comprometo a respetar estrictamente la confidencialidad de todo lo compartido por los demás participantes dentro de este espacio grupal.</span>
+                        </label>
+                    </div>
+
+                    <button type="submit" id="btn-submit" class="btn-submit">✅ Completar Inscripción</button>
+                </form>
+            </div>
+        </div>
+
+        <div id="success-card" class="card ok-card hide">
+            <div style="font-size:2.6rem;">🎉</div>
+            <h2 id="ok-title">¡Inscripción registrada!</h2>
+            <p id="ok-msg" style="color:var(--muted);font-size:0.92rem;margin:0.4rem 0 1rem;"></p>
+            <div id="ok-details" class="info-box" style="text-align:left;"></div>
+        </div>
+    </div>
+
+    <script>
+        const CODIGO = {{ codigo | tojson }};
+        let _evData = null;
+
+        async function init() {
+            try {
+                const res = await fetch(`/api/public/evento/${encodeURIComponent(CODIGO)}`);
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'No se encontró la actividad.');
+                _evData = data;
+                renderEvento(data);
+            } catch (e) {
+                document.getElementById('loading-box').classList.add('hide');
+                const ef = document.getElementById('error-fatal');
+                ef.textContent = '⚠️ ' + (e.message || 'Enlace inválido.');
+                ef.classList.remove('hide');
+            }
+        }
+
+        function renderEvento(ev) {
+            document.getElementById('loading-box').classList.add('hide');
+            document.getElementById('evento-card').classList.remove('hide');
+            document.title = `${ev.titulo} — Inscripción`;
+
+            if (ev.flyer_url) {
+                const img = document.getElementById('ev-flyer');
+                img.src = ev.flyer_url;
+                img.classList.remove('hide');
+            }
+
+            const badges = [];
+            badges.push(`<span class="badge">${ev.tipo || 'Taller'}</span>`);
+            badges.push(`<span class="badge">${ev.modalidad || 'Online'}</span>`);
+            if (ev.lleno) {
+                badges.push(ev.lista_espera
+                    ? `<span class="badge badge-amber">Cupo lleno · Lista de espera abierta</span>`
+                    : `<span class="badge badge-red">Cupos agotados</span>`);
+            } else {
+                badges.push(`<span class="badge badge-green">${ev.cupos_restantes} cupo(s) disponible(s)</span>`);
+            }
+            document.getElementById('ev-badges').innerHTML = badges.join('');
+            document.getElementById('ev-titulo').textContent = ev.titulo || '';
+            document.getElementById('ev-psych').textContent = `Facilitado por ${ev.psicologo_nombre} · ${ev.psicologo_nomenclatura}`;
+            document.getElementById('ev-desc').textContent = ev.descripcion || '';
+
+            document.getElementById('ev-fechas').innerHTML = (ev.fechas || []).map(f =>
+                `<span class="fecha-pill">📅 ${f.fecha} · ⏰ ${f.hora_inicio} a ${f.hora_fin}</span>`
+            ).join('') || '<span>Por confirmar</span>';
+
+            document.getElementById('ev-pago-info').textContent = ev.es_pago
+                ? `💵 Inversión: ${Number(ev.costo || 0).toFixed(2)} ${ev.moneda || 'USD'}`
+                : '🆓 Actividad gratuita';
+
+            const crits = [];
+            if (ev.criterio_genero && ev.criterio_genero !== 'Todos') crits.push(`Género: ${ev.criterio_genero}`);
+            if (ev.criterio_edad_tipo === 'mayores') crits.push('Edad: Mayores de 18 años');
+            else if (ev.criterio_edad_tipo === 'menores') crits.push('Edad: Menores de 18 años');
+            else if (ev.criterio_edad_tipo === 'rango') crits.push(`Edad: ${ev.edad_min || '—'} a ${ev.edad_max || '—'} años`);
+            if (ev.modo_admision === 'aprobacion') crits.push('Admisión sujeta a revisión del especialista');
+            if (crits.length) {
+                const cb = document.getElementById('ev-criterios-box');
+                cb.innerHTML = `<strong>🎯 Criterios de participación:</strong> ${crits.join(' · ')}`;
+                cb.classList.remove('hide');
+            }
+
+            if (ev.criterio_genero && ev.criterio_genero !== 'Todos') {
+                document.getElementById('f-genero').required = true;
+            }
+
+            const pBox = document.getElementById('extra-preguntas');
+            pBox.innerHTML = (ev.preguntas || []).map((q, idx) => `
+                <div class="field">
+                    <label for="f-q-${idx}">${q.replace(/</g, '&lt;')}</label>
+                    <textarea id="f-q-${idx}" class="f-extra-q" data-pregunta="${q.replace(/"/g, '&quot;')}" rows="2" required></textarea>
+                </div>
+            `).join('');
+
+            if (ev.requiere_confidencialidad) {
+                document.getElementById('confid-wrap').classList.remove('hide');
+            }
+
+            if (!ev.activo || (ev.lleno && !ev.lista_espera)) {
+                const cm = document.getElementById('ev-closed-msg');
+                cm.textContent = !ev.activo
+                    ? 'Las inscripciones para esta actividad se encuentran pausadas en este momento.'
+                    : 'Los cupos disponibles para esta actividad ya se han agotado.';
+                cm.style.display = 'block';
+                document.getElementById('insc-form').classList.add('hide');
+            } else if (ev.lleno && ev.lista_espera) {
+                document.getElementById('btn-submit').textContent = '📝 Unirme a la Lista de Espera';
+            }
+        }
+
+        async function submitInscripcion(e) {
+            e.preventDefault();
+            const errBox = document.getElementById('form-err');
+            errBox.style.display = 'none';
+            const btn = document.getElementById('btn-submit');
+            btn.disabled = true;
+
+            const pref = document.getElementById('f-prefijo').value || '+58';
+            const rawTel = (document.getElementById('f-tel').value || '').replace(/\D/g, '');
+            const fullTel = rawTel.startsWith(pref.replace('+', '')) ? `+${rawTel}` : `${pref}${rawTel}`;
+            const respuestas = Array.from(document.querySelectorAll('.f-extra-q')).map(el => ({
+                pregunta: el.getAttribute('data-pregunta') || '',
+                respuesta: (el.value || '').trim()
+            }));
+
+            let tz = 'America/Caracas';
+            try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch (ex) {}
+
+            const payload = {
+                cedula: document.getElementById('f-cedula').value.trim(),
+                nombres: document.getElementById('f-nombres').value.trim(),
+                apellidos: document.getElementById('f-apellidos').value.trim(),
+                telefono: fullTel,
+                fecha_nacimiento: document.getElementById('f-dob').value,
+                email: document.getElementById('f-email').value.trim(),
+                genero: document.getElementById('f-genero').value,
+                pronombre: document.getElementById('f-pronombre').value.trim(),
+                zona_horaria: tz,
+                respuestas,
+                confidencialidad_aceptada: !!document.getElementById('f-confid')?.checked
+            };
+
+            try {
+                const res = await fetch(`/api/public/evento/${encodeURIComponent(CODIGO)}/inscribir`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'No se pudo completar la inscripción.');
+
+                document.getElementById('evento-card').classList.add('hide');
+                const sc = document.getElementById('success-card');
+                sc.classList.remove('hide');
+                document.getElementById('ok-title').textContent =
+                    data.estado === 'Lista de espera' ? '¡Te sumamos a la Lista de Espera!'
+                    : (data.estado === 'Pendiente' ? '¡Pre-inscripción recibida!' : '¡Inscripción confirmada!');
+                document.getElementById('ok-msg').textContent =
+                    data.estado === 'Pendiente'
+                        ? 'El especialista revisará tu solicitud y te confirmará tu cupo a la brevedad.'
+                        : (data.estado === 'Lista de espera'
+                            ? 'Te avisaremos por WhatsApp si se libera un cupo.'
+                            : `Ya tienes tu lugar reservado en "${data.titulo}".`);
+
+                const fechasHtml = (data.fechas || []).map(f => `<div class="fecha-pill">📅 ${f.fecha} · ⏰ ${f.hora_inicio} a ${f.hora_fin}</div>`).join('');
+                let detHtml = `<h3>📅 Fechas registradas</h3><div>${fechasHtml}</div>`;
+                if (data.ubicacion_o_link) {
+                    detHtml += `<div style="margin-top:0.65rem;"><strong>📍 Enlace / Ubicación:</strong> ${data.ubicacion_o_link.replace(/</g,'&lt;')}</div>`;
+                }
+                if (data.es_pago && data.instrucciones_pago) {
+                    detHtml += `<div style="margin-top:0.65rem;"><strong>💵 Instrucciones de pago (${Number(data.costo||0).toFixed(2)} ${data.moneda}):</strong><br>${data.instrucciones_pago.replace(/</g,'&lt;')}</div>`;
+                }
+                document.getElementById('ok-details').innerHTML = detHtml;
+            } catch (err) {
+                errBox.textContent = '⚠️ ' + (err.message || 'Error de conexión.');
+                errBox.style.display = 'block';
+                btn.disabled = false;
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

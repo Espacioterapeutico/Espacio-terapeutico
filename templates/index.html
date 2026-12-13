@@ -1229,6 +1229,9 @@
                 <button type="button" class="prof-tab-btn {% if initial_profile_tab == 'servicios' %}active{% endif %}" data-prof-tab="servicios" onclick="switchPublicProfileTab('servicios')">
                     <span>🌐</span> <span>Servicios</span>
                 </button>
+                <button type="button" id="prof-tab-btn-talleres" class="prof-tab-btn {% if initial_profile_tab == 'talleres' %}active{% endif %}" data-prof-tab="talleres" onclick="switchPublicProfileTab('talleres')" style="display: none;">
+                    <span>🎓</span> <span>Talleres y Grupos</span>
+                </button>
                 <button type="button" id="prof-tab-btn-blog" class="prof-tab-btn {% if initial_profile_tab == 'blog' %}active{% endif %}" data-prof-tab="blog" onclick="switchPublicProfileTab('blog')">
                     <span>✍️</span> <span>Blog</span>
                 </button>
@@ -1337,6 +1340,16 @@
                         <div id="pub-profile-faq-list" style="display: flex; flex-direction: column; gap: 0.65rem;">
                             <!-- Acordeón de FAQs -->
                         </div>
+                    </div>
+                </div>
+
+                <!-- PESTAÑA: TALLERES, CONFERENCIAS Y GRUPOS -->
+                <div id="prof-pane-talleres" class="prof-tab-pane {% if initial_profile_tab == 'talleres' %}active{% endif %}">
+                    <div class="prof-glass-card">
+                        <h3 class="prof-pane-title" style="font-family: var(--font-title, 'Outfit', sans-serif); font-size: 1.28rem; color: var(--prof-accent); margin: 0 0 1rem 0; font-weight: 800; display: flex; align-items: center; gap: 0.45rem;">
+                            <span>🎓</span> Talleres, Conferencias y Grupos
+                        </h3>
+                        <div id="pub-profile-talleres-list"></div>
                     </div>
                 </div>
 
