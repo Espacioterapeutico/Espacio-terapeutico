@@ -11352,20 +11352,251 @@ function createRangeRow(parentContainer, inicioVal = "", finVal = "") {
 
 let currentHorariosPersonalMode = 'dias';
 
+// =========================================================================
+// HORARIOS ESPECIALES POR PERIODO (VACACIONES / TEMPORADAS)
+// =========================================================================
+
+let _allSchedulePeriodsCache = [];
+
+function _getDefaultPeriodDays() {
+    const names = [
+        { dia: 1, nombre: 'Lunes' },
+        { dia: 2, nombre: 'Martes' },
+        { dia: 3, nombre: 'Miércoles' },
+        { dia: 4, nombre: 'Jueves' },
+        { dia: 5, nombre: 'Viernes' },
+        { dia: 6, nombre: 'Sábado' },
+        { dia: 0, nombre: 'Domingo' }
+    ];
+    return names.map(d => ({
+        dia: d.dia,
+        nombre: d.nombre,
+        activo: d.dia >= 1 && d.dia <= 5,
+        rangos: [{ inicio: '09:00', fin: '13:00' }]
+    }));
+}
+
+function renderSchedulePeriodDaysBuilder(diasList = null) {
+    const box = document.getElementById('sp-days-builder');
+    if (!box) return;
+    const dias = Array.isArray(diasList) && diasList.length > 0 ? diasList : _getDefaultPeriodDays();
+    const byDia = {};
+    dias.forEach(d => { byDia[parseInt(d.dia, 10)] = d; });
+    const order = [
+        [1, 'Lunes'], [2, 'Martes'], [3, 'Miércoles'],
+        [4, 'Jueves'], [5, 'Viernes'], [6, 'Sábado'], [0, 'Domingo']
+    ];
+    box.innerHTML = order.map(([diaNum, nombre]) => {
+        const d = byDia[diaNum] || { dia: diaNum, nombre, activo: false, rangos: [{ inicio: '09:00', fin: '13:00' }] };
+        const r0 = (Array.isArray(d.rangos) && d.rangos[0]) ? d.rangos[0] : { inicio: '09:00', fin: '13:00' };
+        return `
+            <div class="sp-day-row" data-dia="${diaNum}" data-nombre="${nombre}" style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;background:#ffffff;border:1px solid var(--border-color);border-radius:8px;padding:0.42rem 0.7rem;">
+                <label style="display:inline-flex;align-items:center;gap:0.4rem;min-width:105px;font-size:0.82rem;font-weight:700;cursor:pointer;">
+                    <input type="checkbox" class="sp-day-chk" ${d.activo ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--primary-color);cursor:pointer;">
+                    <span>${nombre}</span>
+                </label>
+                <div style="display:inline-flex;align-items:center;gap:0.35rem;">
+                    <input type="time" class="sp-day-start" value="${r0.inicio || '09:00'}" style="padding:0.28rem 0.45rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
+                    <span style="font-size:0.78rem;color:var(--text-muted);">a</span>
+                    <input type="time" class="sp-day-end" value="${r0.fin || '13:00'}" style="padding:0.28rem 0.45rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
+                </div>
+            </div>`;
+    }).join('');
+}
+
+function applyQuickHoursToPeriodDays() {
+    const startVal = document.getElementById('sp-quick-start')?.value || '09:00';
+    const endVal = document.getElementById('sp-quick-end')?.value || '13:00';
+    document.querySelectorAll('#sp-days-builder .sp-day-row').forEach(row => {
+        if (row.querySelector('.sp-day-chk')?.checked) {
+            const s = row.querySelector('.sp-day-start');
+            const e = row.querySelector('.sp-day-end');
+            if (s) s.value = startVal;
+            if (e) e.value = endVal;
+        }
+    });
+}
+
+function populateSchedulePeriodModalities() {
+    const sel = document.getElementById('sp-modalidad');
+    if (!sel) return;
+    const prev = sel.value || 'Online';
+    const opts = ['Online', 'Presencial'];
+    const cached = window._psychologistProfilesCache || [];
+    if (Array.isArray(cached)) {
+        cached.forEach(p => {
+            const nom = (p.nombre || '').trim();
+            if (nom && !opts.some(o => o.toLowerCase() === nom.toLowerCase())) {
+                opts.push(nom);
+            }
+        });
+    }
+    opts.push('Todas');
+    sel.innerHTML = opts.map(o => `<option value="${o.replace(/"/g, '&quot;')}">${o === 'Todas' ? 'Todas las modalidades' : o}</option>`).join('');
+    if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function resetSchedulePeriodForm() {
+    if (document.getElementById('sp-edit-id')) document.getElementById('sp-edit-id').value = '';
+    if (document.getElementById('sp-nombre')) document.getElementById('sp-nombre').value = '';
+    if (document.getElementById('sp-fecha-inicio')) document.getElementById('sp-fecha-inicio').value = '';
+    if (document.getElementById('sp-fecha-fin')) document.getElementById('sp-fecha-fin').value = '';
+    if (document.getElementById('sp-duracion')) document.getElementById('sp-duracion').value = '';
+    if (document.getElementById('sp-cancel-edit-btn')) document.getElementById('sp-cancel-edit-btn').classList.add('hide');
+    if (document.getElementById('sp-save-btn')) document.getElementById('sp-save-btn').textContent = '💾 Guardar Horario por Periodo';
+    renderSchedulePeriodDaysBuilder();
+}
+
+async function loadSchedulePeriodsUI() {
+    populateSchedulePeriodModalities();
+    if (!document.querySelector('#sp-days-builder .sp-day-row')) {
+        renderSchedulePeriodDaysBuilder();
+    }
+    const listEl = document.getElementById('horarios-periodos-list');
+    if (!listEl) return;
+    try {
+        const res = await fetch('/api/admin/schedule-periods');
+        const data = await res.json();
+        _allSchedulePeriodsCache = Array.isArray(data) ? data : [];
+        if (_allSchedulePeriodsCache.length === 0) {
+            listEl.innerHTML = '<p class="text-secondary" style="font-size:0.84rem;text-align:center;padding:1rem;border:1px dashed var(--border-color);border-radius:10px;">Aún no has creado horarios especiales por periodo. Crea uno arriba (por ejemplo: Vacaciones de Diciembre en Online).</p>';
+            return;
+        }
+        listEl.innerHTML = _allSchedulePeriodsCache.map(pr => {
+            const st = pr.estado_vigencia || 'Activo';
+            const stStyle = st === 'Activo'
+                ? 'background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;'
+                : (st === 'Próximo'
+                    ? 'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;'
+                    : 'background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;');
+            const diasAct = (pr.dias || []).filter(d => d.activo).map(d => {
+                const r0 = (d.rangos && d.rangos[0]) ? ` ${d.rangos[0].inicio}–${d.rangos[0].fin}` : '';
+                return `${(d.nombre || '').slice(0, 3)}${r0}`;
+            }).join(' · ') || 'Sin días activos (cierra modalidad en esas fechas)';
+            return `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;padding:0.75rem 0.95rem;border:1.5px solid var(--border-color);border-radius:12px;background:var(--card-bg);">
+                    <div style="min-width:0;flex:1;">
+                        <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                            <strong style="font-size:0.9rem;color:var(--text-dark);">${(pr.nombre || '').replace(/</g,'&lt;')}</strong>
+                            <span style="font-size:0.7rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#fdf4ff;color:#86198f;border:1px solid #f0abfc;">${(pr.modalidad || '').replace(/</g,'&lt;')}</span>
+                            <span style="font-size:0.7rem;font-weight:800;padding:2px 8px;border-radius:999px;${stStyle}">${st}</span>
+                        </div>
+                        <div style="font-size:0.78rem;color:var(--text-secondary);margin-top:3px;font-weight:600;">📅 ${pr.fecha_inicio} al ${pr.fecha_fin}${pr.duracion ? ' · ⏱️ ' + pr.duracion + ' min' : ''}</div>
+                        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:2px;">${diasAct}</div>
+                    </div>
+                    <div style="display:flex;gap:0.35rem;flex-shrink:0;">
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="editSchedulePeriodRow(${pr.id})" style="padding:3px 8px;font-size:0.74rem;">✏️ Editar</button>
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="toggleSchedulePeriodActive(${pr.id}, ${pr.activo ? 'false' : 'true'})" style="padding:3px 8px;font-size:0.74rem;">${pr.activo ? '⏸️ Pausar' : '▶️ Activar'}</button>
+                        <button type="button" class="btn btn-sm" onclick="deleteSchedulePeriodRow(${pr.id})" style="padding:3px 8px;font-size:0.74rem;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;">🗑️</button>
+                    </div>
+                </div>`;
+        }).join('');
+    } catch (e) {
+        listEl.innerHTML = '<p class="text-danger" style="font-size:0.84rem;">Error al cargar los periodos.</p>';
+    }
+}
+
+function editSchedulePeriodRow(periodId) {
+    const pr = _allSchedulePeriodsCache.find(x => x.id === periodId);
+    if (!pr) return;
+    if (document.getElementById('sp-edit-id')) document.getElementById('sp-edit-id').value = pr.id;
+    if (document.getElementById('sp-nombre')) document.getElementById('sp-nombre').value = pr.nombre || '';
+    if (document.getElementById('sp-modalidad')) document.getElementById('sp-modalidad').value = pr.modalidad || 'Online';
+    if (document.getElementById('sp-fecha-inicio')) document.getElementById('sp-fecha-inicio').value = pr.fecha_inicio || '';
+    if (document.getElementById('sp-fecha-fin')) document.getElementById('sp-fecha-fin').value = pr.fecha_fin || '';
+    if (document.getElementById('sp-duracion')) document.getElementById('sp-duracion').value = pr.duracion || '';
+    renderSchedulePeriodDaysBuilder(pr.dias);
+    if (document.getElementById('sp-cancel-edit-btn')) document.getElementById('sp-cancel-edit-btn').classList.remove('hide');
+    if (document.getElementById('sp-save-btn')) document.getElementById('sp-save-btn').textContent = '💾 Actualizar Periodo';
+}
+
+async function saveSchedulePeriodFromUI() {
+    const editId = document.getElementById('sp-edit-id')?.value || '';
+    const nombre = document.getElementById('sp-nombre')?.value?.trim() || '';
+    const modalidad = document.getElementById('sp-modalidad')?.value || 'Online';
+    const fecha_inicio = document.getElementById('sp-fecha-inicio')?.value || '';
+    const fecha_fin = document.getElementById('sp-fecha-fin')?.value || '';
+    const duracion = document.getElementById('sp-duracion')?.value || null;
+
+    if (!nombre || !fecha_inicio || !fecha_fin) {
+        if (typeof showToast === 'function') showToast('Completa nombre, fecha de inicio y fecha de fin.', 'error');
+        return;
+    }
+
+    const dias = [];
+    document.querySelectorAll('#sp-days-builder .sp-day-row').forEach(row => {
+        const dia = parseInt(row.getAttribute('data-dia'), 10);
+        const nom = row.getAttribute('data-nombre') || '';
+        const activo = !!row.querySelector('.sp-day-chk')?.checked;
+        const inicio = row.querySelector('.sp-day-start')?.value || '09:00';
+        const fin = row.querySelector('.sp-day-end')?.value || '13:00';
+        dias.push({
+            dia,
+            nombre: nom,
+            activo,
+            rangos: activo ? [{ inicio, fin }] : []
+        });
+    });
+
+    try {
+        const res = await fetch(editId ? `/api/admin/schedule-periods/${editId}` : '/api/admin/schedule-periods', {
+            method: editId ? 'PUT' : 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nombre, modalidad, fecha_inicio, fecha_fin, duracion, dias, activo: true })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+        if (typeof showToast === 'function') showToast('✅ ' + (data.success || 'Periodo guardado.'), 'success');
+        resetSchedulePeriodForm();
+        await loadSchedulePeriodsUI();
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error guardando periodo.', 'error');
+    }
+}
+
+async function toggleSchedulePeriodActive(periodId, nextActive) {
+    try {
+        const res = await fetch(`/api/admin/schedule-periods/${periodId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ activo: !!nextActive })
+        });
+        if (!res.ok) throw new Error('Error actualizando estado');
+        if (typeof showToast === 'function') showToast(nextActive ? '▶️ Periodo activado.' : '⏸️ Periodo pausado.', 'success');
+        await loadSchedulePeriodsUI();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error.', 'error');
+    }
+}
+
+async function deleteSchedulePeriodRow(periodId) {
+    if (!confirm('¿Eliminar este horario especial por periodo?')) return;
+    try {
+        const res = await fetch(`/api/admin/schedule-periods/${periodId}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error('Error al eliminar');
+        if (typeof showToast === 'function') showToast('🗑️ Periodo eliminado.', 'success');
+        await loadSchedulePeriodsUI();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error al eliminar.', 'error');
+    }
+}
+
 function switchHorariosMode(mode) {
     currentHorariosPersonalMode = mode || 'dias';
     const btnDias = document.getElementById('btn-mode-horarios-dias');
+    const btnPeriodos = document.getElementById('btn-mode-horarios-periodos');
     const btnBloqueos = document.getElementById('btn-mode-horarios-bloqueos');
     const btnConfig = document.getElementById('btn-mode-horarios-config');
     const btnFuera = document.getElementById('btn-mode-horarios-fuera-jornada');
     const panelDias = document.getElementById('horarios-panel-dias');
+    const panelPeriodos = document.getElementById('horarios-panel-periodos');
     const panelBloqueos = document.getElementById('horarios-panel-bloqueos');
     const panelConfig = document.getElementById('horarios-panel-config');
     const panelFuera = document.getElementById('horarios-panel-fuera-jornada');
 
     if (!panelDias || !panelConfig) return;
 
-    [btnDias, btnBloqueos, btnConfig, btnFuera].forEach(btn => {
+    [btnDias, btnPeriodos, btnBloqueos, btnConfig, btnFuera].forEach(btn => {
         if (!btn) return;
         btn.classList.remove('active', 'active-bloqueo');
         btn.style.background = 'var(--card-bg, #ffffff)';
@@ -11375,6 +11606,7 @@ function switchHorariosMode(mode) {
     });
 
     if (panelDias) panelDias.classList.add('hide');
+    if (panelPeriodos) panelPeriodos.classList.add('hide');
     if (panelBloqueos) panelBloqueos.classList.add('hide');
     if (panelConfig) panelConfig.classList.add('hide');
     if (panelFuera) panelFuera.classList.add('hide');
@@ -11388,6 +11620,16 @@ function switchHorariosMode(mode) {
             btnDias.style.borderColor = 'var(--primary-color)';
             btnDias.style.boxShadow = '0 2px 8px rgba(152,75,128,0.28)';
         }
+    } else if (currentHorariosPersonalMode === 'periodos') {
+        if (panelPeriodos) panelPeriodos.classList.remove('hide');
+        if (btnPeriodos) {
+            btnPeriodos.classList.add('active');
+            btnPeriodos.style.background = 'var(--primary-color)';
+            btnPeriodos.style.color = '#ffffff';
+            btnPeriodos.style.borderColor = 'var(--primary-color)';
+            btnPeriodos.style.boxShadow = '0 2px 8px rgba(152,75,128,0.28)';
+        }
+        loadSchedulePeriodsUI();
     } else if (currentHorariosPersonalMode === 'bloqueos') {
         if (panelBloqueos) panelBloqueos.classList.remove('hide');
         if (btnBloqueos) {

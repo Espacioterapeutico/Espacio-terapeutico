@@ -444,6 +444,98 @@ def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo
 
     return False
 
+def ensure_horarios_periodos_table(cursor, db=None):
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS horarios_periodos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            psicologo_id INTEGER NOT NULL,
+            nombre TEXT NOT NULL,
+            modalidad TEXT NOT NULL,
+            fecha_inicio TEXT NOT NULL,
+            fecha_fin TEXT NOT NULL,
+            duracion INTEGER,
+            dias_json TEXT NOT NULL,
+            activo INTEGER DEFAULT 1,
+            fecha_creacion TEXT
+        )
+    """)
+    if db is not None:
+        try:
+            db.commit()
+        except Exception:
+            pass
+
+
+def _apply_schedule_periods_override(cursor, psic_id_int, target_date_str, perfiles):
+    """
+    Si target_date_str cae dentro de uno o más Horarios Especiales por Periodo activos
+    para este psicólogo, reemplaza con prioridad total el horario habitual de la(s)
+    modalidad(es) afectada(s) para esa fecha.
+    """
+    try:
+        ensure_horarios_periodos_table(cursor)
+        cursor.execute("""
+            SELECT * FROM horarios_periodos
+            WHERE psicologo_id = ?
+              AND activo = 1
+              AND fecha_inicio <= ?
+              AND fecha_fin >= ?
+            ORDER BY id DESC
+        """, (psic_id_int, target_date_str, target_date_str))
+        period_rows = [dict(r) for r in cursor.fetchall()]
+    except Exception:
+        return perfiles
+
+    if not period_rows:
+        return perfiles
+
+    # Clonar perfiles para no mutar referencias originales
+    result_perfiles = [dict(p) for p in perfiles]
+    applied_mods = set()
+
+    for pr in period_rows:
+        p_mod = str(pr.get('modalidad') or '').strip()
+        p_mod_low = p_mod.lower()
+        if not p_mod_low or p_mod_low in applied_mods:
+            continue
+        applied_mods.add(p_mod_low)
+
+        try:
+            p_dias = json.loads(pr.get('dias_json') or '[]')
+            if not isinstance(p_dias, list):
+                p_dias = []
+        except Exception:
+            p_dias = []
+
+        p_dur = pr.get('duracion')
+        matched_any = False
+        for perf in result_perfiles:
+            perf_nom_low = str(perf.get('nombre') or '').strip().lower()
+            perf_mod_low = str(perf.get('modalidad') or '').strip().lower()
+            is_target = (
+                p_mod_low in ('todas', 'all')
+                or perf_nom_low == p_mod_low
+                or perf_mod_low == p_mod_low
+            )
+            if is_target:
+                matched_any = True
+                perf['dias'] = p_dias
+                if p_dur is not None and str(p_dur).strip() != '':
+                    perf['duracion'] = p_dur
+
+        # Si el periodo especifica una modalidad que no estaba en perfiles habituales, añadirla
+        if not matched_any and p_mod_low not in ('todas', 'all'):
+            result_perfiles.append({
+                'id': f"p_{psic_id_int}_period_{pr['id']}",
+                'nombre': p_mod,
+                'modalidad': p_mod,
+                'dias': p_dias,
+                'duracion': p_dur
+            })
+
+    return result_perfiles
+
+
 def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_modality='all', exclude_appt_id=None):
     """
     Genera dinámicamente los slots de disponibilidad a partir de configuracion_horarios_visual.
@@ -501,6 +593,9 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
         p_id = str(p.get('id') or '').strip()
         if not p_id or (not p_id.startswith(f"p_{psic_id_int}_") and not p.get('es_horario_clinica')):
             p['id'] = f"p_{psic_id_int}_{idx + 1}"
+
+    # Prioridad de Horarios Especiales por Periodo (reemplaza el horario habitual en el rango de fechas)
+    perfiles = _apply_schedule_periods_override(cursor, psic_id_int, target_date_str, perfiles)
 
     try:
         target_dt = datetime.strptime(target_date_str, "%Y-%m-%d")
@@ -4178,3 +4273,127 @@ def admin_responder_solicitud_fuera_horario(req_id):
         'wa_text': wa_text,
         'wa_url': wa_url
     })
+
+
+# =========================================================================
+# HORARIOS ESPECIALES POR PERIODO / FECHAS (VACACIONES, TEMPORADAS, ETC.)
+# =========================================================================
+
+@agenda_bp.route('/api/admin/schedule-periods', methods=['GET', 'POST'])
+@login_required
+def admin_schedule_periods():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_horarios_periodos_table(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    if request.method == 'GET':
+        cursor.execute("""
+            SELECT * FROM horarios_periodos
+            WHERE psicologo_id = ?
+            ORDER BY fecha_inicio DESC, id DESC
+        """, (psic_id,))
+        today_str = datetime.now().strftime('%Y-%m-%d')
+        items = []
+        for r in cursor.fetchall():
+            d = dict(r)
+            try:
+                d['dias'] = json.loads(d.get('dias_json') or '[]')
+            except Exception:
+                d['dias'] = []
+            if not d.get('activo'):
+                d['estado_vigencia'] = 'Pausado'
+            elif d['fecha_fin'] < today_str:
+                d['estado_vigencia'] = 'Finalizado'
+            elif d['fecha_inicio'] > today_str:
+                d['estado_vigencia'] = 'Próximo'
+            else:
+                d['estado_vigencia'] = 'Activo'
+            items.append(d)
+        return jsonify(items)
+
+    data = request.json or {}
+    nombre = str(data.get('nombre') or '').strip()
+    modalidad = str(data.get('modalidad') or '').strip()
+    fecha_inicio = normalize_date_str(data.get('fecha_inicio') or '')
+    fecha_fin = normalize_date_str(data.get('fecha_fin') or '')
+    dias = data.get('dias') if isinstance(data.get('dias'), list) else []
+    activo = 1 if data.get('activo', True) else 0
+    duracion = None
+    if data.get('duracion') not in (None, ''):
+        try:
+            duracion = int(data.get('duracion'))
+            if duracion <= 0:
+                duracion = None
+        except (TypeError, ValueError):
+            duracion = None
+
+    if not nombre or not modalidad or not fecha_inicio or not fecha_fin:
+        return jsonify({'error': 'Nombre, modalidad, fecha de inicio y fecha de fin son obligatorios.'}), 400
+    if fecha_inicio > fecha_fin:
+        return jsonify({'error': 'La fecha de inicio no puede ser posterior a la fecha de fin.'}), 400
+
+    try:
+        cursor.execute("""
+            INSERT INTO horarios_periodos (
+                psicologo_id, nombre, modalidad, fecha_inicio, fecha_fin,
+                duracion, dias_json, activo, fecha_creacion
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            psic_id, nombre, modalidad, fecha_inicio, fecha_fin,
+            duracion, json.dumps(dias, ensure_ascii=False), activo, datetime.now().isoformat()
+        ))
+        db.commit()
+        return jsonify({'success': 'Horario especial por periodo guardado con éxito.', 'id': cursor.lastrowid})
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+@agenda_bp.route('/api/admin/schedule-periods/<int:period_id>', methods=['PUT', 'DELETE'])
+@login_required
+def admin_schedule_period_item(period_id):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_horarios_periodos_table(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    cursor.execute("SELECT * FROM horarios_periodos WHERE id = ? AND psicologo_id = ?", (period_id, psic_id))
+    row = cursor.fetchone()
+    if not row:
+        return jsonify({'error': 'Periodo de horario no encontrado.'}), 404
+
+    if request.method == 'DELETE':
+        cursor.execute("DELETE FROM horarios_periodos WHERE id = ? AND psicologo_id = ?", (period_id, psic_id))
+        db.commit()
+        return jsonify({'success': 'Horario especial eliminado.'})
+
+    data = request.json or {}
+    nombre = str(data.get('nombre') or row['nombre']).strip()
+    modalidad = str(data.get('modalidad') or row['modalidad']).strip()
+    fecha_inicio = normalize_date_str(data.get('fecha_inicio') or row['fecha_inicio'])
+    fecha_fin = normalize_date_str(data.get('fecha_fin') or row['fecha_fin'])
+    dias = data.get('dias') if isinstance(data.get('dias'), list) else json.loads(row['dias_json'] or '[]')
+    activo = 1 if data.get('activo', bool(row['activo'])) else 0
+    duracion = row['duracion']
+    if 'duracion' in data:
+        if data.get('duracion') in (None, ''):
+            duracion = None
+        else:
+            try:
+                duracion = int(data.get('duracion'))
+                if duracion <= 0:
+                    duracion = None
+            except (TypeError, ValueError):
+                duracion = None
+
+    if fecha_inicio > fecha_fin:
+        return jsonify({'error': 'La fecha de inicio no puede ser posterior a la fecha de fin.'}), 400
+
+    cursor.execute("""
+        UPDATE horarios_periodos SET
+            nombre = ?, modalidad = ?, fecha_inicio = ?, fecha_fin = ?,
+            duracion = ?, dias_json = ?, activo = ?
+        WHERE id = ? AND psicologo_id = ?
+    """, (nombre, modalidad, fecha_inicio, fecha_fin, duracion, json.dumps(dias, ensure_ascii=False), activo, period_id, psic_id))
+    db.commit()
+    return jsonify({'success': 'Horario especial actualizado con éxito.'})
