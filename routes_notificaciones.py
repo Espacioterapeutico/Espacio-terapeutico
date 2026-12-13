@@ -1309,10 +1309,10 @@ def _execute_whatsapp_reminders_inner(db=None):
             print(f"[CRON-WA]   >>> ENVIANDO confirmación a {pat_name} ({phone})...", flush=True)
             psicologo_data = {'nombres': cita.get('psic_nombres'), 'apellidos': cita.get('psic_apellidos')}
             
-            hora_paciente_calc = cita.get('hora_paciente')
-            if not hora_paciente_calc or hora_paciente_calc == '00:00':
-                hora_paciente_calc = convert_time_vet_to_tz(cita['fecha'], cita['hora'], cita.get('pat_zona_horaria'))
-            hora_final = hora_paciente_calc or cita['hora']
+            # Siempre recalcular la hora del paciente a partir de la fecha/hora vigente de la cita
+            # (evita enviar horas viejas si el psicólogo editó la fecha u hora previamente)
+            hora_recalc = convert_time_vet_to_tz(cita['fecha'], cita['hora'], cita.get('pat_zona_horaria'))
+            hora_final = hora_recalc or cita.get('hora_paciente') or cita['hora']
 
             cita_dict = {
                 'nombre': pat_name,
@@ -1440,10 +1440,10 @@ def _execute_whatsapp_reminders_inner(db=None):
 
             psicologo_data = {'nombres': cita.get('psic_nombres'), 'apellidos': cita.get('psic_apellidos')}
             
-            hora_paciente_calc = cita.get('hora_paciente')
-            if not hora_paciente_calc or hora_paciente_calc == '00:00':
-                hora_paciente_calc = convert_time_vet_to_tz(cita['fecha'], cita['hora'], cita.get('pat_zona_horaria'))
-            hora_final = hora_paciente_calc or cita['hora']
+            # Siempre recalcular la hora del paciente a partir de la fecha/hora vigente de la cita
+            # (evita enviar horas viejas si el psicólogo editó la fecha u hora previamente)
+            hora_recalc = convert_time_vet_to_tz(cita['fecha'], cita['hora'], cita.get('pat_zona_horaria'))
+            hora_final = hora_recalc or cita.get('hora_paciente') or cita['hora']
 
             cita_dict = {
                 'nombre': pat_name,
@@ -1923,10 +1923,10 @@ def send_queue_item_now(item_id):
             psicologo_data = {'nombres': cita['psic_nombres'], 'apellidos': cita['psic_apellidos']}
             
             from routes_agenda import convert_time_vet_to_tz
-            hora_paciente_calc = cita.get('hora_paciente')
-            if not hora_paciente_calc or hora_paciente_calc == '00:00':
-                hora_paciente_calc = convert_time_vet_to_tz(cita['fecha'], cita['hora'], cita.get('pat_zona_horaria'))
-            hora_final = hora_paciente_calc or cita['hora']
+            # Siempre recalcular la hora del paciente a partir de la fecha/hora vigente de la cita
+            # (evita enviar horas viejas si el psicólogo editó la fecha u hora previamente)
+            hora_recalc = convert_time_vet_to_tz(cita['fecha'], cita['hora'], cita.get('pat_zona_horaria'))
+            hora_final = hora_recalc or cita.get('hora_paciente') or cita['hora']
 
             cita_dict = {
                 'nombre': f"{cita['pat_nombres']} {cita['pat_apellidos']}",

@@ -3584,6 +3584,21 @@ def update_transaction(trans_id):
             except Exception as ge:
                 print("Error general al sincronizar cambio con Google Calendar:", ge)
         
+        date_or_time_changed = (str(fecha).strip() != str(row['fecha']).strip() or str(hora).strip() != str(row['hora']).strip())
+        new_hora_paciente = row.get('hora_paciente')
+        if date_or_time_changed:
+            try:
+                from routes_agenda import convert_time_vet_to_tz
+                pat_tz = None
+                if row.get('paciente_id'):
+                    cursor.execute("SELECT zona_horaria FROM pacientes WHERE id = ?", (row['paciente_id'],))
+                    _tz_row = cursor.fetchone()
+                    if _tz_row:
+                        pat_tz = _tz_row['zona_horaria']
+                new_hora_paciente = convert_time_vet_to_tz(fecha, hora, pat_tz) or hora
+            except Exception:
+                new_hora_paciente = hora
+
         cursor.execute("""
             UPDATE agenda_finanzas SET
                 estado_pago = ?,
@@ -3597,6 +3612,7 @@ def update_transaction(trans_id):
                 fecha_pago = ?,
                 fecha = ?,
                 hora = ?,
+                hora_paciente = ?,
                 tipo_consulta = ?,
                 confirmada = ?
             WHERE id = ?
@@ -3612,10 +3628,20 @@ def update_transaction(trans_id):
             fecha_pago,
             fecha,
             hora,
+            new_hora_paciente,
             tipo_consulta,
             confirmada,
             trans_id
         ))
+        if date_or_time_changed:
+            try:
+                cursor.execute("""
+                    UPDATE agenda_finanzas
+                    SET confirmacion_enviada_wa = 0, recordatorio_enviado_wa = 0
+                    WHERE id = ?
+                """, (trans_id,))
+            except Exception:
+                pass
         db.commit()
 
         # Si se modificó la fecha o la hora, notificar al consultante sobre la reprogramación
