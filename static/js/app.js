@@ -2155,7 +2155,7 @@ function switchExpedientesTab(tabKey) {
     if (tabKey === 'evoluciones' && typeof isFeatureBlocked === 'function' && isFeatureBlocked('evoluciones')) {
         tabKey = 'historias';
     }
-    const tabs = ['evoluciones', 'historias', 'archivados'];
+    const tabs = ['evoluciones', 'historias', 'parejas', 'archivados'];
     tabs.forEach(t => {
         const btn = document.getElementById(`exp-tab-${t}`);
         const content = document.getElementById(`exp-content-${t}`);
@@ -2182,6 +2182,8 @@ function switchExpedientesTab(tabKey) {
         if (typeof loadSessions === 'function') loadSessions();
     } else if (tabKey === 'historias') {
         if (typeof loadPatients === 'function') loadPatients();
+    } else if (tabKey === 'parejas') {
+        if (typeof loadParejasList === 'function') loadParejasList(true);
     } else if (tabKey === 'archivados') {
         if (typeof loadArchivedPatients === 'function') loadArchivedPatients();
     }
@@ -11376,6 +11378,42 @@ function _getDefaultPeriodDays() {
     }));
 }
 
+function _buildSchedulePeriodRangeHtml(inicio = '09:00', fin = '13:00', removable = false) {
+    return `
+        <div class="sp-range-item" style="display:inline-flex;align-items:center;gap:0.3rem;background:#f8fafc;border:1px solid var(--border-color);border-radius:7px;padding:0.2rem 0.4rem;">
+            <input type="time" class="sp-day-start" value="${inicio || '09:00'}" style="padding:0.22rem 0.4rem;border-radius:5px;border:1px solid var(--border-color);font-size:0.79rem;background:#fff;">
+            <span style="font-size:0.76rem;color:var(--text-muted);">a</span>
+            <input type="time" class="sp-day-end" value="${fin || '13:00'}" style="padding:0.22rem 0.4rem;border-radius:5px;border:1px solid var(--border-color);font-size:0.79rem;background:#fff;">
+            ${removable ? `<button type="button" onclick="removeSchedulePeriodRange(this)" title="Eliminar bloque" style="border:none;background:#fee2e2;color:#dc2626;border-radius:5px;width:22px;height:22px;font-size:0.72rem;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1;">✕</button>` : ''}
+        </div>`;
+}
+
+function addSchedulePeriodRange(btn) {
+    const row = btn.closest('.sp-day-row');
+    if (!row) return;
+    const rangesBox = row.querySelector('.sp-day-ranges');
+    if (!rangesBox) return;
+    const chk = row.querySelector('.sp-day-chk');
+    if (chk) chk.checked = true;
+    const existing = rangesBox.querySelectorAll('.sp-range-item');
+    let nextStart = '14:00';
+    let nextEnd = '18:00';
+    if (existing.length > 0) {
+        const lastEnd = existing[existing.length - 1].querySelector('.sp-day-end')?.value || '13:00';
+        const [hh, mm] = lastEnd.split(':').map(n => parseInt(n, 10) || 0);
+        const startH = Math.min(hh + 1, 21);
+        const endH = Math.min(startH + 3, 23);
+        nextStart = `${String(startH).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+        nextEnd = `${String(endH).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
+    }
+    rangesBox.insertAdjacentHTML('beforeend', _buildSchedulePeriodRangeHtml(nextStart, nextEnd, true));
+}
+
+function removeSchedulePeriodRange(btn) {
+    const item = btn.closest('.sp-range-item');
+    if (item) item.remove();
+}
+
 function renderSchedulePeriodDaysBuilder(diasList = null) {
     const box = document.getElementById('sp-days-builder');
     if (!box) return;
@@ -11388,18 +11426,20 @@ function renderSchedulePeriodDaysBuilder(diasList = null) {
     ];
     box.innerHTML = order.map(([diaNum, nombre]) => {
         const d = byDia[diaNum] || { dia: diaNum, nombre, activo: false, rangos: [{ inicio: '09:00', fin: '13:00' }] };
-        const r0 = (Array.isArray(d.rangos) && d.rangos[0]) ? d.rangos[0] : { inicio: '09:00', fin: '13:00' };
+        const rangos = (Array.isArray(d.rangos) && d.rangos.length > 0) ? d.rangos : [{ inicio: '09:00', fin: '13:00' }];
+        const rangesHtml = rangos.map((r, idx) => _buildSchedulePeriodRangeHtml(r.inicio || '09:00', r.fin || '13:00', idx > 0)).join('');
         return `
-            <div class="sp-day-row" data-dia="${diaNum}" data-nombre="${nombre}" style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;background:#ffffff;border:1px solid var(--border-color);border-radius:8px;padding:0.42rem 0.7rem;">
-                <label style="display:inline-flex;align-items:center;gap:0.4rem;min-width:105px;font-size:0.82rem;font-weight:700;cursor:pointer;">
-                    <input type="checkbox" class="sp-day-chk" ${d.activo ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--primary-color);cursor:pointer;">
-                    <span>${nombre}</span>
-                </label>
-                <div style="display:inline-flex;align-items:center;gap:0.35rem;">
-                    <input type="time" class="sp-day-start" value="${r0.inicio || '09:00'}" style="padding:0.28rem 0.45rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
-                    <span style="font-size:0.78rem;color:var(--text-muted);">a</span>
-                    <input type="time" class="sp-day-end" value="${r0.fin || '13:00'}" style="padding:0.28rem 0.45rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
+            <div class="sp-day-row" data-dia="${diaNum}" data-nombre="${nombre}" style="display:flex;align-items:center;justify-content:space-between;gap:0.6rem;flex-wrap:wrap;background:#ffffff;border:1px solid var(--border-color);border-radius:8px;padding:0.45rem 0.7rem;">
+                <div style="display:flex;align-items:center;gap:0.6rem;flex-wrap:wrap;flex:1;">
+                    <label style="display:inline-flex;align-items:center;gap:0.4rem;min-width:105px;font-size:0.82rem;font-weight:700;cursor:pointer;">
+                        <input type="checkbox" class="sp-day-chk" ${d.activo ? 'checked' : ''} style="width:15px;height:15px;accent-color:var(--primary-color);cursor:pointer;">
+                        <span>${nombre}</span>
+                    </label>
+                    <div class="sp-day-ranges" style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                        ${rangesHtml}
+                    </div>
                 </div>
+                <button type="button" class="btn btn-sm btn-secondary" onclick="addSchedulePeriodRange(this)" title="Agregar otro bloque horario para este día (ej. después de una pausa)" style="padding:0.24rem 0.55rem;font-size:0.74rem;font-weight:700;border-radius:6px;white-space:nowrap;">+ Bloque</button>
             </div>`;
     }).join('');
 }
@@ -11409,10 +11449,13 @@ function applyQuickHoursToPeriodDays() {
     const endVal = document.getElementById('sp-quick-end')?.value || '13:00';
     document.querySelectorAll('#sp-days-builder .sp-day-row').forEach(row => {
         if (row.querySelector('.sp-day-chk')?.checked) {
-            const s = row.querySelector('.sp-day-start');
-            const e = row.querySelector('.sp-day-end');
-            if (s) s.value = startVal;
-            if (e) e.value = endVal;
+            const firstRange = row.querySelector('.sp-range-item');
+            if (firstRange) {
+                const s = firstRange.querySelector('.sp-day-start');
+                const e = firstRange.querySelector('.sp-day-end');
+                if (s) s.value = startVal;
+                if (e) e.value = endVal;
+            }
         }
     });
 }
@@ -11470,8 +11513,10 @@ async function loadSchedulePeriodsUI() {
                     ? 'background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;'
                     : 'background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;');
             const diasAct = (pr.dias || []).filter(d => d.activo).map(d => {
-                const r0 = (d.rangos && d.rangos[0]) ? ` ${d.rangos[0].inicio}–${d.rangos[0].fin}` : '';
-                return `${(d.nombre || '').slice(0, 3)}${r0}`;
+                const rTxt = (Array.isArray(d.rangos) && d.rangos.length > 0)
+                    ? ' ' + d.rangos.map(r => `${r.inicio}–${r.fin}`).join(', ')
+                    : '';
+                return `${(d.nombre || '').slice(0, 3)}${rTxt}`;
             }).join(' · ') || 'Sin días activos (cierra modalidad en esas fechas)';
             return `
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;padding:0.75rem 0.95rem;border:1.5px solid var(--border-color);border-radius:12px;background:var(--card-bg);">
@@ -11528,13 +11573,21 @@ async function saveSchedulePeriodFromUI() {
         const dia = parseInt(row.getAttribute('data-dia'), 10);
         const nom = row.getAttribute('data-nombre') || '';
         const activo = !!row.querySelector('.sp-day-chk')?.checked;
-        const inicio = row.querySelector('.sp-day-start')?.value || '09:00';
-        const fin = row.querySelector('.sp-day-end')?.value || '13:00';
+        const rangos = [];
+        if (activo) {
+            row.querySelectorAll('.sp-range-item').forEach(item => {
+                const inicio = item.querySelector('.sp-day-start')?.value || '';
+                const fin = item.querySelector('.sp-day-end')?.value || '';
+                if (inicio && fin && inicio < fin) {
+                    rangos.push({ inicio, fin });
+                }
+            });
+        }
         dias.push({
             dia,
             nombre: nom,
-            activo,
-            rangos: activo ? [{ inicio, fin }] : []
+            activo: activo && rangos.length > 0,
+            rangos
         });
     });
 
@@ -24943,11 +24996,13 @@ async function checkParejasFeatureVisibility() {
         const data = await res.json();
         const active = !!(data && data.atiende_parejas);
         window._psychServesCouples = active;
-        ['btn-exp-parejas', 'session-filter-pareja-wrap', 'e-couple-mode-bar', 's-couple-mode-bar'].forEach(id => {
+        ['btn-exp-parejas', 'exp-tab-parejas', 'session-filter-pareja-wrap', 'e-couple-mode-bar', 's-couple-mode-bar'].forEach(id => {
             const el = document.getElementById(id);
             if (!el) return;
             el.classList.toggle('hide', !active);
         });
+        const badge = document.getElementById('exp-badge-parejas-count');
+        if (badge) badge.textContent = String(data.activas || 0);
         if (active) {
             await loadParejasList(false);
         }
@@ -24960,12 +25015,87 @@ async function loadParejasList(renderModal = true) {
         if (!res.ok) return [];
         const list = await res.json();
         _allParejasCache = Array.isArray(list) ? list : [];
+        const activeCount = _allParejasCache.filter(c => (c.estado || 'Activa') === 'Activa').length;
+        const badge = document.getElementById('exp-badge-parejas-count');
+        if (badge) badge.textContent = String(activeCount);
         if (renderModal) renderParejasModalList();
+        renderExpedientesParejasTab();
         populateCoupleSelectDropdowns();
         return _allParejasCache;
     } catch (e) {
         return [];
     }
+}
+
+function renderExpedientesParejasTab() {
+    const box = document.getElementById('exp-parejas-list-container');
+    if (!box) return;
+    const q = (document.getElementById('exp-parejas-search')?.value || '').trim().toLowerCase();
+    const list = _allParejasCache.filter(c => {
+        if (!q) return true;
+        const hay = `${c.nombre_pareja || ''} ${c.p1_nombres || ''} ${c.p1_apellidos || ''} ${c.p2_nombres || ''} ${c.p2_apellidos || ''}`.toLowerCase();
+        return hay.includes(q);
+    });
+    if (!list.length) {
+        box.innerHTML = `<div class="card" style="padding: 2rem 1.25rem; text-align: center; border: 1.5px dashed var(--border-color); border-radius: 12px; background: var(--card-bg);">
+            <div style="margin-bottom: 0.6rem; color: var(--primary-color);">${COUPLE_INCLUSIVE_SVG}</div>
+            <p class="text-secondary mb-2" style="font-size: 0.9rem; font-weight: 600;">${q ? 'No se encontraron parejas con ese filtro.' : 'Aún no tienes parejas vinculadas.'}</p>
+            ${!q ? `<button type="button" class="btn btn-primary btn-sm" onclick="openParejasModal()" style="font-weight: 700; padding: 0.45rem 1rem; border-radius: 8px;">+ Crear primera pareja</button>` : ''}
+        </div>`;
+        return;
+    }
+    box.innerHTML = list.map(c => {
+        const isAct = (c.estado || 'Activa') === 'Activa';
+        const p1 = `${c.p1_nombres || ''} ${c.p1_apellidos || ''}`.trim();
+        const p2 = `${c.p2_nombres || ''} ${c.p2_apellidos || ''}`.trim();
+        const feeTxt = c.costo_personalizado ? `${Number(c.costo_personalizado).toFixed(2)} ${c.moneda_personalizada || 'USD'}` : 'Tarifa general por país';
+        const stBadge = isAct
+            ? '<span style="font-size:0.7rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">Activa</span>'
+            : '<span style="font-size:0.7rem;font-weight:800;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;">Inactiva</span>';
+        return `
+            <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:0.75rem;padding:0.9rem 1.1rem;border:1.5px solid var(--border-color);border-radius:12px;background:var(--card-bg);flex-wrap:wrap;opacity:${isAct ? '1' : '0.68'};">
+                <div style="min-width:0;flex:1;">
+                    <div style="font-weight:800;font-size:0.95rem;color:var(--text-dark);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                        ${COUPLE_INCLUSIVE_SVG}
+                        <span>${(c.nombre_pareja || '').replace(/</g,'&lt;')}</span>
+                        ${stBadge}
+                    </div>
+                    <div style="font-size:0.82rem;color:var(--text-muted);margin-top:3px;">
+                        ${p1.replace(/</g,'&lt;')} &amp; ${p2.replace(/</g,'&lt;')} · 💵 ${feeTxt}
+                    </div>
+                </div>
+                <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+                    ${isAct ? `<button type="button" class="btn btn-sm btn-primary" onclick="openScheduleForPareja(${c.id})" style="padding:0.36rem 0.7rem;font-size:0.78rem;font-weight:700;border-radius:7px;">📅 Agendar</button>` : ''}
+                    ${isAct ? `<button type="button" class="btn btn-sm btn-secondary" onclick="openEvolutionForPareja(${c.id})" style="padding:0.36rem 0.7rem;font-size:0.78rem;font-weight:700;border-radius:7px;">📝 Evolucionar</button>` : ''}
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="openParejasModal(${c.id})" style="padding:0.36rem 0.7rem;font-size:0.78rem;border-radius:7px;">✏️ Editar</button>
+                    ${isAct ? `<button type="button" class="btn btn-sm" onclick="deactivateParejaRow(${c.id})" style="padding:0.36rem 0.7rem;font-size:0.78rem;border-radius:7px;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;">Desactivar</button>` : ''}
+                </div>
+            </div>`;
+    }).join('');
+}
+
+function openScheduleForPareja(parejaId) {
+    if (typeof openEventModal === 'function') openEventModal();
+    setTimeout(() => {
+        if (typeof setEventCoupleMode === 'function') setEventCoupleMode(true);
+        const sel = document.getElementById('e-pareja-id');
+        if (sel) {
+            sel.value = String(parejaId);
+            if (typeof onEventCoupleSelected === 'function') onEventCoupleSelected();
+        }
+    }, 150);
+}
+
+function openEvolutionForPareja(parejaId) {
+    if (typeof openSessionModal === 'function') openSessionModal();
+    setTimeout(() => {
+        if (typeof setSessionCoupleMode === 'function') setSessionCoupleMode(true);
+        const sel = document.getElementById('s-pareja-id');
+        if (sel) {
+            sel.value = String(parejaId);
+            if (typeof onSessionCoupleSelected === 'function') onSessionCoupleSelected();
+        }
+    }, 150);
 }
 
 function populateCoupleSelectDropdowns() {
@@ -24985,7 +25115,7 @@ function populateCoupleSelectDropdowns() {
     });
 }
 
-function openParejasModal() {
+function openParejasModal(editParejaId = null) {
     resetParejaForm();
     const sorted = Array.isArray(patients)
         ? [...patients].sort((a, b) => `${a.nombres || ''} ${a.apellidos || ''}`.localeCompare(`${b.nombres || ''} ${b.apellidos || ''}`, 'es'))
@@ -24996,6 +25126,9 @@ function openParejasModal() {
     }).join('');
     if (document.getElementById('pr-p1')) document.getElementById('pr-p1').innerHTML = opts;
     if (document.getElementById('pr-p2')) document.getElementById('pr-p2').innerHTML = opts;
+    if (editParejaId) {
+        editParejaRow(editParejaId);
+    }
     openModal('parejas-modal');
     loadParejasList(true);
 }
@@ -31963,6 +32096,7 @@ async function savePublicProfileSettings() {
             sessionStorage.removeItem(`cache_profile_public_${currentUserId}`);
             sessionStorage.removeItem('cache_profile_public');
             await loadPublicProfileSettings();
+            if (typeof checkParejasFeatureVisibility === 'function') checkParejasFeatureVisibility();
             alert(data.success || "¡Perfil público actualizado con éxito!");
             loadLandingPageContent();
         } else {
