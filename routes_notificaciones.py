@@ -1659,12 +1659,22 @@ def _execute_whatsapp_reminders_inner(db=None):
     except Exception as e_cancel:
         print("Aviso al ejecutar auto_cancel_unconfirmed_sessions en cron:", e_cancel)
 
+    # 8. CONFIRMACIONES Y RECORDATORIOS DE TALLERES, CONFERENCIAS Y GRUPOS (PLAN PROFESIONAL FULL)
+    talleres_res = {'talleres_confirmaciones': 0, 'talleres_recordatorios': 0}
+    try:
+        from routes_talleres import process_talleres_whatsapp_cron
+        talleres_res = process_talleres_whatsapp_cron(cursor, db, now_local) or talleres_res
+    except Exception as e_tal:
+        print("Aviso al ejecutar process_talleres_whatsapp_cron en cron:", e_tal)
+
     db.commit()
 
     return {
         'success': True,
         'confirmaciones_enviadas': len(enviados_confirmaciones),
         'recordatorios_enviados': len(enviados_recordatorios),
+        'talleres_confirmaciones_enviadas': talleres_res.get('talleres_confirmaciones', 0),
+        'talleres_recordatorios_enviados': talleres_res.get('talleres_recordatorios', 0),
         'reagendamientos_enviados': len(enviados_reagendamientos),
         'cierres_enviados': len(enviados_cierres),
         'herramientas_enviadas': herramientas_enviadas,

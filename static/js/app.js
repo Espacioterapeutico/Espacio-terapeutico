@@ -3497,8 +3497,13 @@ function applyUserBlocks(bloqueos) {
 
     // Talleres, Conferencias y Grupos (exclusivo Plan Profesional Full / Admin)
     const navTalleres = document.getElementById('nav-item-talleres') || document.querySelector('a[data-view="talleres"]');
+    const isTalleresBlocked = isFeatureBlocked('talleres');
     if (navTalleres) {
-        navTalleres.classList.toggle('hide', isFeatureBlocked('talleres'));
+        navTalleres.classList.toggle('hide', isTalleresBlocked);
+    }
+    const waTmplModeBar = document.getElementById('wa-templates-mode-bar');
+    if (waTmplModeBar) {
+        waTmplModeBar.classList.toggle('hide', isTalleresBlocked);
     }
 
     // Ocultar pestaña de Suscripción para cuenta demo de Google Play
@@ -43965,3 +43970,53 @@ async function loadPublicProfileTalleres(psicIdentifier) {
     } catch (e) {}
 }
 window.loadPublicProfileTalleres = loadPublicProfileTalleres;
+
+
+function switchWaTemplatesMode(mode) {
+    const isGrupal = mode === 'grupal';
+    const bInd = document.getElementById('wa-tmpl-mode-ind');
+    const bGrp = document.getElementById('wa-tmpl-mode-grupal');
+    const pInd = document.getElementById('wa-tmpl-panel-individual');
+    const pGrp = document.getElementById('wa-tmpl-panel-grupal');
+    if (bInd) { bInd.classList.toggle('btn-primary', !isGrupal); bInd.classList.toggle('btn-secondary', isGrupal); }
+    if (bGrp) { bGrp.classList.toggle('btn-primary', isGrupal); bGrp.classList.toggle('btn-secondary', !isGrupal); }
+    if (pInd) pInd.classList.toggle('hide', isGrupal);
+    if (pGrp) pGrp.classList.toggle('hide', !isGrupal);
+    if (isGrupal) loadTallerWaTemplates();
+}
+
+async function loadTallerWaTemplates() {
+    try {
+        const res = await fetch('/api/talleres/whatsapp-templates');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (document.getElementById('template-taller-inscripcion')) document.getElementById('template-taller-inscripcion').value = data.inscripcion || '';
+        if (document.getElementById('template-taller-confirmacion')) document.getElementById('template-taller-confirmacion').value = data.confirmacion || '';
+        if (document.getElementById('template-taller-recordatorio')) document.getElementById('template-taller-recordatorio').value = data.recordatorio || '';
+    } catch (e) {}
+}
+
+async function handleSaveTallerWaTemplates(e) {
+    if (e) e.preventDefault();
+    const payload = {
+        inscripcion: document.getElementById('template-taller-inscripcion')?.value || '',
+        confirmacion: document.getElementById('template-taller-confirmacion')?.value || '',
+        recordatorio: document.getElementById('template-taller-recordatorio')?.value || ''
+    };
+    try {
+        const res = await fetch('/api/talleres/whatsapp-templates', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error guardando plantillas');
+        if (typeof showToast === 'function') showToast('✅ ' + (data.success || 'Plantillas guardadas.'), 'success');
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error guardando plantillas.', 'error');
+    }
+}
+
+window.switchWaTemplatesMode = switchWaTemplatesMode;
+window.loadTallerWaTemplates = loadTallerWaTemplates;
+window.handleSaveTallerWaTemplates = handleSaveTallerWaTemplates;

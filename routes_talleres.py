@@ -820,6 +820,12 @@ def public_evento_inscribir(codigo):
     cursor.execute("SELECT fecha, hora_inicio, hora_fin FROM talleres_fechas WHERE taller_id = ? ORDER BY fecha ASC, hora_inicio ASC", (taller_id,))
     fechas_out = [dict(f) for f in cursor.fetchall()]
 
+    # Envío automático inmediato por WhatsApp al inscrito con todas las fechas registradas
+    try:
+        _send_taller_inscripcion_wa(cursor, psic_id, ev, nombres, apellidos, telefono, fechas_out, estado_insc)
+    except Exception as _wa_ins_err:
+        print("[TALLERES-WA] Error enviando WhatsApp de inscripción:", _wa_ins_err)
+
     return jsonify({
         'success': True,
         'inscripcion_id': insc_id,
@@ -874,3 +880,287 @@ def get_public_talleres_by_psych(psic_identifier):
         ev['lleno'] = conf >= cupo_max
         out.append(ev)
     return jsonify(out)
+
+
+# =========================================================================
+# PLANTILLAS EDITABLES Y AUTOMATIZACIÓN DE WHATSAPP PARA TALLERES (FASE 3)
+# =========================================================================
+
+DEFAULT_TALLER_MSG_INSCRIPCION = (
+    "Hola *{nombre}* 👋 ¡Tu inscripción en el *{tipo}: {actividad}* ha sido registrada con éxito!\n\n"
+    "📅 *Fechas y horarios:*\n{fechas}\n\n"
+    "📍 *Modalidad:* {modalidad}{ubicacion_linea}\n\n"
+    "¡Te esperamos! — {psicologo}"
+)
+
+DEFAULT_TALLER_MSG_CONFIRMACION = (
+    "Hola *{nombre}* 👋 Mañana tenemos nuestro encuentro de *{tipo}: {actividad}*.\n\n"
+    "📅 *Fecha:* {fecha}\n⏰ *Hora:* {hora}\n📍 *Modalidad:* {modalidad}\n\n"
+    "✅ Confirma tu asistencia aquí:\n{link_confirmacion}"
+)
+
+DEFAULT_TALLER_MSG_RECORDATORIO = (
+    "Hola *{nombre}* 👋 Te recordamos que *HOY* es nuestro encuentro de *{tipo}: {actividad}* a las *{hora}* ({modalidad}).{ubicacion_linea}\n\n"
+    "¡Nos vemos pronto! — {psicologo}"
+)
+
+
+def _get_taller_wa_templates(cursor, psic_id):
+    keys = (
+        f'msg_taller_inscripcion_{psic_id}',
+        f'msg_taller_confirmacion_{psic_id}',
+        f'msg_taller_recordatorio_{psic_id}',
+    )
+    rows = {}
+    try:
+        cursor.execute(
+            "SELECT clave, valor FROM configuracion WHERE clave IN (?, ?, ?)",
+            keys
+        )
+        rows = {r['clave']: r['valor'] for r in cursor.fetchall()}
+    except Exception:
+        pass
+    return {
+        'inscripcion': rows.get(keys[0]) or DEFAULT_TALLER_MSG_INSCRIPCION,
+        'confirmacion': rows.get(keys[1]) or DEFAULT_TALLER_MSG_CONFIRMACION,
+        'recordatorio': rows.get(keys[2]) or DEFAULT_TALLER_MSG_RECORDATORIO,
+    }
+
+
+def _format_taller_wa_text(tmpl, ctx):
+    txt = str(tmpl or '')
+    for k, v in ctx.items():
+        txt = txt.replace('{' + k + '}', str(v or ''))
+    return txt
+
+
+def _get_psicologo_display(cursor, psic_id):
+    try:
+        cursor.execute("SELECT nombres, apellidos FROM usuarios WHERE id = ?", (psic_id,))
+        u = cursor.fetchone()
+        if u:
+            full = f"{u['nombres'] or ''} {u['apellidos'] or ''}".strip()
+            if full:
+                return f"Psic. {full}" if not full.lower().startswith(('psic', 'lic', 'dr')) else full
+    except Exception:
+        pass
+    return 'Espacio Terapéutico'
+
+
+def _send_taller_inscripcion_wa(cursor, psic_id, ev, nombres, apellidos, telefono, fechas_list, estado_insc):
+    if not telefono or not str(telefono).strip():
+        return False
+    tmpls = _get_taller_wa_templates(cursor, psic_id)
+    fechas_str = '\n'.join(f"• {f['fecha']} de {f['hora_inicio']} a {f['hora_fin']}" for f in (fechas_list or [])) or 'Por confirmar'
+    ubic = (ev['ubicacion_o_link'] or '').strip()
+    ctx = {
+        'nombre': (nombres or '').split()[0] or nombres,
+        'nombre_completo': f"{nombres} {apellidos}".strip(),
+        'tipo': ev['tipo'] or 'Taller',
+        'actividad': ev['titulo'] or '',
+        'fechas': fechas_str,
+        'modalidad': ev['modalidad'] or 'Online',
+        'ubicacion': ubic,
+        'ubicacion_linea': f"\n🔗 *Enlace / Ubicación:* {ubic}" if ubic else '',
+        'estado': estado_insc,
+        'psicologo': _get_psicologo_display(cursor, psic_id),
+    }
+    msg = _format_taller_wa_text(tmpls['inscripcion'], ctx)
+    from routes_notificaciones import send_whatsapp_message
+    return send_whatsapp_message(telefono, msg, psic_id)
+
+
+@talleres_bp.route('/api/talleres/whatsapp-templates', methods=['GET', 'POST'])
+@login_required
+def manage_talleres_wa_templates():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_talleres_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    if not psychologist_has_talleres_access(cursor, psic_id):
+        return jsonify({'error': 'Módulo exclusivo del Plan Profesional Full.'}), 403
+
+    if request.method == 'GET':
+        return jsonify(_get_taller_wa_templates(cursor, psic_id))
+
+    data = request.json or {}
+    mapping = [
+        (f'msg_taller_inscripcion_{psic_id}', str(data.get('inscripcion') or '').strip() or DEFAULT_TALLER_MSG_INSCRIPCION),
+        (f'msg_taller_confirmacion_{psic_id}', str(data.get('confirmacion') or '').strip() or DEFAULT_TALLER_MSG_CONFIRMACION),
+        (f'msg_taller_recordatorio_{psic_id}', str(data.get('recordatorio') or '').strip() or DEFAULT_TALLER_MSG_RECORDATORIO),
+    ]
+    for clave, valor in mapping:
+        cursor.execute("INSERT OR REPLACE INTO configuracion (clave, valor) VALUES (?, ?)", (clave, valor))
+    db.commit()
+    return jsonify({'success': 'Plantillas de WhatsApp para Talleres y Grupos guardadas con éxito.'})
+
+
+@talleres_bp.route('/evento/confirmar/<token>/<int:fecha_id>', methods=['GET'])
+def public_taller_confirm_page(token, fecha_id):
+    import html as _html
+    db = get_db()
+    cursor = db.cursor()
+    ensure_talleres_schema(cursor, db)
+
+    cursor.execute("""
+        SELECT ti.*, te.titulo, te.tipo, te.modalidad, te.ubicacion_o_link,
+               tf.fecha AS f_fecha, tf.hora_inicio AS f_hi, tf.hora_fin AS f_hf
+        FROM talleres_inscripciones ti
+        JOIN talleres_eventos te ON ti.taller_id = te.id
+        JOIN talleres_fechas tf ON tf.taller_id = te.id AND tf.id = ?
+        WHERE ti.token_confirmacion = ?
+        LIMIT 1
+    """, (fecha_id, token.strip()))
+    row = cursor.fetchone()
+    if not row:
+        return "<h2 style='font-family:sans-serif;text-align:center;margin-top:40px;'>Enlace de confirmación inválido o expirado.</h2>", 404
+
+    accion = (request.args.get('accion') or '').strip().lower()
+    try:
+        asist = json.loads(row['asistencia_json'] or '{}')
+        if not isinstance(asist, dict):
+            asist = {}
+    except Exception:
+        asist = {}
+
+    status_msg = ''
+    if accion in ('confirmar', 'no_asiste'):
+        asist[str(fecha_id)] = 'Confirmado' if accion == 'confirmar' else 'No asiste'
+        cursor.execute("UPDATE talleres_inscripciones SET asistencia_json = ? WHERE id = ?", (json.dumps(asist), row['id']))
+        db.commit()
+        status_msg = '✅ ¡Asistencia confirmada! Te esperamos.' if accion == 'confirmar' else '❌ Hemos registrado que no podrás asistir a esta sesión.'
+
+    cur_st = asist.get(str(fecha_id), '')
+    e = lambda s: _html.escape(str(s or ''))
+    page = f"""<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Confirmar Asistencia — {e(row['titulo'])}</title>
+    <style>
+      body{{font-family:-apple-system,Segoe UI,sans-serif;background:#f6f4f9;color:#1e293b;margin:0;padding:24px 14px;}}
+      .card{{max-width:480px;margin:20px auto;background:#fff;border-radius:18px;padding:1.6rem;box-shadow:0 10px 28px rgba(15,23,42,.08);text-align:center;}}
+      .btn{{display:inline-block;padding:0.72rem 1.2rem;border-radius:10px;text-decoration:none;font-weight:800;margin:6px;}}
+      .btn-ok{{background:#722f80;color:#fff;}} .btn-no{{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;}}
+      .pill{{display:inline-block;background:#faf5ff;color:#722f80;padding:4px 10px;border-radius:999px;font-size:.78rem;font-weight:800;}}
+    </style></head><body><div class="card">
+      <span class="pill">{e(row['tipo'])}</span>
+      <h2 style="margin:10px 0 4px;">{e(row['titulo'])}</h2>
+      <p style="color:#64748b;margin:0 0 14px;">Hola <strong>{e(row['nombres'])}</strong><br>📅 {e(row['f_fecha'])} · ⏰ {e(row['f_hi'])} a {e(row['f_hf'])} ({e(row['modalidad'])})</p>
+      {f'<div style="background:#ecfdf5;color:#065f46;padding:10px;border-radius:10px;font-weight:700;margin-bottom:12px;">{e(status_msg)}</div>' if status_msg else ''}
+      {f'<p style="font-size:.86rem;color:#475569;">Estado actual: <strong>{e(cur_st)}</strong></p>' if cur_st and not status_msg else ''}
+      <div>
+        <a class="btn btn-ok" href="?accion=confirmar">✅ Confirmo mi asistencia</a>
+        <a class="btn btn-no" href="?accion=no_asiste">❌ No podré asistir</a>
+      </div>
+    </div></body></html>"""
+    return page, 200, {'Content-Type': 'text/html; charset=utf-8'}
+
+
+def process_talleres_whatsapp_cron(cursor, db, now_local):
+    """
+    Procesa envíos automáticos de WhatsApp para Talleres, Conferencias y Grupos:
+    - 1 día antes: envía confirmación de asistencia con enlace individual.
+    - El mismo día: envía recordatorio con hora y enlace/ubicación.
+    """
+    sent_conf = 0
+    sent_rec = 0
+    try:
+        ensure_talleres_schema(cursor, db)
+        today_str = now_local.strftime('%Y-%m-%d')
+        tomorrow_str = (now_local + datetime.timedelta(days=1)).strftime('%Y-%m-%d')
+
+        from routes_notificaciones import send_whatsapp_message, get_public_base_url
+        domain_host = get_public_base_url()
+
+        # 1. Confirmaciones 1 día antes
+        cursor.execute("""
+            SELECT tf.id AS fecha_id, tf.fecha, tf.hora_inicio, tf.hora_fin,
+                   te.id AS taller_id, te.psicologo_id, te.tipo, te.titulo, te.modalidad, te.ubicacion_o_link
+            FROM talleres_fechas tf
+            JOIN talleres_eventos te ON tf.taller_id = te.id
+            WHERE te.activo = 1
+              AND tf.fecha = ?
+              AND COALESCE(tf.confirmacion_enviada_wa, 0) = 0
+        """, (tomorrow_str,))
+        for frow in cursor.fetchall():
+            psic_id = frow['psicologo_id']
+            if not psychologist_has_talleres_access(cursor, psic_id):
+                continue
+            tmpls = _get_taller_wa_templates(cursor, psic_id)
+            psic_disp = _get_psicologo_display(cursor, psic_id)
+            cursor.execute("""
+                SELECT id, nombres, apellidos, telefono, token_confirmacion
+                FROM talleres_inscripciones
+                WHERE taller_id = ? AND estado IN ('Confirmado', 'Aprobado')
+            """, (frow['taller_id'],))
+            inscs = cursor.fetchall()
+            for ins in inscs:
+                if not (ins['telefono'] or '').strip():
+                    continue
+                tok = ins['token_confirmacion'] or secrets.token_urlsafe(12)
+                if not ins['token_confirmacion']:
+                    cursor.execute("UPDATE talleres_inscripciones SET token_confirmacion = ? WHERE id = ?", (tok, ins['id']))
+                link = f"{domain_host}/evento/confirmar/{tok}/{frow['fecha_id']}"
+                ctx = {
+                    'nombre': (ins['nombres'] or '').split()[0] or ins['nombres'],
+                    'nombre_completo': f"{ins['nombres']} {ins['apellidos']}".strip(),
+                    'tipo': frow['tipo'] or 'Taller',
+                    'actividad': frow['titulo'] or '',
+                    'fecha': frow['fecha'],
+                    'hora': f"{frow['hora_inicio']} a {frow['hora_fin']}",
+                    'modalidad': frow['modalidad'] or 'Online',
+                    'link_confirmacion': link,
+                    'psicologo': psic_disp,
+                }
+                msg = _format_taller_wa_text(tmpls['confirmacion'], ctx)
+                if link not in msg:
+                    msg += f"\n\n✅ Confirma tu asistencia aquí:\n{link}"
+                if send_whatsapp_message(ins['telefono'], msg, psic_id):
+                    sent_conf += 1
+            cursor.execute("UPDATE talleres_fechas SET confirmacion_enviada_wa = 1 WHERE id = ?", (frow['fecha_id'],))
+            db.commit()
+
+        # 2. Recordatorios el mismo día
+        cursor.execute("""
+            SELECT tf.id AS fecha_id, tf.fecha, tf.hora_inicio, tf.hora_fin,
+                   te.id AS taller_id, te.psicologo_id, te.tipo, te.titulo, te.modalidad, te.ubicacion_o_link
+            FROM talleres_fechas tf
+            JOIN talleres_eventos te ON tf.taller_id = te.id
+            WHERE te.activo = 1
+              AND tf.fecha = ?
+              AND COALESCE(tf.recordatorio_enviado_wa, 0) = 0
+        """, (today_str,))
+        for frow in cursor.fetchall():
+            psic_id = frow['psicologo_id']
+            if not psychologist_has_talleres_access(cursor, psic_id):
+                continue
+            tmpls = _get_taller_wa_templates(cursor, psic_id)
+            psic_disp = _get_psicologo_display(cursor, psic_id)
+            ubic = (frow['ubicacion_o_link'] or '').strip()
+            cursor.execute("""
+                SELECT id, nombres, apellidos, telefono
+                FROM talleres_inscripciones
+                WHERE taller_id = ? AND estado IN ('Confirmado', 'Aprobado')
+            """, (frow['taller_id'],))
+            for ins in cursor.fetchall():
+                if not (ins['telefono'] or '').strip():
+                    continue
+                ctx = {
+                    'nombre': (ins['nombres'] or '').split()[0] or ins['nombres'],
+                    'nombre_completo': f"{ins['nombres']} {ins['apellidos']}".strip(),
+                    'tipo': frow['tipo'] or 'Taller',
+                    'actividad': frow['titulo'] or '',
+                    'fecha': frow['fecha'],
+                    'hora': f"{frow['hora_inicio']} a {frow['hora_fin']}",
+                    'modalidad': frow['modalidad'] or 'Online',
+                    'ubicacion': ubic,
+                    'ubicacion_linea': f"\n📍 *Enlace / Ubicación:* {ubic}" if ubic else '',
+                    'psicologo': psic_disp,
+                }
+                msg = _format_taller_wa_text(tmpls['recordatorio'], ctx)
+                if send_whatsapp_message(ins['telefono'], msg, psic_id):
+                    sent_rec += 1
+            cursor.execute("UPDATE talleres_fechas SET recordatorio_enviado_wa = 1 WHERE id = ?", (frow['fecha_id'],))
+            db.commit()
+    except Exception as _cr_e:
+        print("[CRON-WA-TALLERES] Error:", _cr_e, flush=True)
+    return {'talleres_confirmaciones': sent_conf, 'talleres_recordatorios': sent_rec}
