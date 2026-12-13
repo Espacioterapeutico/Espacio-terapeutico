@@ -1109,6 +1109,58 @@ def auto_send_queued_tool_reminders(db, now_local):
 
     return enviados
 
+def _notify_couple_second_partner_wa(cursor, cita_id, tmpl_msg, base_cita_dict, psicologo_data, link_confirmacion, msg_stage, psych_id):
+    """Si la cita es de terapia de pareja (pareja_id), envía el mismo mensaje y link/token al segundo integrante."""
+    try:
+        cursor.execute("SELECT paciente_id, pareja_id, fecha, hora FROM agenda_finanzas WHERE id = ?", (cita_id,))
+        af_row = cursor.fetchone()
+        if not af_row:
+            return False
+        pareja_id = af_row['pareja_id'] if 'pareja_id' in af_row.keys() else None
+        if not pareja_id:
+            return False
+        cursor.execute("SELECT paciente_1_id, paciente_2_id, nombre_pareja FROM parejas WHERE id = ?", (pareja_id,))
+        pr = cursor.fetchone()
+        if not pr:
+            return False
+        primary_pid = af_row['paciente_id']
+        p2_id = pr['paciente_2_id'] if primary_pid == pr['paciente_1_id'] else pr['paciente_1_id']
+        if not p2_id or p2_id == primary_pid:
+            return False
+        cursor.execute("SELECT nombres, apellidos, telefono, pais, zona_horaria FROM pacientes WHERE id = ?", (p2_id,))
+        p2 = cursor.fetchone()
+        if not p2 or not (p2['telefono'] or '').strip():
+            return False
+        from routes_herramientas import clean_phone_number
+        p2_phone = clean_phone_number(p2['telefono'])
+        if not p2_phone:
+            return False
+
+        p2_name = f"{p2['nombres'] or ''} {p2['apellidos'] or ''}".strip()
+        p2_hora = convert_time_vet_to_tz(af_row['fecha'], af_row['hora'], p2['zona_horaria']) or base_cita_dict.get('hora')
+        p2_cita_dict = dict(base_cita_dict)
+        p2_cita_dict['nombre'] = p2_name
+        p2_cita_dict['hora'] = p2_hora
+        if link_confirmacion:
+            p2_cita_dict['link_confirmacion'] = link_confirmacion
+        p2_pat_dict = {
+            'nombres': p2['nombres'] or '',
+            'apellidos': p2['apellidos'] or '',
+            'pais': p2['pais'] or '',
+            'link_confirmacion': link_confirmacion or ''
+        }
+        p2_text = format_whatsapp_message(tmpl_msg, p2_pat_dict, p2_cita_dict, psicologo_data)
+        if msg_stage == 'confirmacion' and link_confirmacion and '{link_confirmacion}' not in (tmpl_msg or '') and link_confirmacion not in p2_text:
+            p2_text += f"\n\n📍 *Confirma o gestiona tu cita aquí:*\n{link_confirmacion}"
+
+        res_p2 = make_wa_http_request('POST', '/send', json_data={'phone': p2_phone, 'text': p2_text}, timeout=45, user_id=psych_id)
+        ok = bool(res_p2 is not None and res_p2.status_code == 200)
+        print(f"[WA-PAREJA-P2] cita={cita_id} p2={p2_name} phone={p2_phone} stage={msg_stage} ok={ok}", flush=True)
+        return ok
+    except Exception as _p2_err:
+        print(f"[WA-PAREJA-P2] Error notificando al segundo integrante (cita={cita_id}): {_p2_err}", flush=True)
+        return False
+
 _wa_cron_lock = threading.Lock()
 
 def execute_whatsapp_reminders(db=None):
@@ -1305,6 +1357,7 @@ def _execute_whatsapp_reminders_inner(db=None):
                 db.commit()
                 enviados_confirmaciones.append({'cita_id': cita['id'], 'paciente': pat_name, 'phone': phone, 'tipo': 'confirmacion'})
                 print(f"[CRON-WA]   OK: Confirmación ENVIADA con éxito a {pat_name}", flush=True)
+                _notify_couple_second_partner_wa(cursor, cita['id'], tmpl_conf, cita_dict, psicologo_data, link_confirmacion, 'confirmacion', psych_id)
             elif r is not None and getattr(r, 'is_deduplicated', False):
                 print(f"[CRON-WA]   OMITIDO (candado dedup activo, NO se marca como enviado): {pat_name}", flush=True)
             else:
@@ -1985,7 +2038,9 @@ def send_queue_item_now(item_id):
                     except:
                         pass
                 db.commit()
-                return jsonify({'success': True, 'message': f'Mensaje enviado con éxito a {cita["pat_nombres"]}'})
+                p2_sent = _notify_couple_second_partner_wa(cursor, appt_id, tmpl_msg, cita_dict, psicologo_data, link_confirmacion, msg_stage, psych_id)
+                extra_msg = ' (y a su pareja)' if p2_sent else ''
+                return jsonify({'success': True, 'message': f'Mensaje enviado con éxito a {cita["pat_nombres"]}{extra_msg}'})
             else:
                 err_text = 'Error enviando por WhatsApp microservicio'
                 try: err_text = res_wa.json().get('error', res_wa.text)
