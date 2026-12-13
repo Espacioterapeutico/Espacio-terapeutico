@@ -187,6 +187,18 @@ def login():
             session['role'] = user['role']
             session['activo'] = user['activo']
 
+            # Registrar última conexión inmediata al iniciar sesión
+            try:
+                try:
+                    import zoneinfo as _zi
+                    _now_local = datetime.datetime.now(_zi.ZoneInfo("America/Caracas"))
+                except Exception:
+                    _now_local = datetime.datetime.utcnow() - datetime.timedelta(hours=4)
+                cursor.execute("UPDATE usuarios SET ultimo_acceso = ? WHERE id = ?", (_now_local.strftime('%Y-%m-%d %H:%M:%S'), user['id']))
+                db.commit()
+            except Exception:
+                pass
+
             # Auto-vincular token FCM del dispositivo al usuario recién autenticado
             fcm_tok = (data.get('fcm_token') or '').strip()
             dev_id = (data.get('device_id') or '').strip()

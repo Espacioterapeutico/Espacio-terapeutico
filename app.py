@@ -1081,6 +1081,8 @@ def init_db():
             cursor.execute("ALTER TABLE usuarios ADD COLUMN tipo_clinica INTEGER DEFAULT 0")
         if 'consultorios_nombres' not in cols_usr:
             cursor.execute("ALTER TABLE usuarios ADD COLUMN consultorios_nombres TEXT DEFAULT ''")
+        if 'ultimo_acceso' not in cols_usr:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN ultimo_acceso TEXT")
         db.commit()
 
     cursor.execute("""
@@ -2147,6 +2149,36 @@ def ensure_db_initialized():
             init_db()
         except Exception as _db_err:
             print(f"Advertencia al inicializar BD: {_db_err}")
+
+_last_seen_user_ts = {}
+
+@app.before_request
+def track_psychologist_last_connection():
+    """Registra la última conexión de usuarios/psicólogos autenticados (máx. 1 escritura cada 3 min)."""
+    try:
+        uid = session.get('user_id')
+        if not uid:
+            return
+        if request.path.startswith('/static/'):
+            return
+        import time as _t
+        now_ts = _t.time()
+        prev_ts = _last_seen_user_ts.get(uid, 0)
+        if now_ts - prev_ts < 180:
+            return
+        _last_seen_user_ts[uid] = now_ts
+        from datetime import datetime as _dt, timedelta as _td
+        try:
+            import zoneinfo as _zi
+            now_local = _dt.now(_zi.ZoneInfo("America/Caracas"))
+        except Exception:
+            now_local = _dt.utcnow() - _td(hours=4)
+        now_str = now_local.strftime("%Y-%m-%d %H:%M:%S")
+        db = get_db()
+        db.execute("UPDATE usuarios SET ultimo_acceso = ? WHERE id = ?", (now_str, uid))
+        db.commit()
+    except Exception:
+        pass
 
 FIREBASE_DB_URL = "https://espacio-terapeutico-default-rtdb.firebaseio.com"
 

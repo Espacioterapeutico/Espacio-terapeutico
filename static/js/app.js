@@ -18933,6 +18933,36 @@ function renderSuperadminTherapistsTable() {
             </div>`;
         }
 
+        // Formatear última conexión del psicólogo
+        let lastSeenHtml = '<span style="font-size: 0.72rem; color: #94a3b8;">⚪ Sin conexión registrada</span>';
+        if (p.ultimo_acceso) {
+            try {
+                const rawIso = String(p.ultimo_acceso).trim().replace(' ', 'T');
+                const dt = new Date(rawIso);
+                if (!isNaN(dt.getTime())) {
+                    const now = new Date();
+                    const diffMin = Math.floor((now - dt) / 60000);
+                    const hh = String(dt.getHours()).padStart(2, '0');
+                    const mm = String(dt.getMinutes()).padStart(2, '0');
+                    const dd = String(dt.getDate()).padStart(2, '0');
+                    const mo = String(dt.getMonth() + 1).padStart(2, '0');
+                    const yy = String(dt.getFullYear()).slice(-2);
+                    const sameDay = dt.toDateString() === now.toDateString();
+                    const yest = new Date(now); yest.setDate(now.getDate() - 1);
+                    const isYest = dt.toDateString() === yest.toDateString();
+                    if (diffMin >= 0 && diffMin <= 5) {
+                        lastSeenHtml = `<span style="font-size: 0.72rem; color: #059669; font-weight: 700;">🟢 En línea ahora</span>`;
+                    } else if (sameDay) {
+                        lastSeenHtml = `<span style="font-size: 0.72rem; color: #475569; font-weight: 600;">🕒 Últ. conexión: Hoy ${hh}:${mm}</span>`;
+                    } else if (isYest) {
+                        lastSeenHtml = `<span style="font-size: 0.72rem; color: #475569; font-weight: 600;">🕒 Últ. conexión: Ayer ${hh}:${mm}</span>`;
+                    } else {
+                        lastSeenHtml = `<span style="font-size: 0.72rem; color: #64748b;">🕒 Últ. conexión: ${dd}/${mo}/${yy} ${hh}:${mm}</span>`;
+                    }
+                }
+            } catch (e) {}
+        }
+
         // Fila Principal
         const trMain = document.createElement('tr');
         trMain.setAttribute('data-therapist-id', p.id);
@@ -18962,6 +18992,7 @@ function renderSuperadminTherapistsTable() {
                                 </span>
                             </div>
                         `}
+                        <div style="margin-top: 3px;">${lastSeenHtml}</div>
                     </div>
                 </div>
             </td>
