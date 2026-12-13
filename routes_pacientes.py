@@ -2392,18 +2392,29 @@ def get_patient_portal_data_dict(patient_id):
     if not metodos:
         metodos = "Contacta a tu psicólogo para conocer los métodos de pago disponibles."
 
-    # 1. Citas próximas activas del consultante
+    # 1. Citas próximas activas del consultante (individuales privadas + citas en pareja de ambos integrantes)
+    try:
+        from routes_parejas import ensure_parejas_schema
+        ensure_parejas_schema(cursor, db)
+    except Exception:
+        pass
+
     today_str = datetime.now().strftime("%Y-%m-%d")
     now_time_str = datetime.now().strftime("%H:%M")
 
     cursor.execute("""
-        SELECT af.id, af.fecha, af.hora, af.tipo_consulta, af.confirmada, af.estado_pago, af.referencia
+        SELECT af.id, af.fecha, af.hora, af.tipo_consulta, af.confirmada, af.estado_pago, af.referencia,
+               af.pareja_id, pr.nombre_pareja
         FROM agenda_finanzas af
-        WHERE af.paciente_id = ?
+        LEFT JOIN parejas pr ON af.pareja_id = pr.id
+        WHERE (
+            (af.paciente_id = ? AND (af.pareja_id IS NULL OR af.pareja_id = 0))
+            OR (af.pareja_id IS NOT NULL AND af.pareja_id > 0 AND (pr.paciente_1_id = ? OR pr.paciente_2_id = ?))
+        )
           AND (af.fecha > ? OR (af.fecha = ? AND af.hora >= ?))
           AND (af.estado_pago IS NULL OR (af.estado_pago NOT LIKE 'Cancelada%' AND af.estado_pago != 'Reprogramada'))
         ORDER BY af.fecha ASC, af.hora ASC
-    """, (patient_id, today_str, today_str, now_time_str))
+    """, (patient_id, patient_id, patient_id, today_str, today_str, now_time_str))
     
     citas_rows = cursor.fetchall()
     proximas_citas = []
@@ -2433,13 +2444,19 @@ def get_patient_portal_data_dict(patient_id):
         c_dict['limite_cancelacion'] = rule_value if rule_type == 'horas' else rule_value * 24
         proximas_citas.append(c_dict)
 
-    # 2. Resumen de la última sesión evolucionada del consultante
+    # 2. Resumen de la última sesión evolucionada del consultante (individual privada o sesión de pareja compartida)
     cursor.execute("""
-        SELECT resumen_paciente, anotaciones_proxima, tareas_asignadas, recursos_entregados, archivo_adjunto
-        FROM sesiones
-        WHERE paciente_id = ? AND (estado IS NULL OR estado != 'Cancelada')
-        ORDER BY fecha DESC, id DESC LIMIT 1
-    """, (patient_id,))
+        SELECT s.resumen_paciente, s.anotaciones_proxima, s.tareas_asignadas, s.recursos_entregados,
+               s.archivo_adjunto, s.pareja_id, pr.nombre_pareja
+        FROM sesiones s
+        LEFT JOIN parejas pr ON s.pareja_id = pr.id
+        WHERE (
+            (s.paciente_id = ? AND (s.pareja_id IS NULL OR s.pareja_id = 0))
+            OR (s.pareja_id IS NOT NULL AND s.pareja_id > 0 AND (pr.paciente_1_id = ? OR pr.paciente_2_id = ?))
+        )
+          AND (s.estado IS NULL OR s.estado != 'Cancelada')
+        ORDER BY s.fecha DESC, s.id DESC LIMIT 1
+    """, (patient_id, patient_id, patient_id))
     s_row = cursor.fetchone()
     compartido = {}
     if s_row:
@@ -2448,7 +2465,9 @@ def get_patient_portal_data_dict(patient_id):
             'temas_proxima_sesion': decrypt_clinical_text(s_row['anotaciones_proxima']) or '',
             'tareas_asignadas': decrypt_clinical_text(s_row['tareas_asignadas']) or '',
             'recursos_entregados': decrypt_clinical_text(s_row['recursos_entregados']) or '',
-            'archivo_adjunto': s_row['archivo_adjunto'] or ''
+            'archivo_adjunto': s_row['archivo_adjunto'] or '',
+            'es_pareja': bool(s_row['pareja_id']),
+            'nombre_pareja': s_row['nombre_pareja'] or ''
         }
 
     # 3. Resumen financiero (prepagadas y deudas)
@@ -2876,12 +2895,24 @@ def get_patient_session_history():
     patient_id = session['patient_id']
     db = get_db()
     cursor = db.cursor()
+    try:
+        from routes_parejas import ensure_parejas_schema
+        ensure_parejas_schema(cursor, db)
+    except Exception:
+        pass
     cursor.execute("""
-        SELECT id, fecha, modalidad, resumen_paciente, tareas_asignadas, recursos_entregados, anotaciones_proxima, archivo_adjunto
-        FROM sesiones
-        WHERE paciente_id = ? AND estado = 'Realizada'
-        ORDER BY fecha DESC, id DESC
-    """, (patient_id,))
+        SELECT s.id, s.fecha, s.modalidad, s.resumen_paciente, s.tareas_asignadas,
+               s.recursos_entregados, s.anotaciones_proxima, s.archivo_adjunto,
+               s.pareja_id, pr.nombre_pareja
+        FROM sesiones s
+        LEFT JOIN parejas pr ON s.pareja_id = pr.id
+        WHERE (
+            (s.paciente_id = ? AND (s.pareja_id IS NULL OR s.pareja_id = 0))
+            OR (s.pareja_id IS NOT NULL AND s.pareja_id > 0 AND (pr.paciente_1_id = ? OR pr.paciente_2_id = ?))
+        )
+          AND s.estado = 'Realizada'
+        ORDER BY s.fecha DESC, s.id DESC
+    """, (patient_id, patient_id, patient_id))
     rows = cursor.fetchall()
     results = []
     for r in rows:
@@ -2890,6 +2921,8 @@ def get_patient_session_history():
         d['anotaciones_proxima'] = decrypt_clinical_text(d.get('anotaciones_proxima')) or ''
         d['tareas_asignadas'] = decrypt_clinical_text(d.get('tareas_asignadas')) or ''
         d['recursos_entregados'] = decrypt_clinical_text(d.get('recursos_entregados')) or ''
+        d['es_pareja'] = bool(d.get('pareja_id'))
+        d['nombre_pareja'] = d.get('nombre_pareja') or ''
         results.append(d)
     return jsonify(results)
 

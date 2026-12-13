@@ -9489,6 +9489,102 @@
         </div>
     </div>
 
+    <!-- MODAL: HISTORIA CLÍNICA DE PAREJA -->
+    <div id="pareja-historia-modal" class="modal hide">
+        <div class="modal-content" style="max-width: 780px; max-height: 90vh; display: flex; flex-direction: column;">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                <div>
+                    <h3 style="margin: 0; font-size: 1.05rem;">📋 Historia Clínica de Pareja</h3>
+                    <div id="ph-subtitle" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Cargando...</div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.4rem;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="printParejaHistoria()" style="font-weight: 700; padding: 0.35rem 0.7rem; font-size: 0.78rem;">🖨️ Imprimir / PDF</button>
+                    <button type="button" class="btn-close-modal" onclick="closeModal('pareja-historia-modal')">✕</button>
+                </div>
+            </div>
+            <form id="pareja-historia-form" onsubmit="saveParejaHistoriaFromUI(event)" style="overflow-y: auto; padding: 1.15rem 1.25rem; display: flex; flex-direction: column; gap: 0.9rem;">
+                <input type="hidden" id="ph-pareja-id" value="">
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.65rem; background: var(--bg-light); padding: 0.85rem; border-radius: 10px; border: 1px solid var(--border-color);">
+                    <div>
+                        <label for="ph-tipo-relacion" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Tipo de relación</label>
+                        <input type="text" id="ph-tipo-relacion" class="form-control" placeholder="Ej. Noviazgo, Matrimonio, Unión libre..." style="width: 100%; padding: 0.42rem 0.6rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.83rem;">
+                    </div>
+                    <div>
+                        <label for="ph-tiempo-relacion" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Tiempo de relación</label>
+                        <input type="text" id="ph-tiempo-relacion" class="form-control" placeholder="Ej. 3 años y 6 meses" style="width: 100%; padding: 0.42rem 0.6rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.83rem;">
+                    </div>
+                    <div>
+                        <label for="ph-convivencia" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Convivencia</label>
+                        <input type="text" id="ph-convivencia" class="form-control" placeholder="Ej. Viven juntos hace 1 año / Separados" style="width: 100%; padding: 0.42rem 0.6rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.83rem;">
+                    </div>
+                    <div>
+                        <label for="ph-hijos-dependientes" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Hijos / Personas a cargo</label>
+                        <input type="text" id="ph-hijos-dependientes" class="form-control" placeholder="Ej. 1 hijo en común / Ninguno" style="width: 100%; padding: 0.42rem 0.6rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.83rem;">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="ph-motivo-consulta" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Motivo de consulta conjunto</label>
+                    <textarea id="ph-motivo-consulta" rows="3" placeholder="¿Qué trae a la pareja a terapia hoy y desde cuándo comenzó la dificultad principal?" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;"></textarea>
+                </div>
+
+                <div>
+                    <label for="ph-historia-relacion" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Historia de la relación (inicio, hitos y crisis previas)</label>
+                    <textarea id="ph-historia-relacion" rows="3" placeholder="Cómo se conocieron, etapas importantes, rupturas/reconciliaciones o crisis anteriores..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;"></textarea>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.75rem;">
+                    <div>
+                        <label for="ph-dinamica-comunicacion" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Dinámica de comunicación</label>
+                        <textarea id="ph-dinamica-comunicacion" rows="3" placeholder="Estilos de comunicación, escucha, silencios, reproches..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></textarea>
+                    </div>
+                    <div>
+                        <label for="ph-manejo-conflictos" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Manejo de conflictos</label>
+                        <textarea id="ph-manejo-conflictos" rows="3" placeholder="Ciclos de discusión, evitación, acuerdos y reparación..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></textarea>
+                    </div>
+                    <div>
+                        <label for="ph-afectividad-intimidad" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Afectividad e intimidad</label>
+                        <textarea id="ph-afectividad-intimidad" rows="3" placeholder="Vínculo emocional, afecto cotidiano, intimidad y sexualidad..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></textarea>
+                    </div>
+                    <div>
+                        <label for="ph-fortalezas-recursos" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Fortalezas y recursos de la pareja</label>
+                        <textarea id="ph-fortalezas-recursos" rows="3" placeholder="Valores compartidos, red de apoyo, factores protectores..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></textarea>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="ph-objetivos-conjuntos" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Expectativas y objetivos terapéuticos conjuntos</label>
+                    <textarea id="ph-objetivos-conjuntos" rows="2" placeholder="¿Qué espera lograr la pareja con el proceso terapéutico?" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;"></textarea>
+                </div>
+
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.75rem;">
+                    <div>
+                        <label for="ph-impresion-clinica" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Impresión clínica relacional</label>
+                        <textarea id="ph-impresion-clinica" rows="3" placeholder="Formulación clínica del sistema de pareja..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></textarea>
+                    </div>
+                    <div>
+                        <label for="ph-plan-intervencion" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Plan de intervención</label>
+                        <textarea id="ph-plan-intervencion" rows="3" placeholder="Frecuencia de sesiones, estrategias, técnicas, trabajo individual/conjunto..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></textarea>
+                    </div>
+                </div>
+
+                <div>
+                    <label for="ph-acuerdos-confidencialidad" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem; color: var(--primary-color);">Acuerdos terapéuticos y confidencialidad</label>
+                    <textarea id="ph-acuerdos-confidencialidad" rows="2" placeholder="Ej. Política de manejo de información en sesiones individuales vs. conjuntas..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></textarea>
+                </div>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding-top: 0.4rem; border-top: 1px solid var(--border-color);">
+                    <span id="ph-last-updated" style="font-size: 0.76rem; color: var(--text-muted);"></span>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="closeModal('pareja-historia-modal')">Cerrar</button>
+                        <button type="submit" id="ph-save-btn" class="btn btn-sm btn-primary" style="font-weight: 700; padding: 0.48rem 1.1rem;">💾 Guardar Historia de Pareja</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- 0. MODAL CONFIRMACIÓN RESET CREDENCIALES -->
     <div id="reset-credentials-modal" class="modal hide">
         <div class="modal-content" style="max-width: 400px;">

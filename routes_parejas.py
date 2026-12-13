@@ -54,6 +54,13 @@ def ensure_parejas_schema(cursor, db=None):
             fecha_creacion TEXT
         )
     """)
+    try:
+        cursor.execute("PRAGMA table_info(parejas)")
+        p_cols = [r[1] for r in cursor.fetchall()]
+        if p_cols and 'historia_pareja_json' not in p_cols:
+            cursor.execute("ALTER TABLE parejas ADD COLUMN historia_pareja_json TEXT DEFAULT '{}'")
+    except Exception:
+        pass
     for tbl in ('agenda_finanzas', 'sesiones'):
         try:
             cursor.execute(f"PRAGMA table_info({tbl})")
@@ -331,3 +338,211 @@ def update_or_delete_pareja(pareja_id):
     """, (nombre_pareja, costo_ind, moneda, costo_paq, ses_paq, notas, estado, pareja_id, psic_id))
     db.commit()
     return jsonify({'success': 'Pareja actualizada con éxito.'})
+
+
+HISTORIA_PAREJA_FIELDS = [
+    'tipo_relacion',
+    'tiempo_relacion',
+    'convivencia',
+    'hijos_dependientes',
+    'motivo_consulta',
+    'historia_relacion',
+    'dinamica_comunicacion',
+    'manejo_conflictos',
+    'afectividad_intimidad',
+    'fortalezas_recursos',
+    'objetivos_conjuntos',
+    'impresion_clinica',
+    'plan_intervencion',
+    'acuerdos_confidencialidad',
+]
+
+
+def _get_crypto_helpers():
+    try:
+        from app import encrypt_clinical_text, decrypt_clinical_text
+        return encrypt_clinical_text, decrypt_clinical_text
+    except Exception:
+        return (lambda s: s or ''), (lambda s: s or '')
+
+
+@parejas_bp.route('/api/parejas/<int:pareja_id>/historia', methods=['GET', 'PUT'])
+@login_required
+def manage_pareja_historia(pareja_id):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_parejas_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    cursor.execute("""
+        SELECT pr.*,
+               p1.nombres AS p1_nombres, p1.apellidos AS p1_apellidos, p1.cedula AS p1_cedula,
+               p2.nombres AS p2_nombres, p2.apellidos AS p2_apellidos, p2.cedula AS p2_cedula
+        FROM parejas pr
+        LEFT JOIN pacientes p1 ON pr.paciente_1_id = p1.id
+        LEFT JOIN pacientes p2 ON pr.paciente_2_id = p2.id
+        WHERE pr.id = ? AND pr.psicologo_id = ?
+    """, (pareja_id, psic_id))
+    row = cursor.fetchone()
+    if not row:
+        return jsonify({'error': 'Pareja no encontrada.'}), 404
+
+    encrypt_fn, decrypt_fn = _get_crypto_helpers()
+
+    if request.method == 'GET':
+        raw = row['historia_pareja_json'] or '{}'
+        try:
+            parsed = json.loads(raw) if isinstance(raw, str) else (raw or {})
+        except Exception:
+            parsed = {}
+        historia = {}
+        for k in HISTORIA_PAREJA_FIELDS:
+            val = parsed.get(k, '')
+            historia[k] = decrypt_fn(val) if val else ''
+        historia['fecha_actualizacion'] = parsed.get('fecha_actualizacion', '')
+        return jsonify({
+            'pareja_id': row['id'],
+            'nombre_pareja': row['nombre_pareja'],
+            'p1_nombre': f"{row['p1_nombres'] or ''} {row['p1_apellidos'] or ''}".strip(),
+            'p2_nombre': f"{row['p2_nombres'] or ''} {row['p2_apellidos'] or ''}".strip(),
+            'p1_cedula': row['p1_cedula'] or '',
+            'p2_cedula': row['p2_cedula'] or '',
+            'historia': historia
+        })
+
+    data = request.json or {}
+    stored = {}
+    for k in HISTORIA_PAREJA_FIELDS:
+        val = str(data.get(k) or '').strip()
+        stored[k] = encrypt_fn(val) if val else ''
+    stored['fecha_actualizacion'] = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+
+    cursor.execute(
+        "UPDATE parejas SET historia_pareja_json = ? WHERE id = ? AND psicologo_id = ?",
+        (json.dumps(stored, ensure_ascii=False), pareja_id, psic_id)
+    )
+    db.commit()
+    return jsonify({'success': 'Historia clínica de pareja guardada con éxito.', 'fecha_actualizacion': stored['fecha_actualizacion']})
+
+
+@parejas_bp.route('/api/parejas/<int:pareja_id>/historia/print', methods=['GET'])
+@login_required
+def print_pareja_historia(pareja_id):
+    import html as _html
+    db = get_db()
+    cursor = db.cursor()
+    ensure_parejas_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    cursor.execute("""
+        SELECT pr.*,
+               p1.nombres AS p1_nombres, p1.apellidos AS p1_apellidos, p1.cedula AS p1_cedula,
+               p2.nombres AS p2_nombres, p2.apellidos AS p2_apellidos, p2.cedula AS p2_cedula,
+               u.nombres AS u_nombres, u.apellidos AS u_apellidos, u.nomenclatura AS u_nomenclatura
+        FROM parejas pr
+        LEFT JOIN pacientes p1 ON pr.paciente_1_id = p1.id
+        LEFT JOIN pacientes p2 ON pr.paciente_2_id = p2.id
+        LEFT JOIN usuarios u ON pr.psicologo_id = u.id
+        WHERE pr.id = ? AND pr.psicologo_id = ?
+    """, (pareja_id, psic_id))
+    row = cursor.fetchone()
+    if not row:
+        return "Pareja no encontrada", 404
+
+    _, decrypt_fn = _get_crypto_helpers()
+    raw = row['historia_pareja_json'] or '{}'
+    try:
+        parsed = json.loads(raw) if isinstance(raw, str) else {}
+    except Exception:
+        parsed = {}
+    h = {k: (decrypt_fn(parsed.get(k, '')) if parsed.get(k) else '') for k in HISTORIA_PAREJA_FIELDS}
+
+    cursor.execute("""
+        SELECT fecha, modalidad, resumen, tareas_asignadas
+        FROM sesiones
+        WHERE pareja_id = ? AND (estado IS NULL OR estado != 'Cancelada')
+        ORDER BY fecha ASC, id ASC
+    """, (pareja_id,))
+    ses_rows = cursor.fetchall()
+
+    e = lambda s: _html.escape(str(s or '')).replace('\n', '<br>')
+    p1_full = f"{row['p1_nombres'] or ''} {row['p1_apellidos'] or ''}".strip()
+    p2_full = f"{row['p2_nombres'] or ''} {row['p2_apellidos'] or ''}".strip()
+    psic_full = f"{row['u_nombres'] or ''} {row['u_apellidos'] or ''}".strip() or 'Especialista'
+
+    sec_labels = [
+        ('motivo_consulta', 'Motivo de Consulta Conjunto'),
+        ('historia_relacion', 'Historia de la Relación (Inicio, Hitos y Crisis Previas)'),
+        ('dinamica_comunicacion', 'Dinámica de Comunicación'),
+        ('manejo_conflictos', 'Manejo de Conflictos'),
+        ('afectividad_intimidad', 'Afectividad e Intimidad'),
+        ('fortalezas_recursos', 'Fortalezas y Recursos de la Pareja'),
+        ('objetivos_conjuntos', 'Expectativas y Objetivos Terapéuticos Conjuntos'),
+        ('impresion_clinica', 'Impresión Clínica Relacional'),
+        ('plan_intervencion', 'Plan de Intervención'),
+        ('acuerdos_confidencialidad', 'Acuerdos Terapéuticos y Confidencialidad'),
+    ]
+    sections_html = ''.join(
+        f"<div class='sec'><h3>{title}</h3><p>{e(h.get(key)) or '<em>Sin registro</em>'}</p></div>"
+        for key, title in sec_labels
+    )
+
+    evol_html = ''
+    if ses_rows:
+        items = []
+        for idx, sr in enumerate(ses_rows, 1):
+            res_txt = decrypt_fn(sr['resumen']) if sr['resumen'] else ''
+            tar_txt = decrypt_fn(sr['tareas_asignadas']) if sr['tareas_asignadas'] else ''
+            items.append(
+                f"<div class='ev'><strong>Sesión #{idx} — {e(sr['fecha'])} ({e(sr['modalidad'] or 'Pareja')})</strong>"
+                f"<p>{e(res_txt) or '<em>Sin notas</em>'}</p>"
+                + (f"<p><strong>Tareas / Compromisos:</strong> {e(tar_txt)}</p>" if tar_txt else '')
+                + "</div>"
+            )
+        evol_html = "<div class='sec'><h3>Evoluciones de Terapia de Pareja</h3>" + ''.join(items) + "</div>"
+
+    html_doc = f"""<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Historia Clínica de Pareja — {e(row['nombre_pareja'])}</title>
+<style>
+  body {{ font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; max-width: 820px; margin: 24px auto; padding: 0 20px; line-height: 1.5; }}
+  .hdr {{ display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #722f80; padding-bottom: 12px; margin-bottom: 18px; }}
+  .hdr h1 {{ margin: 0; font-size: 1.35rem; color: #722f80; }}
+  .meta-grid {{ display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px 16px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 16px; margin-bottom: 18px; font-size: 0.9rem; }}
+  .sec {{ margin-bottom: 14px; page-break-inside: avoid; }}
+  .sec h3 {{ margin: 0 0 4px 0; font-size: 0.95rem; color: #722f80; border-bottom: 1px solid #ede9fe; padding-bottom: 3px; }}
+  .sec p {{ margin: 0; font-size: 0.9rem; }}
+  .ev {{ border-left: 3px solid #722f80; padding: 6px 10px; margin: 8px 0; background: #faf5ff; border-radius: 0 6px 6px 0; font-size: 0.88rem; }}
+  .no-print {{ text-align: right; margin-bottom: 12px; }}
+  .btn {{ background: #722f80; color: #fff; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; }}
+  @media print {{ .no-print {{ display: none; }} body {{ margin: 0; }} }}
+</style>
+</head>
+<body>
+  <div class="no-print"><button class="btn" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button></div>
+  <div class="hdr">
+    <div>
+      <h1>HISTORIA CLÍNICA DE PAREJA</h1>
+      <div style="font-size:0.88rem;color:#64748b;margin-top:2px;">{e(row['nombre_pareja'])}</div>
+    </div>
+    <div style="text-align:right;font-size:0.85rem;color:#475569;">
+      <strong>{e(psic_full)}</strong><br>
+      {e(row['u_nomenclatura'] or 'Psicología Clínica')}<br>
+      <span style="font-size:0.78rem;">Actualizada: {e(parsed.get('fecha_actualizacion') or '—')}</span>
+    </div>
+  </div>
+  <div class="meta-grid">
+    <div><strong>Integrante 1:</strong> {e(p1_full)} {f"({e(row['p1_cedula'])})" if row['p1_cedula'] else ''}</div>
+    <div><strong>Integrante 2:</strong> {e(p2_full)} {f"({e(row['p2_cedula'])})" if row['p2_cedula'] else ''}</div>
+    <div><strong>Tipo de relación:</strong> {e(h.get('tipo_relacion')) or '—'}</div>
+    <div><strong>Tiempo de relación:</strong> {e(h.get('tiempo_relacion')) or '—'}</div>
+    <div><strong>Convivencia:</strong> {e(h.get('convivencia')) or '—'}</div>
+    <div><strong>Hijos / Dependientes:</strong> {e(h.get('hijos_dependientes')) or '—'}</div>
+  </div>
+  {sections_html}
+  {evol_html}
+</body>
+</html>"""
+    return html_doc, 200, {'Content-Type': 'text/html; charset=utf-8'}

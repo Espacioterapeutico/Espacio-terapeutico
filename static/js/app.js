@@ -22291,8 +22291,11 @@ async function openPatientSessionHistoryModal() {
             }
             
             card.innerHTML = `
-                <div class="card-header" style="background-color: var(--bg-light); display: flex; justify-content: space-between; align-items: center; padding: 0.75rem 1rem; border-bottom: 1.5px solid var(--border-color);">
-                    <h4 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--primary-color);">Sesión Nº ${sessions.length - idx}</h4>
+                <div class="card-header" style="background-color: var(--bg-light); display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; padding: 0.75rem 1rem; border-bottom: 1.5px solid var(--border-color);">
+                    <div style="display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;">
+                        <h4 style="margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--primary-color);">Sesión Nº ${sessions.length - idx}</h4>
+                        ${s.es_pareja ? `<span style="font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: #fdf4ff; color: #86198f; border: 1px solid #f0abfc;">Sesión de Pareja${s.nombre_pareja ? ' · ' + s.nombre_pareja.replace(/</g, '&lt;') : ''}</span>` : ''}
+                    </div>
                     <span style="font-size: 0.78rem; font-weight: 600; color: var(--text-muted); background: white; padding: 2px 8px; border-radius: 4px; border: 1px solid var(--border-color);">${dateFormatted} (${s.modalidad})</span>
                 </div>
                 <div class="card-body" style="padding: 1.25rem;">
@@ -25065,6 +25068,7 @@ function renderExpedientesParejasTab() {
                     </div>
                 </div>
                 <div style="display:flex;gap:0.4rem;flex-wrap:wrap;align-items:center;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="openParejaHistoriaModal(${c.id})" style="padding:0.36rem 0.7rem;font-size:0.78rem;font-weight:700;border-radius:7px;border:1.5px solid var(--primary-color);color:var(--primary-color);background:#fff;">📋 Historia</button>
                     ${isAct ? `<button type="button" class="btn btn-sm btn-primary" onclick="openScheduleForPareja(${c.id})" style="padding:0.36rem 0.7rem;font-size:0.78rem;font-weight:700;border-radius:7px;">📅 Agendar</button>` : ''}
                     ${isAct ? `<button type="button" class="btn btn-sm btn-secondary" onclick="openEvolutionForPareja(${c.id})" style="padding:0.36rem 0.7rem;font-size:0.78rem;font-weight:700;border-radius:7px;">📝 Evolucionar</button>` : ''}
                     <button type="button" class="btn btn-sm btn-secondary" onclick="openParejasModal(${c.id})" style="padding:0.36rem 0.7rem;font-size:0.78rem;border-radius:7px;">✏️ Editar</button>
@@ -25096,6 +25100,86 @@ function openEvolutionForPareja(parejaId) {
             if (typeof onSessionCoupleSelected === 'function') onSessionCoupleSelected();
         }
     }, 150);
+}
+
+const _PAREJA_HISTORIA_MAP = [
+    ['tipo_relacion', 'ph-tipo-relacion'],
+    ['tiempo_relacion', 'ph-tiempo-relacion'],
+    ['convivencia', 'ph-convivencia'],
+    ['hijos_dependientes', 'ph-hijos-dependientes'],
+    ['motivo_consulta', 'ph-motivo-consulta'],
+    ['historia_relacion', 'ph-historia-relacion'],
+    ['dinamica_comunicacion', 'ph-dinamica-comunicacion'],
+    ['manejo_conflictos', 'ph-manejo-conflictos'],
+    ['afectividad_intimidad', 'ph-afectividad-intimidad'],
+    ['fortalezas_recursos', 'ph-fortalezas-recursos'],
+    ['objetivos_conjuntos', 'ph-objetivos-conjuntos'],
+    ['impresion_clinica', 'ph-impresion-clinica'],
+    ['plan_intervencion', 'ph-plan-intervencion'],
+    ['acuerdos_confidencialidad', 'ph-acuerdos-confidencialidad']
+];
+
+async function openParejaHistoriaModal(parejaId) {
+    const idEl = document.getElementById('ph-pareja-id');
+    const subEl = document.getElementById('ph-subtitle');
+    const updEl = document.getElementById('ph-last-updated');
+    if (idEl) idEl.value = String(parejaId);
+    if (subEl) subEl.textContent = 'Cargando historia clínica...';
+    if (updEl) updEl.textContent = '';
+    _PAREJA_HISTORIA_MAP.forEach(([, domId]) => {
+        const el = document.getElementById(domId);
+        if (el) el.value = '';
+    });
+    openModal('pareja-historia-modal');
+    try {
+        const res = await fetch(`/api/parejas/${parejaId}/historia`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error cargando historia');
+        if (subEl) subEl.textContent = `${data.nombre_pareja || ''} — ${data.p1_nombre || ''} & ${data.p2_nombre || ''}`;
+        const h = data.historia || {};
+        _PAREJA_HISTORIA_MAP.forEach(([key, domId]) => {
+            const el = document.getElementById(domId);
+            if (el) el.value = h[key] || '';
+        });
+        if (updEl) updEl.textContent = h.fecha_actualizacion ? `Última actualización: ${h.fecha_actualizacion}` : 'Aún sin guardar';
+    } catch (e) {
+        if (subEl) subEl.textContent = 'Error al cargar la historia de pareja.';
+        if (typeof showToast === 'function') showToast(e.message || 'Error al cargar historia', 'error');
+    }
+}
+
+async function saveParejaHistoriaFromUI(e) {
+    if (e) e.preventDefault();
+    const parejaId = document.getElementById('ph-pareja-id')?.value;
+    if (!parejaId) return;
+    const payload = {};
+    _PAREJA_HISTORIA_MAP.forEach(([key, domId]) => {
+        payload[key] = (document.getElementById(domId)?.value || '').trim();
+    });
+    const btn = document.getElementById('ph-save-btn');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch(`/api/parejas/${parejaId}/historia`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar');
+        const updEl = document.getElementById('ph-last-updated');
+        if (updEl && data.fecha_actualizacion) updEl.textContent = `Última actualización: ${data.fecha_actualizacion}`;
+        if (typeof showToast === 'function') showToast('✅ ' + (data.success || 'Historia de pareja guardada.'), 'success');
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al guardar.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+function printParejaHistoria() {
+    const parejaId = document.getElementById('ph-pareja-id')?.value;
+    if (!parejaId) return;
+    window.open(`/api/parejas/${parejaId}/historia/print`, '_blank');
 }
 
 function populateCoupleSelectDropdowns() {
