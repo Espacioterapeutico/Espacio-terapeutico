@@ -2087,6 +2087,13 @@ h1, h2, h3, h4, h5, h6 {
         justify-content: center !important;
         border-radius: var(--radius-sm) !important;
     }
+    .exp-btn-action.exp-btn-icon {
+        flex: 0 0 38px !important;
+        width: 38px !important;
+        min-width: 38px !important;
+        max-width: 38px !important;
+        padding: 0.42rem !important;
+    }
 
     /* ── Cuadrícula 2x3 de Finanzas en Móvil (2 por línea) ── */
     .finance-nav-grid {

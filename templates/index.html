@@ -3610,7 +3610,7 @@
                             <button class="btn btn-primary exp-btn-action" onclick="openNewPatientModal()" style="font-weight: 700; border-radius: var(--radius-sm);" title="Abrir Nueva Historia Clínica">
                                 Abrir Historia
                             </button>
-                            <button class="btn btn-secondary exp-btn-action" onclick="copyFixedPreentrevistaLink()" style="font-weight: 700; border-radius: var(--radius-sm); background: #ffffff; color: var(--primary-color); border: 1.5px solid var(--primary-color); display: inline-flex; align-items: center; justify-content: center; padding: 0.45rem 0.65rem; min-width: 40px;" title="Copiar enlace de Pre-entrevista" aria-label="Copiar enlace de Pre-entrevista">
+                            <button class="btn btn-secondary exp-btn-action exp-btn-icon" onclick="copyFixedPreentrevistaLink()" style="font-weight: 700; border-radius: var(--radius-sm); background: #ffffff; color: var(--primary-color); border: 1.5px solid var(--primary-color); display: inline-flex; align-items: center; justify-content: center; padding: 0.45rem 0.65rem; min-width: 40px;" title="Copiar enlace de Pre-entrevista" aria-label="Copiar enlace de Pre-entrevista">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="width: 19px; height: 19px; flex-shrink: 0;">
                                     <path d="M8 2v4M12 2v4M16 2v4"></path>
                                     <path d="M19 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"></path>
@@ -3618,7 +3618,7 @@
                                     <path d="M18.5 13.5a2.12 2.12 0 0 1 3 3L16 22l-4 1 1-4 5.5-5.5z"></path>
                                 </svg>
                             </button>
-                            <button id="btn-exp-parejas" class="btn btn-secondary exp-btn-action hide" onclick="openParejasModal()" style="font-weight: 700; border-radius: var(--radius-sm); background: #ffffff; color: var(--primary-color); border: 1.5px solid var(--primary-color); display: inline-flex; align-items: center; justify-content: center; padding: 0.45rem 0.65rem; min-width: 40px;" title="Gestionar Parejas Vinculadas" aria-label="Gestionar Parejas Vinculadas">
+                            <button id="btn-exp-parejas" class="btn btn-secondary exp-btn-action exp-btn-icon hide" onclick="openParejasModal()" style="font-weight: 700; border-radius: var(--radius-sm); background: #ffffff; color: var(--primary-color); border: 1.5px solid var(--primary-color); display: inline-flex; align-items: center; justify-content: center; padding: 0.45rem 0.65rem; min-width: 40px;" title="Gestionar Parejas Vinculadas" aria-label="Gestionar Parejas Vinculadas">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width: 21px; height: 21px; flex-shrink: 0;">
                                     <path d="M12 7.2C11.1 5.7 9.2 5.7 9.2 7.3c0 1.3 2.8 3 2.8 3s2.8-1.7 2.8-3c0-1.6-1.9-1.6-2.8-.1z"></path>
                                     <circle cx="7.5" cy="13.2" r="2.3"></circle>
@@ -10787,152 +10787,184 @@
         </div>
     </div>
 
-    <!-- MODAL: CREAR / EDITAR TALLER, CONFERENCIA O GRUPO -->
+    <!-- MODAL: CREAR / EDITAR TALLER, CONFERENCIA O GRUPO (WIZARD 3 PASOS) -->
     <div id="taller-modal" class="modal hide">
-        <div class="modal-content" style="max-width: 780px; max-height: 92vh; display: flex; flex-direction: column;">
-            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center;">
-                <h3 id="taller-modal-title" style="margin: 0; font-size: 1.05rem;">🎓 Nueva Actividad Grupal</h3>
+        <div class="modal-content" style="max-width: 560px; width: 94%; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden;">
+            <div class="modal-header" style="display: flex; justify-content: space-between; align-items: center; padding: 0.95rem 1.15rem; border-bottom: 1px solid var(--border-color);">
+                <div>
+                    <h3 id="taller-modal-title" style="margin: 0; font-size: 1.02rem; font-weight: 800;">🎓 Nueva Actividad Grupal</h3>
+                    <div id="tal-step-subtitle" style="font-size: 0.75rem; color: var(--text-muted); font-weight: 600; margin-top: 2px;">Paso 1 de 3 · Información y Flyer</div>
+                </div>
                 <button type="button" class="btn-close-modal" onclick="closeModal('taller-modal')">✕</button>
             </div>
-            <form id="taller-form" onsubmit="saveTallerFromUI(event)" style="overflow-y: auto; padding: 1.15rem 1.25rem; display: flex; flex-direction: column; gap: 0.9rem;">
+
+            <!-- Indicador de pasos clicable -->
+            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.35rem; padding: 0.65rem 1.15rem 0.55rem; background: #faf5ff; border-bottom: 1px solid #ede9fe;">
+                <button type="button" id="tal-step-pill-1" onclick="setTallerModalStep(1)" style="border: none; border-radius: 8px; padding: 0.38rem 0.3rem; font-size: 0.74rem; font-weight: 800; cursor: pointer; background: var(--primary-color); color: #fff;">1. Info</button>
+                <button type="button" id="tal-step-pill-2" onclick="setTallerModalStep(2)" style="border: none; border-radius: 8px; padding: 0.38rem 0.3rem; font-size: 0.74rem; font-weight: 700; cursor: pointer; background: #ffffff; color: #64748b; border: 1px solid #e2e8f0;">2. Fechas</button>
+                <button type="button" id="tal-step-pill-3" onclick="setTallerModalStep(3)" style="border: none; border-radius: 8px; padding: 0.38rem 0.3rem; font-size: 0.74rem; font-weight: 700; cursor: pointer; background: #ffffff; color: #64748b; border: 1px solid #e2e8f0;">3. Criterios</button>
+            </div>
+
+            <form id="taller-form" onsubmit="saveTallerFromUI(event)" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
                 <input type="hidden" id="tal-edit-id" value="">
                 <input type="hidden" id="tal-flyer-url" value="">
 
-                <div style="display: grid; grid-template-columns: 180px 1fr; gap: 0.65rem;">
-                    <div>
-                        <label for="tal-tipo" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Tipo de actividad *</label>
-                        <select id="tal-tipo" class="form-control" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; font-weight: 600;">
-                            <option value="Taller">Taller</option>
-                            <option value="Conferencia">Conferencia</option>
-                            <option value="Grupo de Apoyo">Grupo de Apoyo</option>
-                            <option value="Terapia Grupal">Terapia Grupal</option>
-                            <option value="Conversatorio">Conversatorio</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="tal-titulo" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Nombre del taller, grupo o conferencia *</label>
-                        <input type="text" id="tal-titulo" required placeholder="Ej. Taller de Manejo de Ansiedad / Grupo de Apoyo Duelo" style="width: 100%; padding: 0.45rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem;">
-                    </div>
-                </div>
-
-                <div>
-                    <label for="tal-descripcion" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Descripción breve (visible en tu Perfil Público y link de inscripción)</label>
-                    <textarea id="tal-descripcion" rows="3" placeholder="Explica de qué trata la actividad, a quién va dirigida y qué se llevarán los participantes..." style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;"></textarea>
-                </div>
-
-                <!-- Flyer opcional -->
-                <div style="background: var(--bg-light); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.75rem 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
-                    <div>
-                        <label style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">🖼️ Flyer promocional (opcional)</label>
-                        <input type="file" id="tal-flyer-file" accept="image/*" onchange="uploadTallerFlyerFile(this)" style="font-size: 0.78rem;">
-                    </div>
-                    <img id="tal-flyer-preview" src="" alt="Flyer" class="hide" style="width: 72px; height: 72px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border-color);">
-                </div>
-
-                <!-- Fechas y horarios (bloquean automáticamente la agenda) -->
-                <div style="background: #faf5ff; border: 1.5px solid #e9d5ff; border-radius: 10px; padding: 0.85rem;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.55rem; flex-wrap: wrap;">
+                <div style="overflow-y: auto; padding: 1.05rem 1.15rem; flex: 1;">
+                    <!-- PASO 1: INFORMACIÓN Y FLYER (1 CAMPO POR LÍNEA) -->
+                    <div id="tal-step-panel-1" style="display: flex; flex-direction: column; gap: 0.85rem;">
                         <div>
-                            <strong style="font-size: 0.84rem; color: var(--primary-color);">📅 Fechas y Horarios (bloquean automáticamente tu agenda)</strong>
-                            <div style="font-size: 0.74rem; color: var(--text-muted);">Agrega 1 fecha para un taller, 2 para una conferencia o varias fechas para un grupo de apoyo.</div>
+                            <label for="tal-tipo" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Tipo de actividad *</label>
+                            <select id="tal-tipo" class="form-control" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.88rem; font-weight: 600; box-sizing: border-box;">
+                                <option value="Taller">Taller</option>
+                                <option value="Conferencia">Conferencia</option>
+                                <option value="Grupo de Apoyo">Grupo de Apoyo</option>
+                                <option value="Terapia Grupal">Terapia Grupal</option>
+                                <option value="Conversatorio">Conversatorio</option>
+                            </select>
                         </div>
-                        <button type="button" class="btn btn-sm btn-secondary" onclick="addTallerFechaRow()" style="font-weight: 700; font-size: 0.76rem; padding: 0.3rem 0.65rem;">+ Agregar fecha</button>
-                    </div>
-                    <div id="tal-fechas-list" style="display: flex; flex-direction: column; gap: 0.45rem;"></div>
-                </div>
 
-                <!-- Modalidad, ubicación, cupo y costo -->
-                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.65rem;">
-                    <div>
-                        <label for="tal-modalidad" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Modalidad</label>
-                        <select id="tal-modalidad" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
-                            <option value="Online">💻 Online</option>
-                            <option value="Presencial">🏛️ Presencial</option>
-                            <option value="Híbrido">🔄 Híbrido</option>
-                        </select>
-                    </div>
-                    <div>
-                        <label for="tal-ubicacion" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Link de reunión o Dirección</label>
-                        <input type="text" id="tal-ubicacion" placeholder="Ej. Link de Meet/Zoom o Consultorio" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
-                    </div>
-                    <div>
-                        <label for="tal-cupo" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Cupo máximo *</label>
-                        <input type="number" id="tal-cupo" min="1" value="15" required style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
-                    </div>
-                    <div>
-                        <label for="tal-admision" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Admisión</label>
-                        <select id="tal-admision" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
-                            <option value="directa">Inscripción directa</option>
-                            <option value="aprobacion">Pre-inscripción (requiere mi aprobación)</option>
-                        </select>
-                    </div>
-                </div>
-
-                <!-- Pago -->
-                <div style="background: var(--bg-light); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.75rem 0.9rem;">
-                    <label style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; font-weight: 700; cursor: pointer;">
-                        <input type="checkbox" id="tal-es-pago" onchange="document.getElementById('tal-pago-fields').classList.toggle('hide', !this.checked)">
-                        <span>💵 Esta actividad tiene costo de inscripción</span>
-                    </label>
-                    <div id="tal-pago-fields" class="hide" style="display: grid; grid-template-columns: 130px 100px 1fr; gap: 0.55rem; margin-top: 0.55rem;">
-                        <input type="number" id="tal-costo" step="0.01" min="0" placeholder="Monto" style="padding: 0.4rem 0.55rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.83rem;">
-                        <select id="tal-moneda" style="padding: 0.4rem 0.5rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.83rem; font-weight: 700;">
-                            <option value="USD">USD</option><option value="EUR">EUR</option><option value="VES">VES</option>
-                            <option value="COP">COP</option><option value="PEN">PEN</option><option value="MXN">MXN</option>
-                            <option value="CLP">CLP</option><option value="ARS">ARS</option>
-                        </select>
-                        <input type="text" id="tal-instrucciones-pago" placeholder="Instrucciones de pago (Pago Móvil, Zelle, etc.)" style="padding: 0.4rem 0.55rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.83rem;">
-                    </div>
-                </div>
-
-                <!-- Criterios de inclusión / exclusión -->
-                <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: 10px; padding: 0.85rem;">
-                    <strong style="font-size: 0.82rem; color: var(--text-dark); display: block; margin-bottom: 0.5rem;">🎯 Criterios de Inclusión / Exclusión</strong>
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0.55rem;">
                         <div>
-                            <label for="tal-criterio-genero" style="font-size: 0.74rem; font-weight: 700; display: block; margin-bottom: 0.18rem;">Género permitido</label>
-                            <select id="tal-criterio-genero" style="width: 100%; padding: 0.4rem 0.55rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.82rem;">
+                            <label for="tal-titulo" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Nombre del taller, grupo o conferencia *</label>
+                            <input type="text" id="tal-titulo" required placeholder="Ej. Taller de Manejo de Ansiedad" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.88rem; box-sizing: border-box;">
+                        </div>
+
+                        <div>
+                            <label for="tal-descripcion" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Descripción breve (Perfil Público y link de inscripción)</label>
+                            <textarea id="tal-descripcion" rows="4" placeholder="Explica de qué trata la actividad, a quién va dirigida y qué se llevarán los participantes..." style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.86rem; box-sizing: border-box;"></textarea>
+                        </div>
+
+                        <div style="background: var(--bg-light); border: 1.5px dashed #cbd5e1; border-radius: 11px; padding: 0.85rem; display: flex; flex-direction: column; gap: 0.55rem;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                                <span style="font-size: 0.8rem; font-weight: 700; color: var(--text-dark);">🖼️ Flyer promocional (opcional)</span>
+                                <label for="tal-flyer-file" class="btn btn-sm btn-secondary" style="margin: 0; padding: 0.35rem 0.75rem; font-size: 0.78rem; font-weight: 700; border-radius: 8px; cursor: pointer;">📤 Subir imagen</label>
+                                <input type="file" id="tal-flyer-file" accept="image/*" onchange="uploadTallerFlyerFile(this)" style="display: none;">
+                            </div>
+                            <img id="tal-flyer-preview" src="" alt="Flyer" class="hide" style="width: 100%; max-height: 160px; object-fit: cover; border-radius: 9px; border: 1px solid var(--border-color);">
+                        </div>
+                    </div>
+
+                    <!-- PASO 2: FECHAS, MODALIDAD Y COSTO (1 CAMPO POR LÍNEA) -->
+                    <div id="tal-step-panel-2" class="hide" style="display: flex; flex-direction: column; gap: 0.85rem;">
+                        <div style="background: #faf5ff; border: 1.5px solid #e9d5ff; border-radius: 11px; padding: 0.85rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.55rem; flex-wrap: wrap;">
+                                <div>
+                                    <strong style="font-size: 0.84rem; color: var(--primary-color); display: block;">📅 Fechas y Horarios</strong>
+                                    <span style="font-size: 0.73rem; color: var(--text-muted);">Bloquean automáticamente tu agenda.</span>
+                                </div>
+                                <button type="button" class="btn btn-sm btn-secondary" onclick="addTallerFechaRow()" style="font-weight: 700; font-size: 0.76rem; padding: 0.32rem 0.65rem; border-radius: 7px;">+ Agregar fecha</button>
+                            </div>
+                            <div id="tal-fechas-list" style="display: flex; flex-direction: column; gap: 0.5rem;"></div>
+                        </div>
+
+                        <div>
+                            <label for="tal-modalidad" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Modalidad</label>
+                            <select id="tal-modalidad" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.86rem; box-sizing: border-box;">
+                                <option value="Online">💻 Online</option>
+                                <option value="Presencial">🏛️ Presencial</option>
+                                <option value="Híbrido">🔄 Híbrido</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="tal-ubicacion" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Link de reunión o Dirección</label>
+                            <input type="text" id="tal-ubicacion" placeholder="Ej. Link de Meet/Zoom o dirección del consultorio" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.86rem; box-sizing: border-box;">
+                        </div>
+
+                        <div>
+                            <label for="tal-cupo" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Cupo máximo de participantes *</label>
+                            <input type="number" id="tal-cupo" min="1" value="15" required style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.86rem; box-sizing: border-box;">
+                        </div>
+
+                        <div>
+                            <label for="tal-admision" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Tipo de admisión</label>
+                            <select id="tal-admision" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.86rem; box-sizing: border-box;">
+                                <option value="directa">Inscripción directa</option>
+                                <option value="aprobacion">Pre-inscripción (requiere mi aprobación)</option>
+                            </select>
+                        </div>
+
+                        <div style="background: var(--bg-light); border: 1px solid var(--border-color); border-radius: 10px; padding: 0.8rem; display: flex; flex-direction: column; gap: 0.6rem;">
+                            <label style="display: inline-flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; font-weight: 700; cursor: pointer; margin: 0;">
+                                <input type="checkbox" id="tal-es-pago" onchange="document.getElementById('tal-pago-fields').classList.toggle('hide', !this.checked)">
+                                <span>💵 Esta actividad tiene costo de inscripción</span>
+                            </label>
+                            <div id="tal-pago-fields" class="hide" style="display: flex; flex-direction: column; gap: 0.55rem;">
+                                <div style="display: grid; grid-template-columns: 1fr 100px; gap: 0.5rem;">
+                                    <input type="number" id="tal-costo" step="0.01" min="0" placeholder="Monto" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem; box-sizing: border-box;">
+                                    <select id="tal-moneda" style="width: 100%; padding: 0.5rem 0.45rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem; font-weight: 700; box-sizing: border-box;">
+                                        <option value="USD">USD</option><option value="EUR">EUR</option><option value="VES">VES</option>
+                                        <option value="COP">COP</option><option value="PEN">PEN</option><option value="MXN">MXN</option>
+                                        <option value="CLP">CLP</option><option value="ARS">ARS</option>
+                                    </select>
+                                </div>
+                                <input type="text" id="tal-instrucciones-pago" placeholder="Instrucciones de pago (Pago Móvil, Zelle, etc.)" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem; box-sizing: border-box;">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- PASO 3: CRITERIOS DE INCLUSIÓN / EXCLUSIÓN Y VISIBILIDAD (1 CAMPO POR LÍNEA) -->
+                    <div id="tal-step-panel-3" class="hide" style="display: flex; flex-direction: column; gap: 0.85rem;">
+                        <div>
+                            <label for="tal-criterio-genero" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Género permitido</label>
+                            <select id="tal-criterio-genero" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.86rem; box-sizing: border-box;">
                                 <option value="Todos">Todos los géneros</option>
                                 <option value="Solo mujeres">Solo mujeres</option>
                                 <option value="Solo hombres">Solo hombres</option>
                                 <option value="Personas LGBTIQA+">Personas LGBTIQA+</option>
                             </select>
                         </div>
+
                         <div>
-                            <label for="tal-criterio-edad" style="font-size: 0.74rem; font-weight: 700; display: block; margin-bottom: 0.18rem;">Criterio de edad</label>
-                            <select id="tal-criterio-edad" onchange="document.getElementById('tal-edad-rango-wrap').classList.toggle('hide', this.value !== 'rango')" style="width: 100%; padding: 0.4rem 0.55rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.82rem;">
+                            <label for="tal-criterio-edad" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Criterio de edad</label>
+                            <select id="tal-criterio-edad" onchange="document.getElementById('tal-edad-rango-wrap').classList.toggle('hide', this.value !== 'rango')" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.86rem; box-sizing: border-box;">
                                 <option value="todas">Todas las edades</option>
                                 <option value="mayores">Solo mayores de edad (+18)</option>
                                 <option value="menores">Solo menores de edad (&lt;18)</option>
                                 <option value="rango">Rango específico de edad</option>
                             </select>
                         </div>
-                        <div id="tal-edad-rango-wrap" class="hide" style="display: flex; align-items: flex-end; gap: 0.35rem;">
-                            <input type="number" id="tal-edad-min" min="1" max="110" placeholder="Mín" style="width: 75px; padding: 0.4rem 0.5rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.82rem;">
-                            <span style="font-size: 0.78rem; padding-bottom: 6px;">a</span>
-                            <input type="number" id="tal-edad-max" min="1" max="110" placeholder="Máx" style="width: 75px; padding: 0.4rem 0.5rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.82rem;">
+
+                        <div id="tal-edad-rango-wrap" class="hide" style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.55rem;">
+                            <div>
+                                <label for="tal-edad-min" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Edad mínima</label>
+                                <input type="number" id="tal-edad-min" min="1" max="110" placeholder="Ej. 18" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem; box-sizing: border-box;">
+                            </div>
+                            <div>
+                                <label for="tal-edad-max" style="font-size: 0.76rem; font-weight: 700; display: block; margin-bottom: 0.2rem;">Edad máxima</label>
+                                <input type="number" id="tal-edad-max" min="1" max="110" placeholder="Ej. 35" style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.85rem; box-sizing: border-box;">
+                            </div>
                         </div>
-                    </div>
-                    <div style="margin-top: 0.6rem;">
-                        <label for="tal-preguntas" style="font-size: 0.74rem; font-weight: 700; display: block; margin-bottom: 0.18rem;">Preguntas filtro adicionales (una por línea, opcional)</label>
-                        <textarea id="tal-preguntas" rows="2" placeholder="Ej. ¿Qué te motiva a participar en este espacio?&#10;¿Has participado antes en un grupo terapéutico?" style="width: 100%; padding: 0.42rem 0.6rem; border-radius: 7px; border: 1.5px solid var(--border-color); font-size: 0.81rem;"></textarea>
-                    </div>
-                    <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.55rem; font-size: 0.8rem;">
-                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; font-weight: 600;">
-                            <input type="checkbox" id="tal-confidencialidad"> Requerir acuerdo de confidencialidad grupal
-                        </label>
-                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; font-weight: 600;">
-                            <input type="checkbox" id="tal-lista-espera"> Permitir lista de espera al llenarse
-                        </label>
-                        <label style="display: inline-flex; align-items: center; gap: 0.35rem; cursor: pointer; font-weight: 600;">
-                            <input type="checkbox" id="tal-visible-perfil" checked> Mostrar en mi Perfil Público
-                        </label>
+
+                        <div>
+                            <label for="tal-preguntas" style="font-size: 0.8rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">Preguntas filtro adicionales (una por línea, opcional)</label>
+                            <textarea id="tal-preguntas" rows="3" placeholder="Ej. ¿Qué te motiva a participar en este espacio?&#10;¿Has participado antes en un grupo terapéutico?" style="width: 100%; padding: 0.55rem 0.7rem; border-radius: 9px; border: 1.5px solid var(--border-color); font-size: 0.85rem; box-sizing: border-box;"></textarea>
+                        </div>
+
+                        <div style="background: #f8fafc; border: 1px solid var(--border-color); border-radius: 10px; padding: 0.85rem; display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.83rem;">
+                            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600; margin: 0;">
+                                <input type="checkbox" id="tal-confidencialidad" style="width: 16px; height: 16px; flex-shrink: 0;">
+                                <span>Requerir acuerdo de confidencialidad grupal</span>
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600; margin: 0;">
+                                <input type="checkbox" id="tal-lista-espera" style="width: 16px; height: 16px; flex-shrink: 0;">
+                                <span>Permitir lista de espera al llenarse los cupos</span>
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600; margin: 0;">
+                                <input type="checkbox" id="tal-visible-perfil" checked style="width: 16px; height: 16px; flex-shrink: 0;">
+                                <span>Mostrar en mi Perfil Público</span>
+                            </label>
+                        </div>
                     </div>
                 </div>
 
-                <div style="display: flex; justify-content: flex-end; gap: 0.5rem; padding-top: 0.4rem; border-top: 1px solid var(--border-color);">
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="closeModal('taller-modal')">Cancelar</button>
-                    <button type="submit" id="tal-save-btn" class="btn btn-sm btn-primary" style="font-weight: 700; padding: 0.5rem 1.15rem;">💾 Guardar Actividad</button>
+                <!-- Pie de navegación Paso a Paso -->
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; padding: 0.85rem 1.15rem; border-top: 1px solid var(--border-color); background: #ffffff;">
+                    <button type="button" id="tal-btn-prev" class="btn btn-sm btn-secondary hide" onclick="prevTallerModalStep()" style="font-weight: 700; padding: 0.5rem 0.9rem; border-radius: 8px;">← Anterior</button>
+                    <div style="display: flex; gap: 0.45rem; margin-left: auto;">
+                        <button type="button" class="btn btn-sm btn-secondary" onclick="closeModal('taller-modal')" style="padding: 0.5rem 0.85rem; border-radius: 8px;">Cancelar</button>
+                        <button type="button" id="tal-btn-next" class="btn btn-sm btn-primary" onclick="nextTallerModalStep()" style="font-weight: 700; padding: 0.5rem 1.05rem; border-radius: 8px;">Siguiente →</button>
+                        <button type="submit" id="tal-save-btn" class="btn btn-sm btn-primary hide" style="font-weight: 700; padding: 0.5rem 1.05rem; border-radius: 8px;">💾 Guardar Actividad</button>
+                    </div>
                 </div>
             </form>
         </div>

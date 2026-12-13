@@ -43671,20 +43671,88 @@ function renderTalleresList() {
     }).join('');
 }
 
+let _tallerModalStep = 1;
+
+function setTallerModalStep(step) {
+    _tallerModalStep = Math.min(3, Math.max(1, Number(step) || 1));
+    const titles = {
+        1: 'Paso 1 de 3 · Información y Flyer',
+        2: 'Paso 2 de 3 · Fechas, Modalidad y Costo',
+        3: 'Paso 3 de 3 · Criterios y Visibilidad'
+    };
+    const sub = document.getElementById('tal-step-subtitle');
+    if (sub) sub.textContent = titles[_tallerModalStep];
+    [1, 2, 3].forEach(n => {
+        const panel = document.getElementById(`tal-step-panel-${n}`);
+        if (panel) panel.classList.toggle('hide', n !== _tallerModalStep);
+        const pill = document.getElementById(`tal-step-pill-${n}`);
+        if (pill) {
+            if (n === _tallerModalStep) {
+                pill.style.background = 'var(--primary-color)';
+                pill.style.color = '#ffffff';
+                pill.style.border = 'none';
+            } else {
+                pill.style.background = '#ffffff';
+                pill.style.color = '#64748b';
+                pill.style.border = '1px solid #e2e8f0';
+            }
+        }
+    });
+    document.getElementById('tal-btn-prev')?.classList.toggle('hide', _tallerModalStep === 1);
+    document.getElementById('tal-btn-next')?.classList.toggle('hide', _tallerModalStep === 3);
+    document.getElementById('tal-save-btn')?.classList.toggle('hide', _tallerModalStep !== 3);
+}
+
+function nextTallerModalStep() {
+    if (_tallerModalStep === 1) {
+        const tit = (document.getElementById('tal-titulo')?.value || '').trim();
+        if (!tit) {
+            if (typeof showToast === 'function') showToast('Escribe el nombre del taller, grupo o conferencia.', 'error');
+            document.getElementById('tal-titulo')?.focus();
+            return;
+        }
+    } else if (_tallerModalStep === 2) {
+        const rows = document.querySelectorAll('#tal-fechas-list .tal-fecha-row');
+        let valid = false;
+        rows.forEach(r => {
+            const fd = r.querySelector('.tal-f-date')?.value || '';
+            const hi = r.querySelector('.tal-f-start')?.value || '';
+            const hf = r.querySelector('.tal-f-end')?.value || '';
+            if (fd && hi && hf && hi < hf) valid = true;
+        });
+        if (!valid) {
+            if (typeof showToast === 'function') showToast('Completa al menos una fecha con hora de inicio y fin válidas.', 'error');
+            return;
+        }
+    }
+    setTallerModalStep(_tallerModalStep + 1);
+}
+
+function prevTallerModalStep() {
+    setTallerModalStep(_tallerModalStep - 1);
+}
+
+window.setTallerModalStep = setTallerModalStep;
+window.nextTallerModalStep = nextTallerModalStep;
+window.prevTallerModalStep = prevTallerModalStep;
+
 function addTallerFechaRow(fecha = '', horaInicio = '18:00', horaFin = '20:00') {
     const list = document.getElementById('tal-fechas-list');
     if (!list) return;
     const removable = list.querySelectorAll('.tal-fecha-row').length > 0;
     const row = document.createElement('div');
     row.className = 'tal-fecha-row';
-    row.style.cssText = 'display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;background:#ffffff;border:1px solid var(--border-color);border-radius:8px;padding:0.4rem 0.6rem;';
+    row.style.cssText = 'display:flex;flex-direction:column;gap:0.4rem;background:#ffffff;border:1px solid var(--border-color);border-radius:9px;padding:0.6rem 0.7rem;';
     row.innerHTML = `
-        <input type="date" class="tal-f-date" value="${fecha}" required style="padding:0.32rem 0.5rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
-        <span style="font-size:0.76rem;color:var(--text-muted);">de</span>
-        <input type="time" class="tal-f-start" value="${horaInicio}" required style="padding:0.32rem 0.45rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
-        <span style="font-size:0.76rem;color:var(--text-muted);">a</span>
-        <input type="time" class="tal-f-end" value="${horaFin}" required style="padding:0.32rem 0.45rem;border-radius:6px;border:1px solid var(--border-color);font-size:0.8rem;">
-        ${removable ? `<button type="button" onclick="this.closest('.tal-fecha-row').remove()" style="border:none;background:#fee2e2;color:#dc2626;border-radius:6px;width:26px;height:26px;font-weight:800;cursor:pointer;">✕</button>` : ''}
+        <div style="display:flex;align-items:center;gap:0.45rem;">
+            <input type="date" class="tal-f-date" value="${fecha}" required style="flex:1;min-width:0;padding:0.42rem 0.55rem;border-radius:7px;border:1.5px solid var(--border-color);font-size:0.84rem;box-sizing:border-box;">
+            ${removable ? `<button type="button" onclick="this.closest('.tal-fecha-row').remove()" title="Quitar fecha" style="border:none;background:#fee2e2;color:#dc2626;border-radius:7px;width:30px;height:30px;font-weight:800;cursor:pointer;flex-shrink:0;">✕</button>` : ''}
+        </div>
+        <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:0.4rem;">
+            <input type="time" class="tal-f-start" value="${horaInicio}" required style="width:100%;padding:0.42rem 0.5rem;border-radius:7px;border:1.5px solid var(--border-color);font-size:0.84rem;box-sizing:border-box;">
+            <span style="font-size:0.78rem;color:var(--text-muted);font-weight:700;">a</span>
+            <input type="time" class="tal-f-end" value="${horaFin}" required style="width:100%;padding:0.42rem 0.5rem;border-radius:7px;border:1.5px solid var(--border-color);font-size:0.84rem;box-sizing:border-box;">
+        </div>
     `;
     list.appendChild(row);
 }
@@ -43743,6 +43811,7 @@ function openTallerModal(editId = null) {
         if (document.getElementById('tal-visible-perfil')) document.getElementById('tal-visible-perfil').checked = true;
         addTallerFechaRow();
     }
+    setTallerModalStep(1);
     openModal('taller-modal');
 }
 
