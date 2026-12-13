@@ -4004,6 +4004,29 @@ body.is-patient .main-content {
     .ref-session-mobile-dots {
         display: inline-flex !important;
     }
+    .summary-modal-footer {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem !important;
+        padding: 0.85rem 1rem !important;
+    }
+    .summary-modal-footer .summary-footer-left,
+    .summary-modal-footer .summary-footer-right {
+        display: contents !important;
+    }
+    .summary-modal-footer .btn {
+        width: 100% !important;
+        margin: 0 !important;
+        justify-content: center;
+        text-align: center;
+        padding: 0.6rem 0.5rem !important;
+        font-size: 0.84rem !important;
+        white-space: nowrap;
+    }
+    .summary-modal-footer #summary-edit-btn { order: 1; }
+    .summary-modal-footer #summary-export-word-btn { order: 2; }
+    .summary-modal-footer #summary-print-pdf-btn { order: 3; }
+    .summary-modal-footer #summary-delete-btn { order: 4; }
 }
 
 
