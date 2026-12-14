@@ -546,3 +546,104 @@ def print_pareja_historia(pareja_id):
 </body>
 </html>"""
     return html_doc, 200, {'Content-Type': 'text/html; charset=utf-8'}
+
+
+@parejas_bp.route('/api/parejas/quick-register', methods=['POST'])
+@login_required
+def quick_register_pareja():
+    """Registra rápidamente a ambos integrantes (sin historia/evolución) y los vincula como pareja en 1 paso."""
+    import re
+    db = get_db()
+    cursor = db.cursor()
+    ensure_parejas_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    data = request.json or {}
+    p1_data = data.get('p1') if isinstance(data.get('p1'), dict) else {}
+    p2_data = data.get('p2') if isinstance(data.get('p2'), dict) else {}
+
+    p1_nom = str(p1_data.get('nombres') or '').strip()
+    p1_ape = str(p1_data.get('apellidos') or '').strip()
+    p1_tel = str(p1_data.get('telefono') or '').strip()
+    p1_ced = str(p1_data.get('cedula') or '').strip()
+
+    p2_nom = str(p2_data.get('nombres') or '').strip()
+    p2_ape = str(p2_data.get('apellidos') or '').strip()
+    p2_tel = str(p2_data.get('telefono') or '').strip()
+    p2_ced = str(p2_data.get('cedula') or '').strip()
+
+    if not p1_nom or not p1_ape or not p2_nom or not p2_ape:
+        return jsonify({'error': 'Nombres y apellidos de ambos integrantes son obligatorios.'}), 400
+
+    def _find_or_create_quick_patient(nom, ape, tel, ced):
+        ced_digits = re.sub(r'\D', '', ced or '')
+        if ced_digits:
+            cursor.execute("""
+                SELECT id FROM pacientes
+                WHERE psicologo_id = ? AND (
+                    cedula = ? OR REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(cedula, ''), 'V-', ''), 'E-', ''), '.', ''), ' ', '') = ?
+                ) LIMIT 1
+            """, (psic_id, ced, ced_digits))
+            ex = cursor.fetchone()
+            if ex:
+                return ex['id']
+        pais_inf = ''
+        try:
+            from routes_agenda import infer_country_from_phone_prefix
+            pais_inf = infer_country_from_phone_prefix(tel) or ''
+        except Exception:
+            pass
+        cursor.execute("""
+            INSERT INTO pacientes (
+                nombres, apellidos, cedula, telefono, pais, username,
+                psicologo_id, fecha_registro, estado
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Activo')
+        """, (
+            nom, ape, ced or None, tel, pais_inf,
+            ced_digits or f"{nom.lower().split()[0]}.{ape.lower().split()[0]}",
+            psic_id, datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+        ))
+        return cursor.lastrowid
+
+    p1_id = _find_or_create_quick_patient(p1_nom, p1_ape, p1_tel, p1_ced)
+    p2_id = _find_or_create_quick_patient(p2_nom, p2_ape, p2_tel, p2_ced)
+    if p1_id == p2_id:
+        return jsonify({'error': 'Ambos integrantes no pueden tener la misma cédula.'}), 400
+
+    nombre_pareja = str(data.get('nombre_pareja') or '').strip()
+    if not nombre_pareja:
+        nombre_pareja = f"{p1_nom.split()[0]} & {p2_nom.split()[0]}"
+
+    costo_ind = None
+    if data.get('costo_personalizado') not in (None, ''):
+        try:
+            f = float(data.get('costo_personalizado'))
+            if f > 0:
+                costo_ind = f
+        except (TypeError, ValueError):
+            pass
+    moneda = str(data.get('moneda_personalizada') or 'USD').strip() or 'USD'
+
+    cursor.execute("""
+        SELECT id FROM parejas
+        WHERE psicologo_id = ?
+          AND ((paciente_1_id = ? AND paciente_2_id = ?) OR (paciente_1_id = ? AND paciente_2_id = ?))
+    """, (psic_id, p1_id, p2_id, p2_id, p1_id))
+    ex_pair = cursor.fetchone()
+    if ex_pair:
+        cursor.execute(
+            "UPDATE parejas SET estado = 'Activa', nombre_pareja = ?, costo_personalizado = COALESCE(?, costo_personalizado), moneda_personalizada = ? WHERE id = ?",
+            (nombre_pareja, costo_ind, moneda, ex_pair['id'])
+        )
+        db.commit()
+        return jsonify({'success': 'Pareja vinculada y activada.', 'id': ex_pair['id'], 'paciente_1_id': p1_id, 'paciente_2_id': p2_id})
+
+    cursor.execute("""
+        INSERT INTO parejas (
+            psicologo_id, paciente_1_id, paciente_2_id, nombre_pareja,
+            costo_personalizado, moneda_personalizada, estado, fecha_creacion
+        ) VALUES (?, ?, ?, ?, ?, ?, 'Activa', ?)
+    """, (psic_id, p1_id, p2_id, nombre_pareja, costo_ind, moneda, datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')))
+    pair_id = cursor.lastrowid
+    db.commit()
+    return jsonify({'success': f'Pareja "{nombre_pareja}" registrada y vinculada con éxito.', 'id': pair_id, 'paciente_1_id': p1_id, 'paciente_2_id': p2_id})

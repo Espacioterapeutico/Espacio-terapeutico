@@ -3610,7 +3610,7 @@
                             <button class="btn btn-primary exp-btn-action" onclick="openNewPatientModal()" style="font-weight: 700; border-radius: var(--radius-sm);" title="Abrir Nueva Historia Clínica">
                                 Abrir Historia
                             </button>
-                            <button class="btn btn-secondary exp-btn-action exp-btn-icon" onclick="copyFixedPreentrevistaLink()" style="font-weight: 700; border-radius: var(--radius-sm); background: #ffffff; color: var(--primary-color); border: 1.5px solid var(--primary-color); display: inline-flex; align-items: center; justify-content: center; padding: 0.45rem 0.65rem; min-width: 40px;" title="Copiar enlace de Pre-entrevista" aria-label="Copiar enlace de Pre-entrevista">
+                            <button id="btn-exp-preentrevista" class="btn btn-secondary exp-btn-action exp-btn-icon" onclick="copyFixedPreentrevistaLink()" style="font-weight: 700; border-radius: var(--radius-sm); background: #ffffff; color: var(--primary-color); border: 1.5px solid var(--primary-color); display: inline-flex; align-items: center; justify-content: center; padding: 0.45rem 0.65rem; min-width: 40px;" title="Copiar enlace de Pre-entrevista" aria-label="Copiar enlace de Pre-entrevista">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" style="width: 19px; height: 19px; flex-shrink: 0;">
                                     <path d="M8 2v4M12 2v4M16 2v4"></path>
                                     <path d="M19 4H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7"></path>
@@ -9505,9 +9505,14 @@
                 <button type="button" class="btn-close-modal" onclick="closeModal('parejas-modal')">✕</button>
             </div>
             <div class="modal-body" style="padding: 1.25rem;">
-                <p class="text-secondary" style="font-size: 0.84rem; margin-top: 0; margin-bottom: 1rem;">
-                    Vincula dos consultantes existentes para agendar sesiones de pareja (1 cita, 1 cobro y aviso por WhatsApp a ambos), manteniendo 100% privadas las sesiones individuales de cada uno.
+                <p class="text-secondary" style="font-size: 0.84rem; margin-top: 0; margin-bottom: 0.8rem;">
+                    Vincula dos consultantes existentes o registra rápidamente a una pareja nueva en un solo paso (sin necesidad de historia ni evolución previa).
                 </p>
+
+                <div style="display: flex; gap: 0.4rem; margin-bottom: 0.85rem; flex-wrap: wrap;">
+                    <button type="button" id="pr-mode-link-btn" class="btn btn-sm btn-primary" onclick="switchParejaModalMode('link')" style="font-weight: 700; border-radius: 8px; padding: 0.4rem 0.85rem; font-size: 0.8rem;">🔗 Vincular existentes</button>
+                    <button type="button" id="pr-mode-quick-btn" class="btn btn-sm btn-secondary" onclick="switchParejaModalMode('quick')" style="font-weight: 700; border-radius: 8px; padding: 0.4rem 0.85rem; font-size: 0.8rem;">⚡ Registro Rápido de Pareja</button>
+                </div>
 
                 <form id="pareja-create-form" onsubmit="saveParejaFromUI(event)" style="background: var(--bg-light); border: 1.5px solid var(--border-color); border-radius: 12px; padding: 1rem; margin-bottom: 1rem;">
                     <input type="hidden" id="pr-edit-id" value="">
@@ -9544,6 +9549,38 @@
                     <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 0.8rem;">
                         <button type="button" id="pr-cancel-edit-btn" class="btn btn-sm btn-secondary hide" onclick="resetParejaForm()">Cancelar edición</button>
                         <button type="submit" id="pr-submit-btn" class="btn btn-sm btn-primary" style="font-weight: 700; padding: 0.48rem 1rem;">💾 Guardar Pareja</button>
+                    </div>
+                </form>
+
+                <!-- FORMULARIO REGISTRO RÁPIDO DE PAREJA (SIN HISTORIA NI EVOLUCIÓN) -->
+                <form id="pareja-quick-form" class="hide" onsubmit="saveQuickParejaFromUI(event)" style="background: #faf5ff; border: 1.5px solid #e9d5ff; border-radius: 12px; padding: 1rem; margin-bottom: 1rem; display: flex; flex-direction: column; gap: 0.75rem;">
+                    <div style="font-weight: 800; font-size: 0.84rem; color: var(--primary-color);">👤 Integrante 1</div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem;">
+                        <input type="text" id="prq-p1-nombres" required placeholder="Nombres *" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; box-sizing: border-box;">
+                        <input type="text" id="prq-p1-apellidos" required placeholder="Apellidos *" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; box-sizing: border-box;">
+                        <input type="tel" id="prq-p1-telefono" placeholder="Teléfono WhatsApp" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; box-sizing: border-box;">
+                        <input type="text" id="prq-p1-cedula" placeholder="Cédula (opc.)" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; box-sizing: border-box;">
+                    </div>
+                    <div style="font-weight: 800; font-size: 0.84rem; color: var(--primary-color); margin-top: 0.15rem;">👤 Integrante 2</div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.5rem;">
+                        <input type="text" id="prq-p2-nombres" required placeholder="Nombres *" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; box-sizing: border-box;">
+                        <input type="text" id="prq-p2-apellidos" required placeholder="Apellidos *" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; box-sizing: border-box;">
+                        <input type="tel" id="prq-p2-telefono" placeholder="Teléfono WhatsApp" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; box-sizing: border-box;">
+                        <input type="text" id="prq-p2-cedula" placeholder="Cédula (opc.)" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; box-sizing: border-box;">
+                    </div>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0.5rem; padding-top: 0.35rem; border-top: 1px dashed #d8b4fe;">
+                        <input type="text" id="prq-nombre" placeholder="Nombre de la Pareja (opc.)" style="width: 100%; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; box-sizing: border-box;">
+                        <div style="display: flex; gap: 0.35rem;">
+                            <input type="number" id="prq-costo" step="0.01" min="0" placeholder="Costo (opc.)" style="flex: 1; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem;">
+                            <select id="prq-moneda" style="width: 82px; padding: 0.45rem 0.4rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.82rem; font-weight: 700;">
+                                <option value="USD">USD</option><option value="EUR">EUR</option><option value="VES">VES</option>
+                                <option value="PEN">PEN</option><option value="COP">COP</option><option value="CLP">CLP</option>
+                                <option value="ARS">ARS</option><option value="MXN">MXN</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div style="display: flex; justify-content: flex-end;">
+                        <button type="submit" id="prq-submit-btn" class="btn btn-sm btn-primary" style="font-weight: 700; padding: 0.5rem 1.05rem;">⚡ Registrar y Vincular Pareja</button>
                     </div>
                 </form>
 

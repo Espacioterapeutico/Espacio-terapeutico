@@ -3506,11 +3506,27 @@ function applyUserBlocks(bloqueos) {
         waTmplModeBar.classList.toggle('hide', isTalleresBlocked);
     }
 
-    // Ocultar pestaña de Suscripción para cuenta demo de Google Play
+    // Ocultar pestaña de Suscripción y elementos de registro de pacientes para cuenta demo de Google Play
     const curUser = ((window.currentUser && window.currentUser.username) || sessionStorage.getItem('username') || '').toLowerCase();
+    const isDemoGoogle = (curUser === 'demo_google');
+
+    // Pre-entrevista: solo visible para Plan Estándar ($15) y Plan Profesional Full ($20) (bloqueo_registro == 0) y NUNCA para demo_google
+    const hidePreentrevista = isFeatureBlocked('registro') || isDemoGoogle;
+    ['btn-exp-preentrevista', 'set-tab-preentrevista', 'set-card-preentrevista'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (hidePreentrevista) {
+            el.classList.add('hide');
+            el.style.setProperty('display', 'none', 'important');
+        } else if (id !== 'set-card-preentrevista') {
+            el.classList.remove('hide');
+            el.style.removeProperty('display');
+        }
+    });
+
     const subBtn = document.getElementById('set-tab-suscripcion');
     const subCard = document.getElementById('set-card-suscripcion');
-    if (curUser === 'demo_google') {
+    if (isDemoGoogle) {
         if (subBtn) {
             subBtn.classList.add('hide');
             subBtn.style.setProperty('display', 'none', 'important');
@@ -3519,6 +3535,14 @@ function applyUserBlocks(bloqueos) {
             subCard.classList.add('hide');
             subCard.style.setProperty('display', 'none', 'important');
         }
+        // demo_google no debe ver funciones de registro de pacientes (Registro Rápido de Pareja, Talleres, etc.)
+        ['pr-mode-quick-btn', 'pareja-quick-form', 'nav-item-talleres'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                el.classList.add('hide');
+                el.style.setProperty('display', 'none', 'important');
+            }
+        });
     } else if (subBtn) {
         subBtn.classList.remove('hide');
         subBtn.style.removeProperty('display');
@@ -44093,3 +44117,62 @@ async function handleSaveTallerWaTemplates(e) {
 window.switchWaTemplatesMode = switchWaTemplatesMode;
 window.loadTallerWaTemplates = loadTallerWaTemplates;
 window.handleSaveTallerWaTemplates = handleSaveTallerWaTemplates;
+
+
+function switchParejaModalMode(mode) {
+    const isQuick = mode === 'quick';
+    const curUser = ((window.currentUser && window.currentUser.username) || sessionStorage.getItem('username') || '').toLowerCase();
+    if (isQuick && curUser === 'demo_google') return;
+    const bLink = document.getElementById('pr-mode-link-btn');
+    const bQuick = document.getElementById('pr-mode-quick-btn');
+    const fLink = document.getElementById('pareja-create-form');
+    const fQuick = document.getElementById('pareja-quick-form');
+    if (bLink) { bLink.classList.toggle('btn-primary', !isQuick); bLink.classList.toggle('btn-secondary', isQuick); }
+    if (bQuick) { bQuick.classList.toggle('btn-primary', isQuick); bQuick.classList.toggle('btn-secondary', !isQuick); }
+    if (fLink) fLink.classList.toggle('hide', isQuick);
+    if (fQuick) fQuick.classList.toggle('hide', !isQuick);
+}
+
+async function saveQuickParejaFromUI(e) {
+    if (e) e.preventDefault();
+    const btn = document.getElementById('prq-submit-btn');
+    if (btn) btn.disabled = true;
+    const payload = {
+        p1: {
+            nombres: document.getElementById('prq-p1-nombres')?.value?.trim() || '',
+            apellidos: document.getElementById('prq-p1-apellidos')?.value?.trim() || '',
+            telefono: document.getElementById('prq-p1-telefono')?.value?.trim() || '',
+            cedula: document.getElementById('prq-p1-cedula')?.value?.trim() || ''
+        },
+        p2: {
+            nombres: document.getElementById('prq-p2-nombres')?.value?.trim() || '',
+            apellidos: document.getElementById('prq-p2-apellidos')?.value?.trim() || '',
+            telefono: document.getElementById('prq-p2-telefono')?.value?.trim() || '',
+            cedula: document.getElementById('prq-p2-cedula')?.value?.trim() || ''
+        },
+        nombre_pareja: document.getElementById('prq-nombre')?.value?.trim() || '',
+        costo_personalizado: document.getElementById('prq-costo')?.value || null,
+        moneda_personalizada: document.getElementById('prq-moneda')?.value || 'USD'
+    };
+    try {
+        const res = await fetch('/api/parejas/quick-register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error registrando pareja');
+        if (typeof showToast === 'function') showToast('✅ ' + (data.success || 'Pareja registrada y vinculada.'), 'success');
+        document.getElementById('pareja-quick-form')?.reset();
+        if (typeof loadPatients === 'function') await loadPatients();
+        await loadParejasList(true);
+        switchParejaModalMode('link');
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al registrar pareja.', 'error');
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
+
+window.switchParejaModalMode = switchParejaModalMode;
+window.saveQuickParejaFromUI = saveQuickParejaFromUI;
