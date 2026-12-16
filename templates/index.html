@@ -5632,6 +5632,29 @@
                                             </div>
                                         </div>
 
+                                        <!-- 10. Aviso de Vencimiento de Paquete Prepagado -->
+                                        <div class="rules-accordion-item mb-2" style="background: white; border: 1.5px solid rgba(245, 158, 11, 0.3); border-radius: 12px; overflow: hidden;">
+                                            <button type="button" class="rules-accordion-header" onclick="toggleRulesAccordion(this)" style="width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.15rem; background: rgba(245, 158, 11, 0.06); border: none; cursor: pointer; text-align: left; font-family: inherit;">
+                                                <div style="display: flex; align-items: center; gap: 0.65rem;">
+                                                    <span style="font-size: 1.25rem;">⌛</span>
+                                                    <div>
+                                                        <span style="font-weight: 700; font-size: 0.92rem; color: #b45309; display: block;">Aviso de Vencimiento de Paquete Prepagado</span>
+                                                        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 500;">1 aviso automático antes de vencer si tiene sesiones pendientes</span>
+                                                    </div>
+                                                </div>
+                                                <span class="rules-accordion-arrow" style="font-size: 0.85rem; color: var(--text-muted); transition: transform 0.25s ease;">▼</span>
+                                            </button>
+                                            <div class="rules-accordion-body hide" style="padding: 1rem 1.15rem; border-top: 1px solid var(--border-color); background: white;">
+                                                <div style="display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.55rem; flex-wrap: wrap; background: #fffbeb; padding: 0.4rem 0.7rem; border-radius: 7px; border: 1px dashed rgba(245, 158, 11, 0.45);">
+                                                    <label for="template-dias-vencimiento-paquete" style="font-size: 0.82rem; font-weight: 700; color: #92400e; margin: 0;">📅 Enviar aviso:</label>
+                                                    <input type="number" id="template-dias-vencimiento-paquete" min="1" max="60" value="7" style="width: 68px; padding: 0.2rem 0.45rem; border: 1.5px solid #f59e0b; border-radius: 5px; font-size: 0.85rem; font-weight: 700; color: #92400e; background: #fff;">
+                                                    <span style="font-size: 0.78rem; color: #78350f; font-weight: 600;">día(s) antes del vencimiento</span>
+                                                </div>
+                                                <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.45rem;">Variables: <code>{nombre}</code>, <code>{sesiones}</code>, <code>{fecha_vencimiento}</code>, <code>{dias_restantes}</code>, <code>{psicologo}</code>.</p>
+                                                <textarea id="template-vencimiento-paquete" rows="4" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.5rem; font-family: inherit; font-size: 0.85rem; background-color: var(--card-bg); color: var(--text-dark);"></textarea>
+                                            </div>
+                                        </div>
+
                                         <button type="submit" class="btn btn-primary btn-block" style="width: 100%;">Guardar Plantillas de Mensaje</button>
                                     </form>
                                     </div>
@@ -10461,11 +10484,24 @@
                                 <select id="e-control-uso">
                                     <option value="No consumida">Por consumir</option>
                                     <option value="Consumida">Consumida</option>
+                                    <option value="Vencida">⌛ Vencida</option>
                                 </select>
                             </div>
                             <div class="form-group col-6">
                                 <label for="e-liquidacion">Fecha de Liquidación</label>
                                 <input type="date" id="e-liquidacion">
+                            </div>
+                            <div class="form-group col-12" style="margin-top: 0.45rem;">
+                                <label for="e-fecha-vencimiento-paquete" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem;">
+                                    <span>⌛ Fecha de Vencimiento del Paquete <small style="font-weight: 500; color: var(--text-muted);">(Opcional — dejar vacío si no vence)</small></span>
+                                </label>
+                                <input type="date" id="e-fecha-vencimiento-paquete" style="width: 100%;">
+                                <div style="display: flex; gap: 0.35rem; flex-wrap: wrap; margin-top: 0.35rem;">
+                                    <button type="button" class="btn btn-sm btn-secondary" onclick="setPaqueteVencimientoPreset(30)" style="padding: 2px 8px; font-size: 0.74rem; font-weight: 700;">+30 días</button>
+                                    <button type="button" class="btn btn-sm btn-secondary" onclick="setPaqueteVencimientoPreset(60)" style="padding: 2px 8px; font-size: 0.74rem; font-weight: 700;">+60 días</button>
+                                    <button type="button" class="btn btn-sm btn-secondary" onclick="setPaqueteVencimientoPreset(90)" style="padding: 2px 8px; font-size: 0.74rem; font-weight: 700;">+90 días</button>
+                                    <button type="button" class="btn btn-sm btn-secondary" onclick="setPaqueteVencimientoPreset(0)" style="padding: 2px 8px; font-size: 0.74rem; color: #64748b;">Sin vencimiento</button>
+                                </div>
                             </div>
                         </div>
 

@@ -10822,8 +10822,12 @@ async function openEditEventModal(eventId) {
             document.getElementById('e-control-uso-row').classList.remove('hide');
             document.getElementById('e-control-uso').value = e.control_uso || 'No consumida';
             document.getElementById('e-liquidacion').value = e.fecha_liquidacion || '';
+            const vencEl = document.getElementById('e-fecha-vencimiento-paquete');
+            if (vencEl) vencEl.value = e.fecha_vencimiento_paquete || '';
         } else {
             document.getElementById('e-control-uso-row').classList.add('hide');
+            const vencEl = document.getElementById('e-fecha-vencimiento-paquete');
+            if (vencEl) vencEl.value = '';
         }
         
         document.getElementById('event-modal-title').textContent = "Editar Cita / Transacción";
@@ -11292,6 +11296,7 @@ async function handleEventSubmit(e) {
         moneda: document.getElementById('e-moneda').value,
         estado_pago: document.getElementById('e-estado').value,
         control_uso: document.getElementById('e-control-uso').value || 'Consumida',
+        fecha_vencimiento_paquete: (document.getElementById('e-estado').value === 'Prepagada') ? (document.getElementById('e-fecha-vencimiento-paquete')?.value || null) : null,
         cantidad_sesiones: parseInt(document.getElementById('e-cant-sesiones').value || 1),
         fecha_pago: document.getElementById('e-fecha-pago').value,
         metodo_pago: document.getElementById('e-metodo').value,
@@ -16263,6 +16268,10 @@ async function loadMessageTemplates() {
         if (horaCum) horaCum.value = data.hora_cumpleanos || "09:00";
         if (her) her.value = data.msg_herramientas || "Hola *{nombre}* 👋 Espero te encuentres muy bien.\n\nTe recuerdo completar tu *{herramienta}* programada para las *{hora}*. Puedes llenarlo en 30 segundos haciendo clic en el siguiente enlace directo (sin iniciar sesión):\n👉 {link}\n\n¡Gracias por tu constancia!";
         if (piz) piz.value = data.msg_pizarra || "Hola *{nombre}* 👋\n\nTe comparto tu pizarra de trabajo interactivo: *{titulo}*.\n\nPuedes abrirla, escribir y reflexionar en ella directamente desde este enlace:\n👉 {link}\n\nLos cambios que realices se guardan automáticamente en tiempo real. ¡Nos vemos en nuestra próxima sesión!";
+        const vencPkg = document.getElementById('template-vencimiento-paquete');
+        const diasVencPkg = document.getElementById('template-dias-vencimiento-paquete');
+        if (vencPkg) vencPkg.value = data.msg_vencimiento_paquete || "Hola *{nombre}* 👋 Te recordamos que aún tienes *{sesiones} sesión(es)* pendientes de tu paquete prepagado, las cuales vencen el *{fecha_vencimiento}* (en {dias_restantes} día(s)).\n\nAgenda pronto tu próxima sesión para aprovecharlas. ¡Te esperamos! — {psicologo}";
+        if (diasVencPkg) diasVencPkg.value = data.dias_aviso_vencimiento_paquete || "7";
         if (swReag) swReag.checked = (data.auto_reagendamiento_activo === '1');
         if (swCum) swCum.checked = (data.auto_cumpleanos_activo === '1');
     } catch (err) {
@@ -16314,6 +16323,8 @@ async function handleSaveMessageTemplates(e) {
     const msgFueraDeclinada = document.getElementById('template-fuera-jornada-declinada')?.value || '';
     const autoReagActivo = document.getElementById('auto-reagendamiento-switch')?.checked ? '1' : '0';
     const autoCumActivo = document.getElementById('auto-cumpleanos-switch')?.checked ? '1' : '0';
+    const msgVencPaquete = document.getElementById('template-vencimiento-paquete')?.value || '';
+    const diasVencPaquete = document.getElementById('template-dias-vencimiento-paquete')?.value || '7';
     
     try {
         const res = await fetch('/api/admin/message-templates', {
@@ -16335,7 +16346,9 @@ async function handleSaveMessageTemplates(e) {
                 msg_fuera_jornada_aceptada: msgFueraAceptada,
                 msg_fuera_jornada_declinada: msgFueraDeclinada,
                 auto_reagendamiento_activo: autoReagActivo,
-                auto_cumpleanos_activo: autoCumActivo
+                auto_cumpleanos_activo: autoCumActivo,
+                msg_vencimiento_paquete: msgVencPaquete,
+                dias_aviso_vencimiento_paquete: diasVencPaquete
             })
         });
         const data = await res.json();
@@ -41002,15 +41015,24 @@ async function loadPrepaidConsultationsTable() {
             const idInfo = p.cedula ? `<span class="text-secondary" style="font-size:0.8rem;">(#${p.cedula})</span>` : '';
             const phoneInfo = p.telefono ? `<span class="text-secondary" style="font-size:0.78rem; display:block;">📞 ${p.telefono}</span>` : '';
 
-            // Paquetes
+            // Paquetes (activos y vencidos con botón de extender/reactivar)
             const pkgsHtml = (p.paquetes || []).map(pkg => {
                 const f = pkg.fecha || '';
                 const tipo = pkg.tipo_consulta || 'Prepago';
                 const monto = pkg.monto > 0 ? `${pkg.monto} ${pkg.moneda || 'USD'}` : '0 USD';
                 const ref = pkg.referencia ? ` · Ref: ${pkg.referencia}` : '';
                 const cant = pkg.cantidad_sesiones || 1;
-                return `<div style="font-size:0.8rem; margin-bottom:0.2rem; color:var(--text-dark);">
-                    <strong>${f}</strong>: ${tipo} (${monto}) — <strong>${cant} ses. remanentes</strong>${ref}
+                const exp = pkg.fecha_vencimiento_paquete || '';
+                let expBadge = '';
+                if (pkg.vencido) {
+                    expBadge = ` <span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:1px 6px;border-radius:999px;font-size:0.7rem;font-weight:800;">⌛ Vencido (${exp})</span> <button type="button" onclick="promptExtendPrepaidPackage(${pkg.id}, '${exp}')" style="border:1px solid #722f80;background:#fff;color:#722f80;border-radius:6px;padding:1px 7px;font-size:0.7rem;font-weight:700;cursor:pointer;margin-left:4px;">🔄 Extender / Reactivar</button>`;
+                } else if (exp) {
+                    expBadge = ` <span style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;padding:1px 6px;border-radius:999px;font-size:0.7rem;font-weight:700;">⌛ Vence: ${exp}</span> <button type="button" onclick="promptExtendPrepaidPackage(${pkg.id}, '${exp}')" title="Cambiar fecha de vencimiento" style="border:none;background:transparent;color:#722f80;font-size:0.72rem;font-weight:700;cursor:pointer;text-decoration:underline;">Cambiar</button>`;
+                } else {
+                    expBadge = ` <span style="color:#94a3b8;font-size:0.7rem;">(Sin vencimiento)</span>`;
+                }
+                return `<div style="font-size:0.8rem; margin-bottom:0.28rem; color:var(--text-dark); ${pkg.vencido ? 'opacity:0.78;' : ''}">
+                    <strong>${f}</strong>: ${tipo} (${monto}) — <strong>${cant} ses. ${pkg.vencido ? 'vencidas' : 'remanentes'}</strong>${ref}${expBadge}
                 </div>`;
             }).join('');
 
@@ -44176,3 +44198,51 @@ async function saveQuickParejaFromUI(e) {
 
 window.switchParejaModalMode = switchParejaModalMode;
 window.saveQuickParejaFromUI = saveQuickParejaFromUI;
+
+
+function setPaqueteVencimientoPreset(days) {
+    const el = document.getElementById('e-fecha-vencimiento-paquete');
+    if (!el) return;
+    if (!days || days <= 0) {
+        el.value = '';
+        return;
+    }
+    const baseStr = document.getElementById('e-fecha-pago')?.value || document.getElementById('e-fecha')?.value || '';
+    const d = baseStr ? new Date(baseStr + 'T12:00:00') : new Date();
+    d.setDate(d.getDate() + Number(days));
+    el.value = d.toISOString().split('T')[0];
+}
+
+async function promptExtendPrepaidPackage(pkgId, currentExp = '') {
+    const suggested = (() => {
+        const d = new Date();
+        d.setDate(d.getDate() + 30);
+        return d.toISOString().split('T')[0];
+    })();
+    const val = prompt(
+        'Ingresa la nueva fecha de vencimiento (YYYY-MM-DD) para reactivar/extender este paquete, o déjalo vacío para quitar el vencimiento:',
+        currentExp && currentExp >= new Date().toISOString().split('T')[0] ? currentExp : suggested
+    );
+    if (val === null) return;
+    const clean = val.trim();
+    if (clean && !/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
+        alert('Formato inválido. Usa YYYY-MM-DD (ejemplo: 2027-02-15) o déjalo vacío.');
+        return;
+    }
+    try {
+        const res = await fetch(`/api/finance/packages/${pkgId}/extend`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fecha_vencimiento_paquete: clean || null })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo actualizar el paquete');
+        if (typeof showToast === 'function') showToast('✅ ' + (data.success || 'Paquete actualizado.'), 'success');
+        if (typeof loadPrepaidConsultationsTable === 'function') loadPrepaidConsultationsTable();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error al extender paquete.', 'error');
+    }
+}
+
+window.setPaqueteVencimientoPreset = setPaqueteVencimientoPreset;
+window.promptExtendPrepaidPackage = promptExtendPrepaidPackage;

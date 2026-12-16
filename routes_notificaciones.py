@@ -620,7 +620,7 @@ def admin_message_templates():
     cursor = db.cursor()
     user_id = session.get('user_id')
     
-    keys = ['msg_agendada', 'msg_confirmacion', 'msg_confirmacion_ok', 'msg_cancelacion_ok', 'msg_cancelacion_no_conf', 'msg_recordatorio', 'msg_reagendamiento', 'msg_cierre', 'auto_reagendamiento_activo', 'msg_cumpleanos', 'auto_cumpleanos_activo', 'hora_cumpleanos', 'msg_herramientas', 'msg_pizarra', 'msg_fuera_jornada_aceptada', 'msg_fuera_jornada_declinada']
+    keys = ['msg_agendada', 'msg_confirmacion', 'msg_confirmacion_ok', 'msg_cancelacion_ok', 'msg_cancelacion_no_conf', 'msg_recordatorio', 'msg_reagendamiento', 'msg_cierre', 'auto_reagendamiento_activo', 'msg_cumpleanos', 'auto_cumpleanos_activo', 'hora_cumpleanos', 'msg_herramientas', 'msg_pizarra', 'msg_fuera_jornada_aceptada', 'msg_fuera_jornada_declinada', 'msg_vencimiento_paquete', 'dias_aviso_vencimiento_paquete']
     
     if request.method == 'GET':
         templates = {}
@@ -643,6 +643,10 @@ def admin_message_templates():
                 val = "Hola {nombre}, he revisado y aceptado tu solicitud de consulta fuera de la jornada para el *{fecha}* a las *{hora}* ({modalidad}). Monto: *{monto} {moneda}*. ¡Nos vemos!"
             elif not val and key == 'msg_fuera_jornada_declinada':
                 val = "Hola {nombre}, lamentablemente no me es posible atender tu solicitud de cita fuera de jornada para el *{fecha}* a las *{hora}*. Te invito a agendar en mis horarios regulares disponibles en:\n{link_agendar}"
+            elif not val and key == 'msg_vencimiento_paquete':
+                val = "Hola *{nombre}* 👋 Te recordamos que aún tienes *{sesiones} sesión(es)* pendientes de tu paquete prepagado, las cuales vencen el *{fecha_vencimiento}* (en {dias_restantes} día(s)).\n\nAgenda pronto tu próxima sesión para aprovecharlas. ¡Te esperamos! — {psicologo}"
+            elif not val and key == 'dias_aviso_vencimiento_paquete':
+                val = "7"
             templates[key] = val
         return jsonify(templates)
         
@@ -1667,6 +1671,13 @@ def _execute_whatsapp_reminders_inner(db=None):
     except Exception as e_tal:
         print("Aviso al ejecutar process_talleres_whatsapp_cron en cron:", e_tal)
 
+    # 9. VENCIMIENTO AUTOMÁTICO DE PAQUETES PREPAGADOS Y AVISO PREVIO (OPCIÓN 1: 1 SOLO AVISO)
+    paquetes_res = {'paquetes_vencidos': 0, 'paquetes_avisos_enviados': 0}
+    try:
+        paquetes_res = process_prepaid_packages_expiration_and_alerts(cursor, db, now_local) or paquetes_res
+    except Exception as e_pkg:
+        print("Aviso al ejecutar process_prepaid_packages_expiration_and_alerts en cron:", e_pkg)
+
     db.commit()
 
     return {
@@ -1675,6 +1686,8 @@ def _execute_whatsapp_reminders_inner(db=None):
         'recordatorios_enviados': len(enviados_recordatorios),
         'talleres_confirmaciones_enviadas': talleres_res.get('talleres_confirmaciones', 0),
         'talleres_recordatorios_enviados': talleres_res.get('talleres_recordatorios', 0),
+        'paquetes_vencidos': paquetes_res.get('paquetes_vencidos', 0),
+        'paquetes_avisos_enviados': paquetes_res.get('paquetes_avisos_enviados', 0),
         'reagendamientos_enviados': len(enviados_reagendamientos),
         'cierres_enviados': len(enviados_cierres),
         'herramientas_enviadas': herramientas_enviadas,
@@ -3286,3 +3299,109 @@ def send_session_cierre_whatsapp(session_id):
 
 # --- SCHEDULER DE WHATSAPP EN SEGUNDO PLANO (AUTOMÁTICO) ---
 _wa_cron_thread_started = False
+
+
+def process_prepaid_packages_expiration_and_alerts(cursor, db, now_local):
+    """
+    1) Pasa automáticamente paquetes prepagados vencidos (fecha_vencimiento_paquete < hoy) de 'No consumida' a 'Vencida'.
+    2) Envía 1 solo aviso automático por WhatsApp + Portal del Paciente cuando faltan <= N días (por defecto 7)
+       y aún quedan sesiones disponibles en el paquete.
+    """
+    from datetime import datetime as _dt
+    from routes_admin import expire_overdue_prepaid_packages, ensure_package_expiry_columns
+
+    ensure_package_expiry_columns(cursor, db)
+    today_str = now_local.strftime('%Y-%m-%d')
+    today_date = _dt.strptime(today_str, '%Y-%m-%d').date()
+
+    vencidos_cnt = expire_overdue_prepaid_packages(cursor, db, today_str)
+    avisos_cnt = 0
+
+    default_tmpl = (
+        "Hola *{nombre}* 👋 Te recordamos que aún tienes *{sesiones} sesión(es)* pendientes de tu paquete prepagado, "
+        "las cuales vencen el *{fecha_vencimiento}* (en {dias_restantes} día(s)).\n\n"
+        "Agenda pronto tu próxima sesión para aprovecharlas. ¡Te esperamos! — {psicologo}"
+    )
+
+    cursor.execute("""
+        SELECT af.id, af.paciente_id, af.cantidad_sesiones, af.fecha_vencimiento_paquete,
+               p.nombres AS pat_nombres, p.apellidos AS pat_apellidos, p.telefono AS pat_telefono, p.psicologo_id,
+               u.nombres AS psic_nombres, u.apellidos AS psic_apellidos
+        FROM agenda_finanzas af
+        JOIN pacientes p ON af.paciente_id = p.id
+        LEFT JOIN usuarios u ON COALESCE(p.psicologo_id, 1) = u.id
+        WHERE af.estado_pago = 'Prepagada'
+          AND af.control_uso = 'No consumida'
+          AND COALESCE(af.cantidad_sesiones, 0) > 0
+          AND af.fecha_vencimiento_paquete IS NOT NULL
+          AND TRIM(af.fecha_vencimiento_paquete) != ''
+          AND af.fecha_vencimiento_paquete >= ?
+          AND COALESCE(af.aviso_vencimiento_enviado_wa, 0) = 0
+    """, (today_str,))
+    candidates = cursor.fetchall()
+
+    for pkg in candidates:
+        try:
+            exp_str = str(pkg['fecha_vencimiento_paquete']).strip()[:10]
+            exp_date = _dt.strptime(exp_str, '%Y-%m-%d').date()
+            dias_restantes = (exp_date - today_date).days
+        except Exception:
+            continue
+
+        psic_id = pkg['psicologo_id'] or 1
+        dias_aviso = 7
+        tmpl = default_tmpl
+        try:
+            cursor.execute("SELECT valor FROM configuracion WHERE clave IN (?, 'dias_aviso_vencimiento_paquete') ORDER BY CASE WHEN clave = ? THEN 0 ELSE 1 END LIMIT 1", (f'dias_aviso_vencimiento_paquete_{psic_id}', f'dias_aviso_vencimiento_paquete_{psic_id}'))
+            d_row = cursor.fetchone()
+            if d_row and str(d_row['valor']).strip().isdigit():
+                dias_aviso = max(1, int(str(d_row['valor']).strip()))
+            cursor.execute("SELECT valor FROM configuracion WHERE clave IN (?, 'msg_vencimiento_paquete') ORDER BY CASE WHEN clave = ? THEN 0 ELSE 1 END LIMIT 1", (f'msg_vencimiento_paquete_{psic_id}', f'msg_vencimiento_paquete_{psic_id}'))
+            t_row = cursor.fetchone()
+            if t_row and (t_row['valor'] or '').strip():
+                tmpl = t_row['valor'].strip()
+        except Exception:
+            pass
+
+        if not (0 <= dias_restantes <= dias_aviso):
+            continue
+
+        pat_first = (pkg['pat_nombres'] or '').split()[0] if pkg['pat_nombres'] else 'Hola'
+        psic_full = f"{pkg['psic_nombres'] or ''} {pkg['psic_apellidos'] or ''}".strip() or 'Espacio Terapéutico'
+        psic_disp = psic_full if psic_full.lower().startswith(('psic', 'lic', 'dr')) else f"Psic. {psic_full}"
+        sesiones = int(pkg['cantidad_sesiones'] or 0)
+
+        msg = (tmpl
+               .replace('{nombre}', pat_first)
+               .replace('{sesiones}', str(sesiones))
+               .replace('{fecha_vencimiento}', exp_str)
+               .replace('{dias_restantes}', str(dias_restantes))
+               .replace('{psicologo}', psic_disp))
+
+        sent_ok = False
+        if (pkg['pat_telefono'] or '').strip():
+            try:
+                sent_ok = bool(send_whatsapp_message(pkg['pat_telefono'], msg, psic_id))
+            except Exception:
+                sent_ok = False
+
+        try:
+            from app import notify_patient
+            notify_patient(
+                patient_id=pkg['paciente_id'],
+                titulo="⌛ Tu paquete prepagado está próximo a vencer",
+                mensaje=f"Te quedan {sesiones} sesión(es) disponibles y vencen el {exp_str}. ¡Agenda pronto!",
+                link="/#patient-home",
+                icon="⌛",
+                tipo="paquete"
+            )
+            sent_ok = True
+        except Exception:
+            pass
+
+        if sent_ok:
+            cursor.execute("UPDATE agenda_finanzas SET aviso_vencimiento_enviado_wa = 1 WHERE id = ?", (pkg['id'],))
+            db.commit()
+            avisos_cnt += 1
+
+    return {'paquetes_vencidos': vencidos_cnt, 'paquetes_avisos_enviados': avisos_cnt}

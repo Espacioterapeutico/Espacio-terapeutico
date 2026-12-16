@@ -563,18 +563,24 @@ def get_prepaid_consultations():
     try:
         db = get_db()
         cursor = db.cursor()
+        try:
+            from routes_admin import expire_overdue_prepaid_packages
+            expire_overdue_prepaid_packages(cursor, db)
+        except Exception:
+            pass
         psic_id = get_psicologo_id_filter()
 
         if psic_id is not None and psic_id != -1:
             cursor.execute("""
                 SELECT af.id, af.paciente_id, af.fecha, af.tipo_consulta, af.monto, af.moneda,
                        af.cantidad_sesiones, af.metodo_pago, af.referencia, af.fecha_pago,
+                       af.control_uso, af.fecha_vencimiento_paquete,
                        p.nombres, p.apellidos, p.cedula, p.telefono, p.pais
                 FROM agenda_finanzas af
                 JOIN pacientes p ON af.paciente_id = p.id
                 WHERE p.psicologo_id = ?
                   AND af.estado_pago = 'Prepagada'
-                  AND af.control_uso = 'No consumida'
+                  AND af.control_uso IN ('No consumida', 'Vencida')
                   AND COALESCE(af.cantidad_sesiones, 0) > 0
                 ORDER BY p.apellidos ASC, p.nombres ASC, af.fecha DESC
             """, (psic_id,))
@@ -582,11 +588,12 @@ def get_prepaid_consultations():
             cursor.execute("""
                 SELECT af.id, af.paciente_id, af.fecha, af.tipo_consulta, af.monto, af.moneda,
                        af.cantidad_sesiones, af.metodo_pago, af.referencia, af.fecha_pago,
+                       af.control_uso, af.fecha_vencimiento_paquete,
                        p.nombres, p.apellidos, p.cedula, p.telefono, p.pais
                 FROM agenda_finanzas af
                 JOIN pacientes p ON af.paciente_id = p.id
                 WHERE af.estado_pago = 'Prepagada'
-                  AND af.control_uso = 'No consumida'
+                  AND af.control_uso IN ('No consumida', 'Vencida')
                   AND COALESCE(af.cantidad_sesiones, 0) > 0
                 ORDER BY p.apellidos ASC, p.nombres ASC, af.fecha DESC
             """)
@@ -598,7 +605,9 @@ def get_prepaid_consultations():
         for r in rows:
             pid = r['paciente_id']
             cant = int(r['cantidad_sesiones'] or 0)
-            total_sesiones_global += cant
+            is_venc = (r.get('control_uso') == 'Vencida')
+            if not is_venc:
+                total_sesiones_global += cant
             if pid not in patients_map:
                 patients_map[pid] = {
                     'paciente_id': pid,
@@ -610,7 +619,8 @@ def get_prepaid_consultations():
                     'total_disponibles': 0,
                     'paquetes': []
                 }
-            patients_map[pid]['total_disponibles'] += cant
+            if not is_venc:
+                patients_map[pid]['total_disponibles'] += cant
             patients_map[pid]['paquetes'].append({
                 'id': r['id'],
                 'fecha': r['fecha'],
@@ -620,7 +630,10 @@ def get_prepaid_consultations():
                 'moneda': r['moneda'],
                 'metodo_pago': r['metodo_pago'],
                 'referencia': r['referencia'],
-                'fecha_pago': r['fecha_pago']
+                'fecha_pago': r['fecha_pago'],
+                'control_uso': r.get('control_uso') or 'No consumida',
+                'fecha_vencimiento_paquete': r.get('fecha_vencimiento_paquete') or '',
+                'vencido': is_venc
             })
 
         return jsonify({

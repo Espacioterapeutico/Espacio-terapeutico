@@ -3271,6 +3271,105 @@ def update_patient_rates_quick(patient_id):
 
 
 
+def ensure_package_expiry_columns(cursor, db=None):
+    try:
+        cursor.execute("PRAGMA table_info(agenda_finanzas)")
+        cols = {r[1] for r in cursor.fetchall()}
+        changed = False
+        if cols and 'fecha_vencimiento_paquete' not in cols:
+            cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN fecha_vencimiento_paquete TEXT")
+            changed = True
+        if cols and 'aviso_vencimiento_enviado_wa' not in cols:
+            cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN aviso_vencimiento_enviado_wa INTEGER DEFAULT 0")
+            changed = True
+        if changed and db is not None:
+            db.commit()
+    except Exception:
+        pass
+
+
+def expire_overdue_prepaid_packages(cursor, db=None, today_str=None):
+    """Pasa automáticamente los paquetes prepagados cuya fecha de vencimiento ya pasó de 'No consumida' a 'Vencida'."""
+    ensure_package_expiry_columns(cursor, db)
+    if not today_str:
+        try:
+            import zoneinfo
+            today_str = datetime.datetime.now(zoneinfo.ZoneInfo("America/Caracas")).strftime('%Y-%m-%d')
+        except Exception:
+            today_str = (datetime.datetime.utcnow() - datetime.timedelta(hours=4)).strftime('%Y-%m-%d')
+    try:
+        cursor.execute("""
+            SELECT af.id, af.paciente_id, af.cantidad_sesiones, af.fecha_vencimiento_paquete,
+                   p.nombres, p.apellidos, p.psicologo_id
+            FROM agenda_finanzas af
+            LEFT JOIN pacientes p ON af.paciente_id = p.id
+            WHERE af.estado_pago = 'Prepagada'
+              AND af.control_uso = 'No consumida'
+              AND af.fecha_vencimiento_paquete IS NOT NULL
+              AND TRIM(af.fecha_vencimiento_paquete) != ''
+              AND af.fecha_vencimiento_paquete < ?
+        """, (today_str,))
+        overdue = cursor.fetchall()
+        if not overdue:
+            return 0
+        for r in overdue:
+            cursor.execute("UPDATE agenda_finanzas SET control_uso = 'Vencida' WHERE id = ?", (r['id'],))
+            # Aviso en campanita al psicólogo si tenía sesiones pendientes
+            try:
+                cant = int(r['cantidad_sesiones'] or 0)
+                if cant > 0 and r['psicologo_id']:
+                    p_nom = f"{r['nombres'] or ''} {r['apellidos'] or ''}".strip() or 'Consultante'
+                    cursor.execute("""
+                        INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
+                        VALUES (?, 'paquete_vencido', ?, ?, CURRENT_TIMESTAMP, 0, 'finance')
+                    """, (
+                        r['psicologo_id'],
+                        "⌛ Paquete Prepagado Vencido",
+                        f"El paquete de {p_nom} venció el {r['fecha_vencimiento_paquete']} con {cant} sesión(es) sin consumir."
+                    ))
+            except Exception:
+                pass
+        if db is not None:
+            db.commit()
+        return len(overdue)
+    except Exception:
+        return 0
+
+
+@admin_bp.route('/api/finance/packages/<int:pkg_id>/extend', methods=['POST'])
+@login_required
+def extend_prepaid_package(pkg_id):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_package_expiry_columns(cursor, db)
+    psic_id = get_psicologo_id_filter()
+    data = request.json or {}
+    new_exp = (data.get('fecha_vencimiento_paquete') or '').strip() or None
+
+    cursor.execute("""
+        SELECT af.*, p.psicologo_id
+        FROM agenda_finanzas af
+        LEFT JOIN pacientes p ON af.paciente_id = p.id
+        WHERE af.id = ?
+    """, (pkg_id,))
+    row = cursor.fetchone()
+    if not row:
+        return jsonify({'error': 'Paquete no encontrado.'}), 404
+    if psic_id is not None and row['psicologo_id'] and int(row['psicologo_id']) != int(psic_id):
+        return jsonify({'error': 'No autorizado.'}), 403
+
+    cursor.execute("""
+        UPDATE agenda_finanzas
+        SET fecha_vencimiento_paquete = ?,
+            control_uso = 'No consumida',
+            aviso_vencimiento_enviado_wa = 0
+        WHERE id = ?
+    """, (new_exp, pkg_id))
+    db.commit()
+    msg = f'Paquete reactivado con nuevo vencimiento: {new_exp}.' if new_exp else 'Paquete reactivado sin fecha de vencimiento.'
+    return jsonify({'success': msg})
+
+
 @admin_bp.route('/api/finance/transactions', methods=['POST'])
 @login_required
 def add_transaction():
@@ -3296,6 +3395,10 @@ def add_transaction():
     referencia = data.get('referencia')
     metodo_pago = data.get('metodo_pago')
     fecha_pago = data.get('fecha_pago')
+    fecha_vencimiento_paquete = (data.get('fecha_vencimiento_paquete') or '').strip() or None
+    if estado_pago != 'Prepagada':
+        fecha_vencimiento_paquete = None
+    ensure_package_expiry_columns(cursor, db)
     
     if (estado_pago == 'Prepagada' or 'paquete' in (tipo_consulta or '').lower()) and cantidad_sesiones <= 1:
         cursor.execute("SELECT costo_paquete_personalizado, sesiones_paquete_personalizado FROM pacientes WHERE id = ?", (paciente_id,))
@@ -3311,12 +3414,12 @@ def add_transaction():
             INSERT INTO agenda_finanzas (
                 paciente_id, fecha, hora, tipo_consulta, monto, moneda, 
                 estado_pago, control_uso, fecha_liquidacion, cantidad_sesiones,
-                referencia, metodo_pago, fecha_pago
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                referencia, metodo_pago, fecha_pago, fecha_vencimiento_paquete
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             paciente_id, fecha, hora, tipo_consulta, monto, moneda,
             estado_pago, control_uso, fecha_liquidacion, cantidad_sesiones,
-            referencia, metodo_pago, fecha_pago
+            referencia, metodo_pago, fecha_pago, fecha_vencimiento_paquete
         ))
         db.commit()
         auto_settle_patient_debts(db, paciente_id)
@@ -3599,6 +3702,17 @@ def update_transaction(trans_id):
             except Exception:
                 new_hora_paciente = hora
 
+        ensure_package_expiry_columns(cursor, db)
+        raw_venc = data.get('fecha_vencimiento_paquete') if 'fecha_vencimiento_paquete' in data else row.get('fecha_vencimiento_paquete')
+        fecha_vencimiento_paquete = (str(raw_venc).strip() if raw_venc else '') or None
+        if estado_pago != 'Prepagada':
+            fecha_vencimiento_paquete = None
+        venc_changed = (fecha_vencimiento_paquete != (row.get('fecha_vencimiento_paquete') or None))
+        if venc_changed and control_uso == 'Vencida':
+            today_cmp = datetime.datetime.now().strftime('%Y-%m-%d')
+            if not fecha_vencimiento_paquete or fecha_vencimiento_paquete >= today_cmp:
+                control_uso = 'No consumida'
+
         cursor.execute("""
             UPDATE agenda_finanzas SET
                 estado_pago = ?,
@@ -3614,7 +3728,8 @@ def update_transaction(trans_id):
                 hora = ?,
                 hora_paciente = ?,
                 tipo_consulta = ?,
-                confirmada = ?
+                confirmada = ?,
+                fecha_vencimiento_paquete = ?
             WHERE id = ?
         """, (
             estado_pago,
@@ -3631,8 +3746,14 @@ def update_transaction(trans_id):
             new_hora_paciente,
             tipo_consulta,
             confirmada,
+            fecha_vencimiento_paquete,
             trans_id
         ))
+        if venc_changed:
+            try:
+                cursor.execute("UPDATE agenda_finanzas SET aviso_vencimiento_enviado_wa = 0 WHERE id = ?", (trans_id,))
+            except Exception:
+                pass
         if date_or_time_changed:
             try:
                 cursor.execute("""

@@ -1332,6 +1332,10 @@ def init_db():
             cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN reagendamiento_enviado_wa INTEGER DEFAULT 0")
         if 'cierre_enviado_wa' not in cols_fin:
             cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN cierre_enviado_wa INTEGER DEFAULT 0")
+        if 'fecha_vencimiento_paquete' not in cols_fin:
+            cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN fecha_vencimiento_paquete TEXT")
+        if 'aviso_vencimiento_enviado_wa' not in cols_fin:
+            cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN aviso_vencimiento_enviado_wa INTEGER DEFAULT 0")
         if 'respuesta_enviada_wa' not in cols_fin:
             cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN respuesta_enviada_wa INTEGER DEFAULT 0")
         if 'token_confirmacion' not in cols_fin:

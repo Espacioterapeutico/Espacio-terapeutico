@@ -1399,18 +1399,30 @@ def add_agenda_event():
             pass
 
     # 1. Guardar primero en la base de datos local y asegurar la transacción
+    fecha_vencimiento_paquete = (data.get('fecha_vencimiento_paquete') or '').strip() or None
+    if estado_pago != 'Prepagada':
+        fecha_vencimiento_paquete = None
+    try:
+        cursor.execute("PRAGMA table_info(agenda_finanzas)")
+        _af_c = {c[1] for c in cursor.fetchall()}
+        if 'fecha_vencimiento_paquete' not in _af_c:
+            cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN fecha_vencimiento_paquete TEXT")
+        if 'aviso_vencimiento_enviado_wa' not in _af_c:
+            cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN aviso_vencimiento_enviado_wa INTEGER DEFAULT 0")
+    except Exception:
+        pass
     cursor.execute("""
         INSERT INTO agenda_finanzas (
             paciente_id, fecha, hora, tipo_consulta, monto, moneda, 
             estado_pago, control_uso, google_event_id, cantidad_sesiones,
             referencia, metodo_pago, fecha_pago, confirmada, consultorio_nombre, creado_por_user_id,
-            hora_paciente, pareja_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            hora_paciente, pareja_id, fecha_vencimiento_paquete
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (
         paciente_id, fecha, hora, tipo_consulta, monto, moneda,
         estado_pago, control_uso, cantidad_sesiones,
         referencia, metodo_pago, fecha_pago, confirmada, consultorio_nombre, creado_por_user_id,
-        hora_paciente, pareja_id
+        hora_paciente, pareja_id, fecha_vencimiento_paquete
     ))
     db.commit()
     event_id = cursor.lastrowid
