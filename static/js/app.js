@@ -7465,6 +7465,17 @@ async function openSummaryModal(patientId) {
                         <li><strong>Género / Pronombre:</strong> ${p.genero || 'N/A'} / ${p.pronombre || 'N/A'}</li>
                         <li><strong>Edad:</strong> ${p.edad || 'N/A'} años</li>
                         <li><strong>Residencia:</strong> ${formatPatientLocation(p)}</li>
+                        ${p.fecha_nacimiento ? `<li><strong>Fecha de Nacimiento:</strong> ${String(p.fecha_nacimiento).replace(/</g,'&lt;')}</li>` : ''}
+                        ${p.lugar_nacimiento ? `<li><strong>Lugar de Nacimiento:</strong> ${String(p.lugar_nacimiento).replace(/</g,'&lt;')}</li>` : ''}
+                        ${p.estado_civil ? `<li><strong>Estado Civil:</strong> ${String(p.estado_civil).replace(/</g,'&lt;')}</li>` : ''}
+                        ${p.con_quien_reside ? `<li><strong>Con quién reside:</strong> ${String(p.con_quien_reside).replace(/</g,'&lt;')}</li>` : ''}
+                        ${p.nivel_academico ? `<li><strong>Nivel Académico:</strong> ${String(p.nivel_academico).replace(/</g,'&lt;')}</li>` : ''}
+                        ${p.ocupacion ? `<li><strong>Ocupación:</strong> ${String(p.ocupacion).replace(/</g,'&lt;')}</li>` : ''}
+                        ${(p.contacto_emergencia_nombre || p.contacto_emergencia_parentesco) ? `
+                            <li style="margin-top: 0.35rem; padding: 0.45rem 0.6rem; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 7px; color: #9a3412;">
+                                <strong>🚨 Contacto de Emergencia:</strong> ${String(p.contacto_emergencia_nombre || '').replace(/</g,'&lt;')}${p.contacto_emergencia_parentesco ? ` (${String(p.contacto_emergencia_parentesco).replace(/</g,'&lt;')})` : ''}
+                            </li>
+                        ` : ''}
                         <li style="border-top:1px dashed var(--border-color); padding-top:0.4rem; margin-top:0.4rem; color:var(--primary-color); display: flex; justify-content: space-between; align-items: center;">
                             <div>
                                 <strong>Honorario Personalizado:</strong> ${p.costo_personalizado ? `${p.costo_personalizado} ${p.moneda_personalizada}` : 'Tarifa estándar'}
@@ -7478,6 +7489,26 @@ async function openSummaryModal(patientId) {
                     <p class="text-secondary" style="font-size:0.9rem; line-height:1.4;">
                         ${p.diagnostico ? p.diagnostico.replace(/\n/g, '<br>') : '<em>Sin impresión diagnóstica registrada aún.</em>'}
                     </p>
+                    ${(() => {
+                        const clinFields = [
+                            ['Motivo de Consulta', p.motivo_consulta],
+                            ['Expectativas del Proceso', p.expectativas],
+                            ['Asistencia Previa a Psicólogo', p.asistencia_previa_psicologo],
+                            ['Antecedentes Psicológicos Personales', p.antecedentes_psicologicos_personales],
+                            ['Antecedentes Psicológicos Familiares', p.antecedentes_psicologicos_familiares],
+                            ['Antecedentes Médicos Personales', p.antecedentes_medicos_personales],
+                            ['Antecedentes Médicos Familiares', p.antecedentes_medicos_familiares],
+                            ['Farmacología / Medicación', p.farmacologia]
+                        ].filter(([, val]) => val && String(val).trim() !== '' && String(val).trim().toLowerCase() !== 'n/a');
+                        if (!clinFields.length) return '';
+                        const esc = (s) => String(s).replace(/</g, '&lt;').replace(/\n/g, '<br>');
+                        return `
+                            <h4 class="summary-block-title mt-6">Historia Clínica (Datos Registrados)</h4>
+                            <ul class="summary-details-list">
+                                ${clinFields.map(([lbl, val]) => `<li><strong>${lbl}:</strong> ${esc(val)}</li>`).join('')}
+                            </ul>
+                        `;
+                    })()}
                     ${(() => {
                         let extraHtml = '';
                         if (p.consentimiento_preentrevista_fecha || p.consentimiento_preentrevista_json) {

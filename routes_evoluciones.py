@@ -115,14 +115,28 @@ def get_patient_summary(patient_id):
     
     if psic_id is not None:
         cursor.execute("""
-            SELECT id, nombres, apellidos, cedula, edad, genero, pronombre, telefono, email, estado, costo_personalizado, moneda_personalizada, costo_paquete_personalizado, sesiones_paquete_personalizado, residencia_actual, pais, ciudad, diagnostico,
-                   fecha_nacimiento, con_quien_reside, antecedentes_medicos_personales, antecedentes_psicologicos_personales
+            SELECT id, nombres, apellidos, cedula, edad, genero, pronombre, telefono, email, estado,
+                   costo_personalizado, moneda_personalizada, costo_paquete_personalizado, sesiones_paquete_personalizado,
+                   residencia_actual, pais, ciudad, diagnostico,
+                   fecha_nacimiento, lugar_nacimiento, con_quien_reside, estado_civil, nivel_academico, ocupacion,
+                   contacto_emergencia_nombre, contacto_emergencia_parentesco,
+                   motivo_consulta, expectativas, asistencia_previa_psicologo, farmacologia,
+                   antecedentes_medicos_personales, antecedentes_medicos_familiares,
+                   antecedentes_psicologicos_personales, antecedentes_psicologicos_familiares,
+                   pre_entrevista_extra, consentimiento_preentrevista_fecha, consentimiento_preentrevista_json, etiqueta
             FROM pacientes WHERE id = ? AND psicologo_id = ?
         """, (patient_id, psic_id))
     else:
         cursor.execute("""
-            SELECT id, nombres, apellidos, cedula, edad, genero, pronombre, telefono, email, estado, costo_personalizado, moneda_personalizada, costo_paquete_personalizado, sesiones_paquete_personalizado, residencia_actual, pais, ciudad, diagnostico,
-                   fecha_nacimiento, con_quien_reside, antecedentes_medicos_personales, antecedentes_psicologicos_personales
+            SELECT id, nombres, apellidos, cedula, edad, genero, pronombre, telefono, email, estado,
+                   costo_personalizado, moneda_personalizada, costo_paquete_personalizado, sesiones_paquete_personalizado,
+                   residencia_actual, pais, ciudad, diagnostico,
+                   fecha_nacimiento, lugar_nacimiento, con_quien_reside, estado_civil, nivel_academico, ocupacion,
+                   contacto_emergencia_nombre, contacto_emergencia_parentesco,
+                   motivo_consulta, expectativas, asistencia_previa_psicologo, farmacologia,
+                   antecedentes_medicos_personales, antecedentes_medicos_familiares,
+                   antecedentes_psicologicos_personales, antecedentes_psicologicos_familiares,
+                   pre_entrevista_extra, consentimiento_preentrevista_fecha, consentimiento_preentrevista_json, etiqueta
             FROM pacientes WHERE id = ?
         """, (patient_id,))
     patient = cursor.fetchone()
