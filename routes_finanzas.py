@@ -153,16 +153,25 @@ def agenda_quick_pay():
             if pac_pkg and pac_pkg['sesiones_paquete_personalizado']:
                 cantidad_ses = int(pac_pkg['sesiones_paquete_personalizado'])
 
+        fecha_vencimiento_paquete = (data.get('fecha_vencimiento_paquete') or '').strip() or None
+        if not is_paquete:
+            fecha_vencimiento_paquete = None
+        try:
+            from routes_admin import ensure_package_expiry_columns
+            ensure_package_expiry_columns(cursor, db)
+        except Exception:
+            pass
+
         cursor.execute("""
             INSERT INTO agenda_finanzas (
                 paciente_id, fecha, hora, tipo_consulta, monto, moneda,
                 estado_pago, control_uso, cantidad_sesiones,
-                referencia, metodo_pago, fecha_pago, confirmada
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                referencia, metodo_pago, fecha_pago, confirmada, fecha_vencimiento_paquete
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
         """, (
             paciente_id, fecha, hora, tipo_consulta, monto, moneda,
             estado_pago, control_uso_val, cantidad_ses,
-            referencia, metodo_pago, fecha_pago
+            referencia, metodo_pago, fecha_pago, fecha_vencimiento_paquete
         ))
         db.commit()
         auto_settle_patient_debts(db, paciente_id)

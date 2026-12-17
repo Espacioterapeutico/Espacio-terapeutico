@@ -3358,6 +3358,19 @@ def extend_prepaid_package(pkg_id):
     if psic_id is not None and row['psicologo_id'] and int(row['psicologo_id']) != int(psic_id):
         return jsonify({'error': 'No autorizado.'}), 403
 
+    action = str(data.get('action') or 'extend').strip().lower()
+    if action == 'expire':
+        today_str = datetime.datetime.now().strftime('%Y-%m-%d')
+        exp_val = row['fecha_vencimiento_paquete'] or today_str
+        cursor.execute("""
+            UPDATE agenda_finanzas
+            SET control_uso = 'Vencida',
+                fecha_vencimiento_paquete = ?
+            WHERE id = ?
+        """, (exp_val, pkg_id))
+        db.commit()
+        return jsonify({'success': 'Paquete marcado como vencido.'})
+
     cursor.execute("""
         UPDATE agenda_finanzas
         SET fecha_vencimiento_paquete = ?,
@@ -3366,7 +3379,7 @@ def extend_prepaid_package(pkg_id):
         WHERE id = ?
     """, (new_exp, pkg_id))
     db.commit()
-    msg = f'Paquete reactivado con nuevo vencimiento: {new_exp}.' if new_exp else 'Paquete reactivado sin fecha de vencimiento.'
+    msg = f'Paquete actualizado con vencimiento: {new_exp}.' if new_exp else 'Paquete actualizado sin fecha de vencimiento.'
     return jsonify({'success': msg})
 
 

@@ -24161,7 +24161,8 @@ async function submitQuickPay() {
         metodo_pago: metodo,
         fecha_pago: fecha,
         confirmada: 1,
-        deuda_generada: deudaGenerada
+        deuda_generada: deudaGenerada,
+        fecha_vencimiento_paquete: (concept === 'paquete') ? (document.getElementById('qp-fecha-vencimiento-paquete')?.value || null) : null
     };
 
     try {
@@ -41025,13 +41026,24 @@ async function loadPrepaidConsultationsTable() {
                 const exp = pkg.fecha_vencimiento_paquete || '';
                 let expBadge = '';
                 if (pkg.vencido) {
-                    expBadge = ` <span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:1px 6px;border-radius:999px;font-size:0.7rem;font-weight:800;">⌛ Vencido (${exp})</span> <button type="button" onclick="promptExtendPrepaidPackage(${pkg.id}, '${exp}')" style="border:1px solid #722f80;background:#fff;color:#722f80;border-radius:6px;padding:1px 7px;font-size:0.7rem;font-weight:700;cursor:pointer;margin-left:4px;">🔄 Extender / Reactivar</button>`;
+                    expBadge = `<div style="margin-top:3px;display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                        <span style="background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;padding:2px 7px;border-radius:999px;font-size:0.72rem;font-weight:800;">⌛ Vencido (${exp})</span>
+                        <button type="button" onclick="promptExtendPrepaidPackage(${pkg.id}, '${exp}')" style="border:1px solid #722f80;background:#fff;color:#722f80;border-radius:6px;padding:2px 8px;font-size:0.72rem;font-weight:700;cursor:pointer;">🔄 Extender / Reactivar</button>
+                    </div>`;
                 } else if (exp) {
-                    expBadge = ` <span style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;padding:1px 6px;border-radius:999px;font-size:0.7rem;font-weight:700;">⌛ Vence: ${exp}</span> <button type="button" onclick="promptExtendPrepaidPackage(${pkg.id}, '${exp}')" title="Cambiar fecha de vencimiento" style="border:none;background:transparent;color:#722f80;font-size:0.72rem;font-weight:700;cursor:pointer;text-decoration:underline;">Cambiar</button>`;
+                    expBadge = `<div style="margin-top:3px;display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                        <span style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;padding:2px 7px;border-radius:999px;font-size:0.72rem;font-weight:700;">⌛ Vence: ${exp}</span>
+                        <button type="button" onclick="promptExtendPrepaidPackage(${pkg.id}, '${exp}')" style="border:1px solid #cbd5e1;background:#fff;color:#334155;border-radius:6px;padding:2px 8px;font-size:0.72rem;font-weight:700;cursor:pointer;">✏️ Cambiar fecha</button>
+                        <button type="button" onclick="expirePrepaidPackageNow(${pkg.id})" style="border:1px solid #fecaca;background:#fef2f2;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:0.72rem;font-weight:700;cursor:pointer;">⌛ Vencer</button>
+                    </div>`;
                 } else {
-                    expBadge = ` <span style="color:#94a3b8;font-size:0.7rem;">(Sin vencimiento)</span>`;
+                    expBadge = `<div style="margin-top:3px;display:flex;align-items:center;gap:0.35rem;flex-wrap:wrap;">
+                        <span style="color:#64748b;font-size:0.72rem;">Sin vencimiento</span>
+                        <button type="button" onclick="promptExtendPrepaidPackage(${pkg.id}, '')" style="border:1px solid #722f80;background:#fff;color:#722f80;border-radius:6px;padding:2px 8px;font-size:0.72rem;font-weight:700;cursor:pointer;">📅 Poner vencimiento</button>
+                        <button type="button" onclick="expirePrepaidPackageNow(${pkg.id})" style="border:1px solid #fecaca;background:#fef2f2;color:#dc2626;border-radius:6px;padding:2px 8px;font-size:0.72rem;font-weight:700;cursor:pointer;">⌛ Vencer</button>
+                    </div>`;
                 }
-                return `<div style="font-size:0.8rem; margin-bottom:0.28rem; color:var(--text-dark); ${pkg.vencido ? 'opacity:0.78;' : ''}">
+                return `<div style="font-size:0.8rem; margin-bottom:0.45rem; padding-bottom:0.35rem; border-bottom:1px dashed rgba(0,0,0,0.06); color:var(--text-dark); ${pkg.vencido ? 'opacity:0.8;' : ''}">
                     <strong>${f}</strong>: ${tipo} (${monto}) — <strong>${cant} ses. ${pkg.vencido ? 'vencidas' : 'remanentes'}</strong>${ref}${expBadge}
                 </div>`;
             }).join('');
@@ -44246,3 +44258,37 @@ async function promptExtendPrepaidPackage(pkgId, currentExp = '') {
 
 window.setPaqueteVencimientoPreset = setPaqueteVencimientoPreset;
 window.promptExtendPrepaidPackage = promptExtendPrepaidPackage;
+
+
+function setQuickPayVencimientoPreset(days) {
+    const el = document.getElementById('qp-fecha-vencimiento-paquete');
+    if (!el) return;
+    if (!days || days <= 0) {
+        el.value = '';
+        return;
+    }
+    const baseStr = document.getElementById('qp-fecha')?.value || '';
+    const d = baseStr ? new Date(baseStr + 'T12:00:00') : new Date();
+    d.setDate(d.getDate() + Number(days));
+    el.value = d.toISOString().split('T')[0];
+}
+
+async function expirePrepaidPackageNow(pkgId) {
+    if (!confirm('¿Marcar este paquete como VENCIDO ahora? Las sesiones pendientes dejarán de estar disponibles (podrás reactivarlo luego si lo necesitas).')) return;
+    try {
+        const res = await fetch(`/api/finance/packages/${pkgId}/extend`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'expire' })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo vencer el paquete');
+        if (typeof showToast === 'function') showToast('⌛ ' + (data.success || 'Paquete marcado como vencido.'), 'success');
+        if (typeof loadPrepaidConsultationsTable === 'function') loadPrepaidConsultationsTable();
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error al vencer paquete.', 'error');
+    }
+}
+
+window.setQuickPayVencimientoPreset = setQuickPayVencimientoPreset;
+window.expirePrepaidPackageNow = expirePrepaidPackageNow;
