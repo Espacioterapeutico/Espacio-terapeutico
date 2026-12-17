@@ -4345,7 +4345,7 @@
                         <button type="button" id="set-tab-firebase" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('firebase')" style="display: none !important; font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Notificaciones FCM</button>
                         <button type="button" id="set-tab-enlaces" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('enlaces')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Enlaces de Paciente</button>
                         <button type="button" id="set-tab-terminos" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('terminos')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">📜 Términos y Condiciones</button>
-                        <button type="button" id="set-tab-preentrevista" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('preentrevista')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">📝 Pre-entrevista</button>
+                        <button type="button" id="set-tab-preentrevista" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('preentrevista')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">👥 Pacientes</button>
                         <button type="button" id="set-tab-password" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('password')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">🔑 Cambiar Contraseña</button>
                         <button type="button" id="set-tab-soporte" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('soporte')" style="font-weight: 600; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Soporte Técnico</button>
                         <button type="button" id="set-tab-suscripcion" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('suscripcion')" style="font-weight: 700; padding: 0.5rem 1rem; border-radius: var(--radius-sm); border: none; cursor: pointer; color: #702e5e; background: #fdf4ff; border: 1.5px solid #f0abfc;">💳 Mi Suscripción & Plan</button>
@@ -6586,8 +6586,16 @@
                         </div>
                     </div>
 
-                    <!-- Pre-entrevista Clínica Personalizable Tab Content -->
+                    <!-- Pacientes (Pre-entrevista, Consentimiento Informado y Nóminas Excel) Tab Content -->
                     <div id="set-card-preentrevista" class="settings-tab-content hide">
+                        <!-- Sub-pestañas de Pacientes en Ajustes -->
+                        <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 1rem; padding-bottom: 0.6rem; border-bottom: 1.5px solid var(--border-color);">
+                            <button type="button" id="pac-set-btn-preentrevista" class="btn btn-sm btn-primary" onclick="switchPacientesSettingsSubTab('preentrevista')" style="font-weight: 700; border-radius: 8px; padding: 0.45rem 0.95rem; font-size: 0.84rem;">📝 Pre-entrevista</button>
+                            <button type="button" id="pac-set-btn-consentimientos" class="btn btn-sm btn-secondary" onclick="switchPacientesSettingsSubTab('consentimientos')" style="font-weight: 700; border-radius: 8px; padding: 0.45rem 0.95rem; font-size: 0.84rem;">📜 Consentimiento Informado</button>
+                            <button type="button" id="pac-set-btn-nominas" class="btn btn-sm btn-secondary" onclick="switchPacientesSettingsSubTab('nominas')" style="font-weight: 700; border-radius: 8px; padding: 0.45rem 0.95rem; font-size: 0.84rem;">📊 Nóminas (Excel)</button>
+                        </div>
+
+                        <div id="pac-set-pane-preentrevista">
                         <div class="card mb-4">
                             <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
                                 <div>
@@ -6687,6 +6695,95 @@
                                     <button type="button" class="btn btn-primary" onclick="savePreentrevistaConfigFromUI()" style="padding: 0.6rem 1.5rem; font-weight: 700;">💾 Guardar Pre-entrevista</button>
                                 </div>
                                 <div id="pe-cfg-status" class="status-msg hide mt-2"></div>
+                            </div>
+                        </div>
+                        </div>
+
+                        <!-- SUB-PESTAÑA 2: CONSENTIMIENTOS INFORMADOS FIRMADOS -->
+                        <div id="pac-set-pane-consentimientos" class="hide">
+                            <div class="card mb-4">
+                                <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.65rem;">
+                                    <div>
+                                        <h3 style="margin: 0;">📜 Consentimientos Informados Firmados</h3>
+                                        <p class="text-secondary" style="margin: 0.2rem 0 0; font-size: 0.82rem;">Listado centralizado de todos los consultantes que han firmado digitalmente tu consentimiento informado.</p>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-secondary" onclick="loadSignedConsentsSettingsList()" style="font-weight: 700;">🔄 Actualizar</button>
+                                </div>
+                                <div class="card-body">
+                                    <input type="text" id="consents-settings-search" class="form-control mb-3" placeholder="🔍 Buscar por nombre, apellido, cédula o etiqueta..." oninput="renderSignedConsentsSettingsList()" style="width: 100%; padding: 0.5rem 0.75rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.86rem;">
+                                    <div id="consents-settings-list" style="display: flex; flex-direction: column; gap: 0.6rem;">
+                                        <p class="text-secondary" style="text-align: center; font-size: 0.85rem;">Cargando consentimientos...</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- SUB-PESTAÑA 3: GENERADOR DE NÓMINAS EN EXCEL -->
+                        <div id="pac-set-pane-nominas" class="hide">
+                            <div class="card mb-4">
+                                <div class="card-header">
+                                    <h3 style="margin: 0;">📊 Generador de Nóminas de Pacientes (Excel)</h3>
+                                    <p class="text-secondary" style="margin: 0.2rem 0 0; font-size: 0.82rem;">Selecciona exactamente los campos que deseas incluir y filtra por etiqueta o estado para descargar tu archivo Excel (.xlsx).</p>
+                                </div>
+                                <div class="card-body" style="display: flex; flex-direction: column; gap: 1rem;">
+                                    <!-- Filtros -->
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.75rem; background: var(--bg-light); padding: 0.85rem 1rem; border-radius: 10px; border: 1px solid var(--border-color);">
+                                        <div>
+                                            <label for="nomina-filter-etiqueta" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">🏷️ Filtrar por etiqueta</label>
+                                            <select id="nomina-filter-etiqueta" style="width: 100%; padding: 0.45rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; font-weight: 600;">
+                                                <option value="">Todas las etiquetas</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label for="nomina-filter-estado" style="font-size: 0.78rem; font-weight: 700; display: block; margin-bottom: 0.25rem;">📋 Estado del expediente</label>
+                                            <select id="nomina-filter-estado" style="width: 100%; padding: 0.45rem 0.65rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-size: 0.84rem; font-weight: 600;">
+                                                <option value="todos">Todos (Activos y De Alta)</option>
+                                                <option value="Activo">Solo Activos</option>
+                                                <option value="De Alta">Solo De Alta</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <!-- Acciones rápidas de selección -->
+                                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                                        <strong style="font-size: 0.88rem; color: var(--text-dark);">Campos a incluir en el Excel:</strong>
+                                        <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="setNominaColumnsPreset('basico')" style="font-size: 0.75rem; font-weight: 700; padding: 3px 9px;">⭐ Básicos</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="setNominaColumnsPreset('todos')" style="font-size: 0.75rem; font-weight: 700; padding: 3px 9px;">✅ Seleccionar todos</button>
+                                            <button type="button" class="btn btn-sm btn-secondary" onclick="setNominaColumnsPreset('ninguno')" style="font-size: 0.75rem; padding: 3px 9px;">Limpiar</button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Grid de checkboxes -->
+                                    <div id="nomina-columns-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.5rem; font-size: 0.84rem;">
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="nombres" checked> Nombre(s)</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="apellidos" checked> Apellido(s)</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="cedula" checked> Cédula / ID</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="email" checked> Correo Electrónico</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="telefono" checked> Teléfono</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="ultima_atencion" checked> Última Fecha de Atención</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="total_sesiones"> Total Sesiones Realizadas</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="edad"> Edad</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="fecha_nacimiento"> Fecha de Nacimiento</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="genero"> Género</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="pronombre"> Pronombre</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="pais"> País</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="residencia_actual"> Residencia Actual</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="ocupacion"> Ocupación</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="nivel_academico"> Nivel Académico</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="estado_civil"> Estado Civil / Relacional</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="etiqueta"> Etiqueta(s)</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="estado"> Estado del Expediente</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="fecha_registro"> Fecha de Registro</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="saldo_prepagado"> Sesiones Prepagadas</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="deuda_pendiente"> Deuda Pendiente</label>
+                                        <label style="display:flex;align-items:center;gap:0.45rem;padding:0.42rem 0.6rem;background:#fff;border:1px solid var(--border-color);border-radius:8px;cursor:pointer;font-weight:600;"><input type="checkbox" class="chk-nomina-col" value="consentimiento_firmado"> Consentimiento Informado</label>
+                                    </div>
+
+                                    <div style="display: flex; justify-content: flex-end; padding-top: 0.5rem; border-top: 1px solid var(--border-color);">
+                                        <button type="button" id="btn-export-nomina-excel" class="btn btn-primary" onclick="downloadPatientsNominaExcel()" style="font-weight: 700; padding: 0.6rem 1.4rem; border-radius: 10px;">📥 Generar y Descargar Excel (.xlsx)</button>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>

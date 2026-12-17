@@ -1404,3 +1404,218 @@ SIGNED_CONSENT_PRINT_HTML = """<!DOCTYPE html>
 </body>
 </html>
 """
+
+
+# =========================================================================
+# LISTADO DE CONSENTIMIENTOS INFORMADOS Y GENERADOR DE NÓMINA EXCEL
+# =========================================================================
+
+NOMINA_COLUMNS_CATALOG = [
+    ('nombres', 'Nombre(s)'),
+    ('apellidos', 'Apellido(s)'),
+    ('cedula', 'Cédula / ID'),
+    ('email', 'Correo Electrónico'),
+    ('telefono', 'Teléfono'),
+    ('ultima_atencion', 'Última Fecha de Atención'),
+    ('total_sesiones', 'Total Sesiones Realizadas'),
+    ('edad', 'Edad'),
+    ('fecha_nacimiento', 'Fecha de Nacimiento'),
+    ('genero', 'Género'),
+    ('pronombre', 'Pronombre'),
+    ('pais', 'País'),
+    ('residencia_actual', 'Residencia Actual'),
+    ('ocupacion', 'Ocupación'),
+    ('nivel_academico', 'Nivel Académico'),
+    ('estado_civil', 'Estado Civil / Relacional'),
+    ('etiqueta', 'Etiqueta(s)'),
+    ('estado', 'Estado del Expediente'),
+    ('fecha_registro', 'Fecha de Registro'),
+    ('saldo_prepagado', 'Sesiones Prepagadas Disponibles'),
+    ('deuda_pendiente', 'Deuda Pendiente'),
+    ('consentimiento_firmado', 'Consentimiento Informado'),
+]
+
+
+@preentrevista_bp.route('/api/patients/consentimientos', methods=['GET'])
+@login_required
+def list_signed_consents():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    cursor.execute("""
+        SELECT id, nombres, apellidos, cedula, telefono, email, etiqueta,
+               consentimiento_preentrevista_fecha, consentimiento_preentrevista_json
+        FROM pacientes
+        WHERE psicologo_id = ?
+          AND (estado IS NULL OR estado != 'Archivado')
+          AND (
+              (consentimiento_preentrevista_fecha IS NOT NULL AND TRIM(consentimiento_preentrevista_fecha) != '')
+              OR (consentimiento_preentrevista_json IS NOT NULL AND TRIM(consentimiento_preentrevista_json) != '')
+          )
+        ORDER BY COALESCE(consentimiento_preentrevista_fecha, '') DESC, id DESC
+    """, (psic_id,))
+    items = []
+    for r in cursor.fetchall():
+        snap = {}
+        try:
+            snap = json.loads(r['consentimiento_preentrevista_json'] or '{}') if r['consentimiento_preentrevista_json'] else {}
+        except Exception:
+            snap = {}
+        fecha_firma = snap.get('firma_fecha') or str(r['consentimiento_preentrevista_fecha'] or '').split('T')[0]
+        items.append({
+            'id': r['id'],
+            'nombres': r['nombres'] or '',
+            'apellidos': r['apellidos'] or '',
+            'cedula': r['cedula'] or '',
+            'etiqueta': r['etiqueta'] or '',
+            'firma_nombre': snap.get('firma_nombre') or f"{r['nombres'] or ''} {r['apellidos'] or ''}".strip(),
+            'firma_cedula': snap.get('firma_cedula') or (r['cedula'] or ''),
+            'firma_fecha': fecha_firma,
+            'print_url': f"/api/patients/{r['id']}/consentimiento/imprimir"
+        })
+    return jsonify(items)
+
+
+@preentrevista_bp.route('/api/patients/nomina/export', methods=['POST'])
+@login_required
+def export_patients_nomina_excel():
+    import io
+    from flask import send_file
+
+    db = get_db()
+    cursor = db.cursor()
+    ensure_preentrevista_schema(cursor, db)
+    psic_id = session.get('user_id', 1)
+
+    data = request.json or {}
+    req_cols = data.get('columns') if isinstance(data.get('columns'), list) else []
+    etiqueta_filter = str(data.get('etiqueta') or '').strip()
+    estado_filter = str(data.get('estado') or 'todos').strip()
+
+    valid_map = dict(NOMINA_COLUMNS_CATALOG)
+    selected_cols = [c for c in req_cols if c in valid_map]
+    if not selected_cols:
+        selected_cols = ['nombres', 'apellidos', 'cedula', 'email', 'telefono', 'ultima_atencion']
+
+    cursor.execute("""
+        SELECT p.*,
+               (SELECT MAX(s.fecha) FROM sesiones s WHERE s.paciente_id = p.id AND s.estado = 'Realizada') AS max_ses_fecha,
+               (SELECT COUNT(*) FROM sesiones s WHERE s.paciente_id = p.id AND s.estado = 'Realizada') AS cnt_sesiones,
+               (SELECT MAX(af.fecha) FROM agenda_finanzas af
+                WHERE af.paciente_id = p.id
+                  AND (af.estado_pago IS NULL OR (af.estado_pago NOT LIKE 'Cancelada%' AND af.estado_pago != 'Reprogramada'))
+                  AND af.fecha <= DATE('now')) AS max_ag_fecha,
+               (SELECT COALESCE(SUM(af.cantidad_sesiones), 0) FROM agenda_finanzas af
+                WHERE af.paciente_id = p.id AND af.estado_pago = 'Prepagada' AND af.control_uso = 'No consumida') AS saldo_prepagado,
+               (SELECT COALESCE(SUM(af.monto), 0) FROM agenda_finanzas af
+                WHERE af.paciente_id = p.id AND af.estado_pago IN ('Pendiente', 'Cancelada sin aviso')) AS deuda_pendiente
+        FROM pacientes p
+        WHERE p.psicologo_id = ?
+          AND (p.estado IS NULL OR p.estado != 'Archivado')
+        ORDER BY p.apellidos ASC, p.nombres ASC
+    """, (psic_id,))
+    raw_rows = cursor.fetchall()
+
+    filtered = []
+    for r in raw_rows:
+        d = dict(r)
+        st = (d.get('estado') or 'Activo').strip()
+        if estado_filter and estado_filter.lower() != 'todos':
+            if st.lower() != estado_filter.lower():
+                continue
+        if etiqueta_filter:
+            pat_tags = [t.strip().lower() for t in str(d.get('etiqueta') or '').replace('·', ',').split(',') if t.strip()]
+            if etiqueta_filter == '__sin_etiqueta__':
+                if pat_tags:
+                    continue
+            elif etiqueta_filter.lower() not in pat_tags:
+                continue
+
+        d['ultima_atencion'] = d.get('max_ses_fecha') or d.get('max_ag_fecha') or 'Sin atención'
+        d['total_sesiones'] = int(d.get('cnt_sesiones') or 0)
+        d['saldo_prepagado'] = int(d.get('saldo_prepagado') or 0)
+        deuda_val = float(d.get('deuda_pendiente') or 0.0)
+        d['deuda_pendiente'] = round(deuda_val, 2) if deuda_val > 0 else 0
+        has_cons = bool((d.get('consentimiento_preentrevista_fecha') or '').strip() or (d.get('consentimiento_preentrevista_json') or '').strip())
+        c_fecha = str(d.get('consentimiento_preentrevista_fecha') or '').split('T')[0]
+        d['consentimiento_firmado'] = f"Sí ({c_fecha})" if (has_cons and c_fecha) else ('Sí' if has_cons else 'No')
+        if d.get('fecha_registro'):
+            d['fecha_registro'] = str(d['fecha_registro'])[:10]
+        filtered.append(d)
+
+    today_tag = datetime.datetime.now().strftime('%Y-%m-%d')
+
+    try:
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Nómina de Pacientes"
+
+        hdr_fill = PatternFill(start_color="722F80", end_color="722F80", fill_type="solid")
+        hdr_font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
+        zebra_fill = PatternFill(start_color="FAF5FF", end_color="FAF5FF", fill_type="solid")
+        thin_border = Border(
+            left=Side(style='thin', color='E2E8F0'),
+            right=Side(style='thin', color='E2E8F0'),
+            top=Side(style='thin', color='E2E8F0'),
+            bottom=Side(style='thin', color='E2E8F0'),
+        )
+
+        headers = [valid_map[c] for c in selected_cols]
+        ws.append(headers)
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=1, column=col_idx)
+            cell.fill = hdr_fill
+            cell.font = hdr_font
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = thin_border
+        ws.row_dimensions[1].height = 24
+
+        for row_idx, item in enumerate(filtered, start=2):
+            vals = [item.get(c, '') if item.get(c) is not None else '' for c in selected_cols]
+            ws.append(vals)
+            for col_idx in range(1, len(selected_cols) + 1):
+                cell = ws.cell(row=row_idx, column=col_idx)
+                cell.border = thin_border
+                if row_idx % 2 == 1:
+                    cell.fill = zebra_fill
+
+        # Auto-ajustar ancho de columnas
+        for col_idx, col_key in enumerate(selected_cols, start=1):
+            col_letter = openpyxl.utils.get_column_letter(col_idx)
+            max_len = len(valid_map[col_key])
+            for row_idx in range(2, len(filtered) + 2):
+                v = str(ws.cell(row=row_idx, column=col_idx).value or '')
+                if len(v) > max_len:
+                    max_len = len(v)
+            ws.column_dimensions[col_letter].width = min(max_len + 4, 42)
+
+        ws.freeze_panes = "A2"
+
+        out = io.BytesIO()
+        wb.save(out)
+        out.seek(0)
+        return send_file(
+            out,
+            mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            as_attachment=True,
+            download_name=f"Nomina_Pacientes_{today_tag}.xlsx"
+        )
+    except Exception:
+        import csv
+        sio = io.StringIO()
+        writer = csv.writer(sio)
+        writer.writerow([valid_map[c] for c in selected_cols])
+        for item in filtered:
+            writer.writerow([item.get(c, '') if item.get(c) is not None else '' for c in selected_cols])
+        mem = io.BytesIO(('\ufeff' + sio.getvalue()).encode('utf-8'))
+        return send_file(
+            mem,
+            mimetype='text/csv; charset=utf-8',
+            as_attachment=True,
+            download_name=f"Nomina_Pacientes_{today_tag}.csv"
+        )

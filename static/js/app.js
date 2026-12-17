@@ -44292,3 +44292,137 @@ async function expirePrepaidPackageNow(pkgId) {
 
 window.setQuickPayVencimientoPreset = setQuickPayVencimientoPreset;
 window.expirePrepaidPackageNow = expirePrepaidPackageNow;
+
+
+// =========================================================================
+// AJUSTES -> PACIENTES (PRE-ENTREVISTA, CONSENTIMIENTOS Y NÓMINAS EXCEL)
+// =========================================================================
+let _signedConsentsSettingsCache = [];
+
+function switchPacientesSettingsSubTab(subTab) {
+    const tabs = ['preentrevista', 'consentimientos', 'nominas'];
+    tabs.forEach(t => {
+        const btn = document.getElementById(`pac-set-btn-${t}`);
+        const pane = document.getElementById(`pac-set-pane-${t}`);
+        if (btn) {
+            btn.classList.toggle('btn-primary', t === subTab);
+            btn.classList.toggle('btn-secondary', t !== subTab);
+        }
+        if (pane) pane.classList.toggle('hide', t !== subTab);
+    });
+    if (subTab === 'consentimientos') {
+        loadSignedConsentsSettingsList();
+    } else if (subTab === 'nominas') {
+        populateNominaTagFilter();
+    }
+}
+
+async function loadSignedConsentsSettingsList() {
+    const box = document.getElementById('consents-settings-list');
+    if (!box) return;
+    box.innerHTML = '<p class="text-secondary" style="text-align:center;font-size:0.85rem;">Cargando consentimientos firmados...</p>';
+    try {
+        const res = await fetch('/api/patients/consentimientos');
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error cargando consentimientos');
+        _signedConsentsSettingsCache = Array.isArray(data) ? data : [];
+        renderSignedConsentsSettingsList();
+    } catch (e) {
+        box.innerHTML = `<p class="text-danger" style="text-align:center;font-size:0.85rem;">⚠️ ${e.message || 'Error'}</p>`;
+    }
+}
+
+function renderSignedConsentsSettingsList() {
+    const box = document.getElementById('consents-settings-list');
+    if (!box) return;
+    const q = (document.getElementById('consents-settings-search')?.value || '').trim().toLowerCase();
+    const list = _signedConsentsSettingsCache.filter(item => {
+        if (!q) return true;
+        const hay = `${item.nombres || ''} ${item.apellidos || ''} ${item.cedula || ''} ${item.etiqueta || ''} ${item.firma_nombre || ''}`.toLowerCase();
+        return hay.includes(q);
+    });
+    if (!list.length) {
+        box.innerHTML = `<p class="text-secondary" style="text-align:center;padding:1.5rem;border:1px dashed var(--border-color);border-radius:10px;font-size:0.86rem;">${q ? 'No se encontraron consentimientos con ese filtro.' : 'Aún no tienes consentimientos informados firmados desde tu enlace de pre-entrevista.'}</p>`;
+        return;
+    }
+    box.innerHTML = list.map(c => {
+        const nom = `${c.nombres || ''} ${c.apellidos || ''}`.trim() || c.firma_nombre || 'Consultante';
+        return `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:0.75rem;flex-wrap:wrap;padding:0.75rem 0.95rem;border:1.5px solid #a7f3d0;background:#ecfdf5;border-radius:10px;">
+                <div>
+                    <div style="font-weight:800;font-size:0.92rem;color:#065f46;">✅ ${nom.replace(/</g,'&lt;')}</div>
+                    <div style="font-size:0.78rem;color:#047857;margin-top:2px;">🪪 Cédula: ${c.firma_cedula || c.cedula || '—'} · 📅 Firmado: ${c.firma_fecha || '—'}${c.etiqueta ? ' · 🏷️ ' + c.etiqueta.replace(/</g,'&lt;') : ''}</div>
+                </div>
+                <a href="${c.print_url}" target="_blank" class="btn btn-sm" style="background:#065f46;color:#ffffff;font-weight:700;padding:0.38rem 0.85rem;border-radius:8px;text-decoration:none;font-size:0.78rem;">🖨️ Ver / Imprimir PDF</a>
+            </div>`;
+    }).join('');
+}
+
+function populateNominaTagFilter() {
+    const sel = document.getElementById('nomina-filter-etiqueta');
+    if (!sel) return;
+    const prev = sel.value || '';
+    const tags = typeof getAllCreatedPatientTags === 'function' ? getAllCreatedPatientTags() : [];
+    let html = '<option value="">🏷️ Todas las etiquetas</option>';
+    tags.forEach(t => {
+        html += `<option value="${t.replace(/"/g, '&quot;')}">🏷️ ${t.replace(/</g, '&lt;')}</option>`;
+    });
+    html += '<option value="__sin_etiqueta__">⚪ Sin etiqueta</option>';
+    sel.innerHTML = html;
+    if (prev && [...sel.options].some(o => o.value === prev)) sel.value = prev;
+}
+
+function setNominaColumnsPreset(mode) {
+    const basics = new Set(['nombres', 'apellidos', 'cedula', 'email', 'telefono', 'ultima_atencion']);
+    document.querySelectorAll('.chk-nomina-col').forEach(chk => {
+        if (mode === 'todos') chk.checked = true;
+        else if (mode === 'ninguno') chk.checked = false;
+        else chk.checked = basics.has(chk.value);
+    });
+}
+
+async function downloadPatientsNominaExcel() {
+    const cols = Array.from(document.querySelectorAll('.chk-nomina-col:checked')).map(c => c.value);
+    if (!cols.length) {
+        if (typeof showToast === 'function') showToast('Selecciona al menos un campo para generar la nómina.', 'error');
+        return;
+    }
+    const etiqueta = document.getElementById('nomina-filter-etiqueta')?.value || '';
+    const estado = document.getElementById('nomina-filter-estado')?.value || 'todos';
+    const btn = document.getElementById('btn-export-nomina-excel');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Generando Excel...'; }
+    try {
+        const res = await fetch('/api/patients/nomina/export', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ columns: cols, etiqueta, estado })
+        });
+        if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            throw new Error(err.error || 'No se pudo generar la nómina');
+        }
+        const blob = await res.blob();
+        const cd = res.headers.get('Content-Disposition') || '';
+        const match = cd.match(/filename="?([^"]+)"?/i);
+        const filename = match ? match[1] : `Nomina_Pacientes_${new Date().toISOString().split('T')[0]}.xlsx`;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+        if (typeof showToast === 'function') showToast('✅ Nómina descargada con éxito.', 'success');
+    } catch (e) {
+        if (typeof showToast === 'function') showToast(e.message || 'Error generando nómina.', 'error');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '📥 Generar y Descargar Excel (.xlsx)'; }
+    }
+}
+
+window.switchPacientesSettingsSubTab = switchPacientesSettingsSubTab;
+window.loadSignedConsentsSettingsList = loadSignedConsentsSettingsList;
+window.renderSignedConsentsSettingsList = renderSignedConsentsSettingsList;
+window.setNominaColumnsPreset = setNominaColumnsPreset;
+window.downloadPatientsNominaExcel = downloadPatientsNominaExcel;
