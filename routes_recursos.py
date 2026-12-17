@@ -277,6 +277,33 @@ RECURSOS_CATALOGO = [
             },
             "conclusion_general": ""
         }
+    },
+    {
+        "id": "flujo_decisiones",
+        "titulo": "Brújula de Toma de Decisiones",
+        "subtitulo": "Diagrama de flujo interactivo para pasar del bloqueo a una decisión clara y consciente.",
+        "descripcion": "Guía paso a paso: define el problema, filtra si es emergencia, evalúa la regla de las 24 horas y elige conscientemente entre las 4 opciones (cambiar la situación, buscar calma, aceptar por ahora o reconocer si te estás quedando en la queja).",
+        "icono": "🧭",
+        "categoria": "Toma de Decisiones",
+        "tiempo_estimado": "10-15 min",
+        "color": "#0d9488",
+        "color_bg": "#ccfbf1",
+        "default_content": {
+            "problema": "",
+            "nivel_malestar": 5,
+            "es_emergencia": "",
+            "plan_emergencia": "",
+            "puede_en_24h": "",
+            "acciones_24h": [
+                {"texto": "", "cuando": "", "hecho": False}
+            ],
+            "necesita_algo_previo": "",
+            "paso_preparatorio": "",
+            "cuando_preparatorio": "",
+            "opcion_elegida": "",
+            "que_hara_opcion": "",
+            "nota_final": ""
+        }
     }
 ]
 
@@ -1554,6 +1581,79 @@ def _generate_word_file(recurso_id):
             p_concl = doc.add_paragraph()
             p_concl.add_run("Compromiso y Conclusión Global:\n").bold = True
             p_concl.add_run(concl)
+
+    elif rtype == 'flujo_decisiones':
+        p_prob = doc.add_paragraph()
+        p_prob.add_run("1. Problema o Decisión:\n").bold = True
+        p_prob.add_run(content.get('problema') or "Sin definir.")
+        p_mal = doc.add_paragraph()
+        p_mal.add_run("Nivel de malestar / urgencia (1-10): ").bold = True
+        p_mal.add_run(str(content.get('nivel_malestar', 5)) + " / 10")
+
+        es_em = content.get('es_emergencia', '')
+        p_em = doc.add_paragraph()
+        p_em.add_run("2. ¿Es una emergencia real ahora mismo?: ").bold = True
+        p_em.add_run("Sí, requiere atención inmediata" if es_em == 'si' else ("No, puede esperar" if es_em == 'no' else "Sin responder"))
+        if es_em == 'si' and content.get('plan_emergencia'):
+            p_pe = doc.add_paragraph()
+            p_pe.add_run("   Paso inmediato de seguridad / calma: ").bold = True
+            p_pe.add_run(content.get('plan_emergencia', ''))
+
+        puede_24 = content.get('puede_en_24h', '')
+        if puede_24:
+            p_24 = doc.add_paragraph()
+            p_24.add_run("3. ¿Puedo hacer algo concreto en las próximas 24 horas?: ").bold = True
+            p_24.add_run("Sí" if puede_24 == 'si' else "No")
+
+        if puede_24 == 'si':
+            p_acc_hdr = doc.add_paragraph()
+            p_acc_hdr.add_run("Opción 1: Cambiar la situación — ¡Hazlo!\n").bold = True
+            acciones = content.get('acciones_24h') or []
+            valid_acc = [a for a in acciones if isinstance(a, dict) and (a.get('texto') or '').strip()]
+            if valid_acc:
+                for a in valid_acc:
+                    chk = "☑" if a.get('hecho') else "☐"
+                    cuando = f" (Cuándo: {a.get('cuando')})" if (a.get('cuando') or '').strip() else ""
+                    doc.add_paragraph(f"  {chk} {a.get('texto', '').strip()}{cuando}")
+            else:
+                doc.add_paragraph("  Sin acciones registradas aún.")
+
+        elif puede_24 == 'no':
+            nec_prev = content.get('necesita_algo_previo', '')
+            p_np = doc.add_paragraph()
+            p_np.add_run("4. ¿Hay algo que necesito conseguir, preguntar o cambiar primero?: ").bold = True
+            p_np.add_run("Sí" if nec_prev == 'si' else ("No" if nec_prev == 'no' else "Sin responder"))
+
+            if nec_prev == 'si':
+                p_prep = doc.add_paragraph()
+                p_prep.add_run("   Qué necesito conseguir o cambiar: ").bold = True
+                p_prep.add_run(content.get('paso_preparatorio') or "Sin especificar.")
+                if content.get('cuando_preparatorio'):
+                    p_cp = doc.add_paragraph()
+                    p_cp.add_run("   Cuándo y cómo daré ese paso: ").bold = True
+                    p_cp.add_run(content.get('cuando_preparatorio'))
+
+            elif nec_prev == 'no':
+                p_pausa = doc.add_paragraph()
+                p_pausa.add_run("Toma una pausa — Elección consciente:\n").bold = True
+                opt_map = {
+                    'opcion_1': 'Opción 1: Cambiar la situación — ¡Hazlo!',
+                    'opcion_2': 'Opción 2: Buscar calma y cuidarte',
+                    'opcion_3': 'Opción 3: Aceptar por ahora y soltar el control',
+                    'opcion_4': 'Opción 4: No aceptar y quedarse en la queja'
+                }
+                opt_sel = content.get('opcion_elegida', '')
+                p_pausa.add_run(f"   Opción seleccionada: {opt_map.get(opt_sel, 'Sin seleccionar')}\n")
+                if content.get('que_hara_opcion'):
+                    p_pausa.add_run("   ¿Qué haré exactamente?: ").bold = True
+                    p_pausa.add_run(content.get('que_hara_opcion'))
+
+        nota_f = content.get('nota_final', '')
+        if nota_f:
+            doc.add_paragraph()
+            p_nf = doc.add_paragraph()
+            p_nf.add_run("Reflexión o compromiso final:\n").bold = True
+            p_nf.add_run(nota_f)
 
     # Guardar en memoria y enviar
     stream = io.BytesIO()

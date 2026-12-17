@@ -853,6 +853,9 @@
             case 'areas_de_vida':
                 container.innerHTML = getAreasDeVidaHTML(content, meta);
                 break;
+            case 'flujo_decisiones':
+                container.innerHTML = getFlujoDecisionesHTML(content);
+                break;
             default:
                 container.innerHTML = '<p class="text-muted">Tipo de recurso no reconocido.</p>';
         }
@@ -1787,6 +1790,225 @@
         </div>`;
     }
 
+    // --- G. BRÚJULA DE TOMA DE DECISIONES (DIAGRAMA DE FLUJO INTERACTIVO) ---
+    function renderFdAccionRow(item) {
+        const texto = (item && item.texto) ? item.texto : '';
+        const cuando = (item && item.cuando) ? item.cuando : '';
+        const hecho = Boolean(item && item.hecho);
+        return `
+        <div class="fd-accion-row" style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; background: #ffffff; border: 1.5px solid ${hecho ? '#86efac' : '#cbd5e1'}; border-radius: 10px; padding: 0.5rem 0.65rem;">
+            <input type="checkbox" class="fd-acc-hecho" ${hecho ? 'checked' : ''} onchange="triggerRecursoAutoSave()" title="Marcar como hecho" style="width: 18px; height: 18px; accent-color: #0d9488; cursor: pointer; flex-shrink: 0;">
+            <input type="text" class="fd-acc-texto" value="${escapeHtml(texto)}" oninput="triggerRecursoAutoSave()" placeholder="¿Qué acción concreta haré?" style="flex: 2 1 180px; min-width: 140px; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid #e2e8f0; font-size: 0.86rem; font-family: inherit;">
+            <input type="text" class="fd-acc-cuando" value="${escapeHtml(cuando)}" oninput="triggerRecursoAutoSave()" placeholder="¿Cuándo empiezo? (ej. Hoy 5pm)" style="flex: 1 1 130px; min-width: 110px; padding: 0.45rem 0.6rem; border-radius: 8px; border: 1px solid #e2e8f0; font-size: 0.83rem; font-family: inherit;">
+            <button type="button" onclick="fdRemoveAccion(this)" title="Quitar acción" style="background: #fee2e2; color: #b91c1c; border: none; border-radius: 7px; width: 28px; height: 28px; font-weight: 800; cursor: pointer; flex-shrink: 0;">×</button>
+        </div>`;
+    }
+
+    function fdRenderOptionBtn(active, activeBg, activeBorder, activeColor, label, onclickJs) {
+        return `<button type="button" onclick="${onclickJs}" style="flex: 1 1 180px; padding: 0.65rem 0.9rem; border-radius: 10px; border: 2px solid ${active ? activeBorder : '#cbd5e1'}; background: ${active ? activeBg : '#ffffff'}; color: ${active ? activeColor : '#334155'}; font-weight: 800; font-size: 0.86rem; cursor: pointer; transition: all 0.15s; text-align: center;">${label}</button>`;
+    }
+
+    function getFlujoDecisionesHTML(c) {
+        const problema = c.problema || '';
+        const nivelMalestar = parseInt(c.nivel_malestar) || 5;
+        const esEmergencia = c.es_emergencia || '';
+        const planEmergencia = c.plan_emergencia || '';
+        const puede24 = c.puede_en_24h || '';
+        const acciones = Array.isArray(c.acciones_24h) && c.acciones_24h.length ? c.acciones_24h : [{ texto: '', cuando: '', hecho: false }];
+        const necesitaPrevio = c.necesita_algo_previo || '';
+        const pasoPrep = c.paso_preparatorio || '';
+        const cuandoPrep = c.cuando_preparatorio || '';
+        const opcionElegida = c.opcion_elegida || '';
+        const queHaraOpcion = c.que_hara_opcion || '';
+        const notaFinal = c.nota_final || '';
+
+        const arrowHTML = `<div style="text-align: center; font-size: 1.25rem; color: #0d9488; font-weight: 900; line-height: 1; margin: -0.35rem 0;">↓</div>`;
+
+        const opcionPlaceholders = {
+            opcion_2: 'Ej: Voy a tomar un té, caminar 15 minutos, hablar con alguien de confianza o descansar sin culpa...',
+            opcion_3: 'Ej: Acepto que hoy no puedo controlar esto; suelto la pelea mental y vuelvo a enfocarme en mi día...',
+            opcion_4: 'Ej: Noto que me estoy quejando sin aceptar ni actuar. ¿Qué me está costando quedarme aquí? ¿Quiero pasar a la Opción 2 o 3?'
+        };
+        const phOpcion = opcionPlaceholders[opcionElegida] || 'Escribe exactamente qué harás con la opción que elegiste...';
+
+        return `
+        <div id="fd-board-root"
+             data-emergencia="${escapeHtml(esEmergencia)}"
+             data-puede24="${escapeHtml(puede24)}"
+             data-necesita="${escapeHtml(necesitaPrevio)}"
+             data-opcion="${escapeHtml(opcionElegida)}"
+             style="display: flex; flex-direction: column; gap: 1rem;">
+
+            <div style="background: #f0fdfa; border: 1.5px solid #99f6e4; border-radius: 12px; padding: 0.85rem 1rem; color: #115e59; font-size: 0.84rem; line-height: 1.45;">
+                🧭 <strong>Brújula de Toma de Decisiones:</strong> Sigue el flujo paso a paso respondiendo <strong>Sí</strong> o <strong>No</strong>. Puedes escribir tus propias respuestas, cambiar de camino cuando lo necesites e imprimirlo o guardarlo.
+            </div>
+
+            <!-- PASO 1: PROBLEMA O DECISIÓN -->
+            <div style="background: #ffffff; border: 2px solid #0d9488; border-radius: 14px; padding: 1rem; break-inside: avoid;">
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.45rem;">
+                    <label style="font-weight: 800; font-size: 0.92rem; color: #0f766e;">1. Problema o Decisión</label>
+                    <span style="font-size: 0.78rem; font-weight: 700; color: #0f766e; background: #ccfbf1; padding: 0.2rem 0.6rem; border-radius: 999px;">Inicio</span>
+                </div>
+                <textarea id="fd-problema" rows="2" oninput="triggerRecursoAutoSave()" placeholder="Describe en 1 o 2 frases cuál es el problema o la decisión que tienes frente a ti..." style="width: 100%; padding: 0.6rem 0.75rem; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.9rem; font-family: inherit;">${escapeHtml(problema)}</textarea>
+                <div style="margin-top: 0.65rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                    <span style="font-size: 0.8rem; font-weight: 700; color: #475569;">Nivel de malestar / urgencia:</span>
+                    <input type="range" id="fd-malestar" min="1" max="10" value="${nivelMalestar}" oninput="fdUpdateMalestar(this.value)" style="flex: 1 1 140px; accent-color: #0d9488; cursor: pointer;">
+                    <span id="fd-malestar-val" style="font-weight: 800; font-size: 0.88rem; color: #0f766e; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 8px; padding: 0.15rem 0.55rem; min-width: 48px; text-align: center;">${nivelMalestar}/10</span>
+                </div>
+            </div>
+
+            ${arrowHTML}
+
+            <!-- PASO 2: FILTRO DE EMERGENCIA -->
+            <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 1rem; break-inside: avoid;">
+                <div style="font-weight: 800; font-size: 0.9rem; color: #1e293b; margin-bottom: 0.25rem;">2. ¿Es una emergencia real ahora mismo?</div>
+                <p style="margin: 0 0 0.7rem 0; font-size: 0.79rem; color: #64748b;">Pregúntate si hay un riesgo inmediato o algo que realmente no puede esperar unas horas.</p>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.6rem;">
+                    ${fdRenderOptionBtn(esEmergencia === 'si', '#fef2f2', '#ef4444', '#b91c1c', '🚨 Sí, es una emergencia ahora', "fdSetDecision('emergencia', 'si')")}
+                    ${fdRenderOptionBtn(esEmergencia === 'no', '#f0fdfa', '#0d9488', '#0f766e', '⏳ No, puede esperar', "fdSetDecision('emergencia', 'no')")}
+                </div>
+
+                ${esEmergencia === 'si' ? `
+                <div style="margin-top: 0.85rem; background: #fff7ed; border: 1.5px solid #fdba74; border-radius: 12px; padding: 0.9rem;">
+                    <div style="font-weight: 800; font-size: 0.88rem; color: #c2410c; margin-bottom: 0.35rem;">🛑 Pausa de Seguridad y Calma</div>
+                    <p style="margin: 0 0 0.55rem 0; font-size: 0.81rem; color: #7c2d12; line-height: 1.45;">
+                        Primero atiende tu seguridad y baja la intensidad emocional (respira profundo, aléjate un momento o pide apoyo). Las decisiones importantes se toman mejor cuando el cuerpo se estabiliza.
+                    </p>
+                    <label style="font-weight: 700; font-size: 0.8rem; color: #9a3412; display: block; margin-bottom: 0.3rem;">¿Qué paso inmediato haré ahora para cuidarme o estabilizarme?</label>
+                    <textarea id="fd-plan-emergencia" rows="2" oninput="triggerRecursoAutoSave()" placeholder="Ej: Llamar a alguien de apoyo, salir a tomar aire, atender solo lo urgente..." style="width: 100%; padding: 0.55rem; border-radius: 8px; border: 1.5px solid #fdba74; font-size: 0.86rem; font-family: inherit; background: #ffffff;">${escapeHtml(planEmergencia)}</textarea>
+                </div>` : ''}
+            </div>
+
+            ${esEmergencia === 'no' ? `
+            ${arrowHTML}
+
+            <!-- PASO 3: REGLA DE LAS 24 HORAS -->
+            <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 1rem; break-inside: avoid;">
+                <div style="font-weight: 800; font-size: 0.9rem; color: #1e293b; margin-bottom: 0.25rem;">3. ¿Puedo hacer algo concreto en las próximas 24 horas?</div>
+                <p style="margin: 0 0 0.7rem 0; font-size: 0.79rem; color: #64748b;">Piensa en una acción real que dependa de ti hoy o mañana.</p>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.6rem;">
+                    ${fdRenderOptionBtn(puede24 === 'si', '#dcfce7', '#16a34a', '#166534', '✅ Sí, puedo hacer algo en 24h', "fdSetDecision('puede24', 'si')")}
+                    ${fdRenderOptionBtn(puede24 === 'no', '#f1f5f9', '#64748b', '#334155', '⏸️ No puedo hacer nada en 24h', "fdSetDecision('puede24', 'no')")}
+                </div>
+
+                ${puede24 === 'si' ? `
+                <div style="margin-top: 0.9rem; background: #f0fdf4; border: 2px solid #22c55e; border-radius: 12px; padding: 0.95rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.55rem;">
+                        <span style="font-weight: 900; font-size: 0.92rem; color: #15803d;">✅ Opción 1: Cambiar la situación — ¡Hazlo!</span>
+                        <button type="button" onclick="fdAddAccion()" style="font-size: 0.78rem; padding: 0.3rem 0.65rem; background: #16a34a; color: #ffffff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;">+ Agregar acción</button>
+                    </div>
+                    <p style="margin: 0 0 0.6rem 0; font-size: 0.8rem; color: #166534;">Escribe qué acciones concretas realizarás y cuándo empezarás:</p>
+                    <div id="fd-acciones-list" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                        ${acciones.map(a => renderFdAccionRow(a)).join('')}
+                    </div>
+                </div>` : ''}
+            </div>
+            ` : ''}
+
+            ${esEmergencia === 'no' && puede24 === 'no' ? `
+            ${arrowHTML}
+
+            <!-- PASO 4: ¿NECESITO CONSEGUIR O CAMBIAR ALGO PRIMERO? -->
+            <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 1rem; break-inside: avoid;">
+                <div style="font-weight: 800; font-size: 0.9rem; color: #1e293b; margin-bottom: 0.25rem;">4. ¿Hay algo que necesito conseguir, preguntar o cambiar primero?</div>
+                <p style="margin: 0 0 0.7rem 0; font-size: 0.79rem; color: #64748b;">A veces no puedes resolverlo hoy, pero sí puedes conseguir información, recursos o apoyo para poder actuar después.</p>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.6rem;">
+                    ${fdRenderOptionBtn(necesitaPrevio === 'si', '#eff6ff', '#2563eb', '#1d4ed8', '🛠️ Sí, necesito preparar algo', "fdSetDecision('necesita', 'si')")}
+                    ${fdRenderOptionBtn(necesitaPrevio === 'no', '#faf5ff', '#9333ea', '#6b21a8', '🛑 No, por ahora no depende de mí', "fdSetDecision('necesita', 'no')")}
+                </div>
+
+                ${necesitaPrevio === 'si' ? `
+                <div style="margin-top: 0.9rem; background: #eff6ff; border: 2px solid #3b82f6; border-radius: 12px; padding: 0.95rem;">
+                    <div style="font-weight: 900; font-size: 0.9rem; color: #1d4ed8; margin-bottom: 0.5rem;">✅ Opción 1 (Paso previo): Preparar el terreno — ¡Hazlo!</div>
+                    <label style="font-weight: 700; font-size: 0.8rem; color: #1e40af; display: block; margin-bottom: 0.25rem;">¿Qué necesito conseguir, preguntar o cambiar?</label>
+                    <textarea id="fd-paso-preparatorio" rows="2" oninput="triggerRecursoAutoSave()" placeholder="Escribe exactamente qué necesitas preparar o investigar..." style="width: 100%; padding: 0.55rem; border-radius: 8px; border: 1.5px solid #93c5fd; font-size: 0.87rem; font-family: inherit; background: #ffffff; margin-bottom: 0.55rem;">${escapeHtml(pasoPrep)}</textarea>
+                    <label style="font-weight: 700; font-size: 0.8rem; color: #1e40af; display: block; margin-bottom: 0.25rem;">¿Cuándo y cómo daré ese primer paso?</label>
+                    <input type="text" id="fd-cuando-preparatorio" value="${escapeHtml(cuandoPrep)}" oninput="triggerRecursoAutoSave()" placeholder="Ej: El lunes llamaré a..., esta tarde buscaré..." style="width: 100%; padding: 0.5rem 0.65rem; border-radius: 8px; border: 1.5px solid #93c5fd; font-size: 0.86rem; font-family: inherit; background: #ffffff;">
+                </div>` : ''}
+
+                ${necesitaPrevio === 'no' ? `
+                <div style="margin-top: 0.9rem; background: #faf5ff; border: 2px solid #a855f7; border-radius: 12px; padding: 0.95rem;">
+                    <div style="font-weight: 900; font-size: 0.92rem; color: #6b21a8; margin-bottom: 0.3rem;">⏸️ Toma una pausa — Elige conscientemente tu opción</div>
+                    <p style="margin: 0 0 0.7rem 0; font-size: 0.8rem; color: #581c87;">Cuando hoy no puedes cambiar la situación, elige de forma consciente cómo vas a atravesar este momento:</p>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.65rem; margin-bottom: 0.85rem;">
+                        <button type="button" onclick="fdSetDecision('opcion', 'opcion_2')" style="text-align: left; padding: 0.75rem; border-radius: 10px; border: 2px solid ${opcionElegida === 'opcion_2' ? '#0d9488' : '#cbd5e1'}; background: ${opcionElegida === 'opcion_2' ? '#ccfbf1' : '#ffffff'}; cursor: pointer;">
+                            <div style="font-weight: 800; font-size: 0.85rem; color: #0f766e; margin-bottom: 0.2rem;">🌿 Opción 2: Buscar calma y cuidarte</div>
+                            <div style="font-size: 0.76rem; color: #475569; line-height: 1.35;">Aliviar el malestar y hacer algo bueno por ti mientras esto pasa.</div>
+                        </button>
+
+                        <button type="button" onclick="fdSetDecision('opcion', 'opcion_3')" style="text-align: left; padding: 0.75rem; border-radius: 10px; border: 2px solid ${opcionElegida === 'opcion_3' ? '#7c3aed' : '#cbd5e1'}; background: ${opcionElegida === 'opcion_3' ? '#f3e8ff' : '#ffffff'}; cursor: pointer;">
+                            <div style="font-weight: 800; font-size: 0.85rem; color: #6d28d9; margin-bottom: 0.2rem;">🕊️ Opción 3: Aceptar por ahora y soltar</div>
+                            <div style="font-size: 0.76rem; color: #475569; line-height: 1.35;">Aceptar que hoy es así, sin pelear con la realidad ni desgastarte.</div>
+                        </button>
+
+                        <button type="button" onclick="fdSetDecision('opcion', 'opcion_4')" style="text-align: left; padding: 0.75rem; border-radius: 10px; border: 2px solid ${opcionElegida === 'opcion_4' ? '#dc2626' : '#fca5a5'}; background: ${opcionElegida === 'opcion_4' ? '#fee2e2' : '#fff5f5'}; cursor: pointer;">
+                            <div style="font-weight: 800; font-size: 0.85rem; color: #b91c1c; margin-bottom: 0.2rem;">⚠️ Opción 4: No aceptar y quedarse en la queja</div>
+                            <div style="font-size: 0.76rem; color: #7f1d1d; line-height: 1.35;">Reconocer si te estás quedando atrapado/a peleando con lo que no cambia.</div>
+                        </button>
+                    </div>
+
+                    <label style="font-weight: 700; font-size: 0.82rem; color: #581c87; display: block; margin-bottom: 0.3rem;">¿Qué haré exactamente con esta opción?</label>
+                    <textarea id="fd-que-hara-opcion" rows="2" oninput="triggerRecursoAutoSave()" placeholder="${escapeHtml(phOpcion)}" style="width: 100%; padding: 0.55rem; border-radius: 8px; border: 1.5px solid #d8b4fe; font-size: 0.87rem; font-family: inherit; background: #ffffff;">${escapeHtml(queHaraOpcion)}</textarea>
+                </div>` : ''}
+            </div>
+            ` : ''}
+
+            <!-- CIERRE / COMPROMISO FINAL -->
+            <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 1rem; break-inside: avoid;">
+                <label style="font-weight: 800; font-size: 0.86rem; color: #334155; display: block; margin-bottom: 0.3rem;">📝 Reflexión o compromiso final (opcional):</label>
+                <textarea id="fd-nota-final" rows="2" oninput="triggerRecursoAutoSave()" placeholder="¿Qué me llevo de este ejercicio o qué quiero conversar en mi próxima sesión?" style="width: 100%; padding: 0.55rem; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.86rem; font-family: inherit; background: #ffffff;">${escapeHtml(notaFinal)}</textarea>
+            </div>
+        </div>`;
+    }
+
+    window.fdUpdateMalestar = function(val) {
+        const el = document.getElementById('fd-malestar-val');
+        if (el) el.textContent = `${val}/10`;
+        triggerRecursoAutoSave();
+    };
+
+    window.fdSetDecision = function(field, val) {
+        const current = gatherCurrentPizarraPayload('flujo_decisiones');
+        if (field === 'emergencia') current.es_emergencia = val;
+        if (field === 'puede24') current.puede_en_24h = val;
+        if (field === 'necesita') current.necesita_algo_previo = val;
+        if (field === 'opcion') current.opcion_elegida = val;
+        if (window.activeRecursoPizarra) {
+            window.activeRecursoPizarra.contenido = current;
+        }
+        const container = document.getElementById('recurso-pizarra-dynamic-content');
+        if (container) {
+            container.innerHTML = getFlujoDecisionesHTML(current);
+        }
+        triggerRecursoAutoSave();
+    };
+
+    window.fdAddAccion = function() {
+        const list = document.getElementById('fd-acciones-list');
+        if (!list) return;
+        list.insertAdjacentHTML('beforeend', renderFdAccionRow({ texto: '', cuando: '', hecho: false }));
+        triggerRecursoAutoSave();
+    };
+
+    window.fdRemoveAccion = function(btn) {
+        const row = btn.closest('.fd-accion-row');
+        const list = document.getElementById('fd-acciones-list');
+        if (row && list) {
+            if (list.querySelectorAll('.fd-accion-row').length > 1) {
+                row.remove();
+            } else {
+                const t = row.querySelector('.fd-acc-texto');
+                const c = row.querySelector('.fd-acc-cuando');
+                const h = row.querySelector('.fd-acc-hecho');
+                if (t) t.value = '';
+                if (c) c.value = '';
+                if (h) h.checked = false;
+            }
+            triggerRecursoAutoSave();
+        }
+    };
+
     // =========================================================================
     // 5. AUTOGUARDADO INTELIGENTE Y SINCRONIZACIÓN EN VIVO
     // =========================================================================
@@ -1985,6 +2207,33 @@
                     centro_reflexion: document.getElementById('adv-centro-reflexion')?.value || '',
                     areas: areasObj,
                     conclusion_general: document.getElementById('adv-conclusion-general')?.value || ''
+                };
+            }
+            case 'flujo_decisiones': {
+                const root = document.getElementById('fd-board-root');
+                const prev = (window.activeRecursoPizarra && window.activeRecursoPizarra.contenido) || {};
+                const accionesDom = document.querySelectorAll('#fd-acciones-list .fd-accion-row');
+                let acciones = prev.acciones_24h || [{ texto: '', cuando: '', hecho: false }];
+                if (accionesDom.length) {
+                    acciones = Array.from(accionesDom).map(r => ({
+                        texto: r.querySelector('.fd-acc-texto')?.value || '',
+                        cuando: r.querySelector('.fd-acc-cuando')?.value || '',
+                        hecho: r.querySelector('.fd-acc-hecho')?.checked || false
+                    }));
+                }
+                return {
+                    problema: document.getElementById('fd-problema')?.value ?? prev.problema ?? '',
+                    nivel_malestar: parseInt(document.getElementById('fd-malestar')?.value) || prev.nivel_malestar || 5,
+                    es_emergencia: root?.dataset.emergencia ?? prev.es_emergencia ?? '',
+                    plan_emergencia: document.getElementById('fd-plan-emergencia')?.value ?? prev.plan_emergencia ?? '',
+                    puede_en_24h: root?.dataset.puede24 ?? prev.puede_en_24h ?? '',
+                    acciones_24h: acciones,
+                    necesita_algo_previo: root?.dataset.necesita ?? prev.necesita_algo_previo ?? '',
+                    paso_preparatorio: document.getElementById('fd-paso-preparatorio')?.value ?? prev.paso_preparatorio ?? '',
+                    cuando_preparatorio: document.getElementById('fd-cuando-preparatorio')?.value ?? prev.cuando_preparatorio ?? '',
+                    opcion_elegida: root?.dataset.opcion ?? prev.opcion_elegida ?? '',
+                    que_hara_opcion: document.getElementById('fd-que-hara-opcion')?.value ?? prev.que_hara_opcion ?? '',
+                    nota_final: document.getElementById('fd-nota-final')?.value ?? prev.nota_final ?? ''
                 };
             }
             default:
