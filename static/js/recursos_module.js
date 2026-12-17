@@ -856,6 +856,9 @@
             case 'flujo_decisiones':
                 container.innerHTML = getFlujoDecisionesHTML(content);
                 break;
+            case 'termometro_emocional':
+                container.innerHTML = getTermometroEmocionalHTML(content);
+                break;
             default:
                 container.innerHTML = '<p class="text-muted">Tipo de recurso no reconocido.</p>';
         }
@@ -2009,6 +2012,164 @@
         }
     };
 
+    // --- H. TERMÓMETRO EMOCIONAL (DE AMARILLO ABAJO A ROJO ARRIBA) ---
+    function renderTeSignoRow(nivel, texto) {
+        const borderMap = { rojo: '#fca5a5', naranja: '#fdba74', amarillo: '#fde047' };
+        const placeholderMap = {
+            rojo: 'Ej: Gritar, golpear cosas, decir palabras hirientes, aislarme en crisis...',
+            naranja: 'Ej: Tono de voz elevado, tensión en mandíbula/puños, responder a la defensiva...',
+            amarillo: 'Ej: Inquietud leve, calor en el pecho, suspirar, irritabilidad sutil...'
+        };
+        return `
+        <div class="te-signo-row" data-nivel="${nivel}" style="display: flex; align-items: center; gap: 0.4rem;">
+            <input type="text" class="te-signo-input" value="${escapeHtml(texto || '')}" oninput="triggerRecursoAutoSave()" placeholder="${placeholderMap[nivel] || 'Escribe un síntoma o conducta...'}" style="flex: 1; min-width: 0; padding: 0.45rem 0.65rem; border-radius: 8px; border: 1.5px solid ${borderMap[nivel] || '#cbd5e1'}; background: #ffffff; font-size: 0.85rem; font-family: inherit;">
+            <button type="button" onclick="teRemoveSigno(this)" title="Quitar" style="background: rgba(15,23,42,0.06); color: #475569; border: none; border-radius: 7px; width: 28px; height: 28px; font-weight: 800; cursor: pointer; flex-shrink: 0;">×</button>
+        </div>`;
+    }
+
+    function getTermometroEmocionalHTML(c) {
+        const emociones = ['Ira / Rabia', 'Ansiedad', 'Tristeza', 'Miedo', 'Frustración', 'Culpa', 'Vergüenza', 'Celos', 'Otra'];
+        const emocionSel = c.emocion || 'Ira / Rabia';
+        const emocionCustom = c.emocion_personalizada || '';
+
+        const getNv = (key) => {
+            const raw = (c && c[key]) || {};
+            const signos = Array.isArray(raw.signos) && raw.signos.length ? raw.signos : [''];
+            return { signos, que_hacer: raw.que_hacer || '' };
+        };
+        const rojo = getNv('rojo');
+        const naranja = getNv('naranja');
+        const amarillo = getNv('amarillo');
+
+        const emocionTitulo = emocionSel === 'Otra' ? (emocionCustom || 'Mi emoción') : emocionSel;
+
+        const renderZona = (key, titulo, desc, bg, border, titleColor, btnBg, phHacer, iconHacer, dataObj) => `
+        <div style="background: ${bg}; border: 2px solid ${border}; border-radius: 14px; padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.55rem; break-inside: avoid;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 0.45rem;">
+                <div>
+                    <div style="font-weight: 900; font-size: 0.92rem; color: ${titleColor};">${titulo}</div>
+                    <div style="font-size: 0.77rem; color: #475569; line-height: 1.35; margin-top: 0.15rem;">${desc}</div>
+                </div>
+                <button type="button" onclick="teAddSigno('${key}')" style="font-size: 0.76rem; padding: 0.28rem 0.6rem; background: ${btnBg}; color: #ffffff; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; flex-shrink: 0;">+ Agregar signo</button>
+            </div>
+
+            <div id="te-signos-${key}" style="display: flex; flex-direction: column; gap: 0.4rem;">
+                ${dataObj.signos.map(s => renderTeSignoRow(key, s)).join('')}
+            </div>
+
+            <div style="border-top: 1px dashed ${border}; padding-top: 0.5rem; margin-top: 0.15rem;">
+                <label style="display: block; font-weight: 800; font-size: 0.78rem; color: ${titleColor}; margin-bottom: 0.25rem;">${iconHacer} ¿Qué puedo hacer en este nivel?</label>
+                <input type="text" id="te-hacer-${key}" value="${escapeHtml(dataObj.que_hacer)}" oninput="triggerRecursoAutoSave()" placeholder="${phHacer}" style="width: 100%; padding: 0.48rem 0.65rem; border-radius: 8px; border: 1.5px solid ${border}; background: #ffffff; font-size: 0.85rem; font-family: inherit;">
+            </div>
+        </div>`;
+
+        return `
+        <div id="te-board-root" data-emocion="${escapeHtml(emocionSel)}" style="display: flex; flex-direction: column; gap: 1rem;">
+            <div style="background: #fff7ed; border: 1.5px solid #fed7aa; border-radius: 12px; padding: 0.85rem 1rem; color: #9a3412; font-size: 0.84rem; line-height: 1.45;">
+                🌡️ <strong>Termómetro Emocional:</strong> Elige una emoción y registra cómo se siente y se manifiesta desde la base (<strong>Amarillo</strong>) hasta el punto crítico (<strong>Rojo</strong>), junto con lo que puedes hacer en cada nivel.
+            </div>
+
+            <!-- SELECTOR DE EMOCIÓN -->
+            <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 0.95rem 1rem; break-inside: avoid;">
+                <div style="font-weight: 800; font-size: 0.86rem; color: #1e293b; margin-bottom: 0.55rem;">Emoción a trabajar: <span style="color: #ea580c;">${escapeHtml(emocionTitulo)}</span></div>
+                <div style="display: flex; flex-wrap: wrap; gap: 0.4rem;">
+                    ${emociones.map(em => `
+                        <button type="button" onclick="teSetEmocion('${escapeHtml(em)}')" style="padding: 0.35rem 0.7rem; border-radius: 999px; border: 1.5px solid ${emocionSel === em ? '#ea580c' : '#cbd5e1'}; background: ${emocionSel === em ? '#ffedd5' : '#ffffff'}; color: ${emocionSel === em ? '#c2410c' : '#475569'}; font-weight: 700; font-size: 0.8rem; cursor: pointer;">
+                            ${em}
+                        </button>
+                    `).join('')}
+                </div>
+                ${emocionSel === 'Otra' ? `
+                    <input type="text" id="te-emocion-custom" value="${escapeHtml(emocionCustom)}" oninput="triggerRecursoAutoSave()" placeholder="Escribe el nombre de la emoción..." style="margin-top: 0.65rem; width: 100%; padding: 0.5rem 0.7rem; border-radius: 8px; border: 1.5px solid #fdba74; font-size: 0.88rem; font-weight: 700; font-family: inherit;">
+                ` : ''}
+            </div>
+
+            <!-- CUERPO: TERMÓMETRO IZQUIERDA + 3 NIVELES DERECHA -->
+            <div style="display: grid; grid-template-columns: 62px 1fr; gap: 0.85rem; align-items: stretch;">
+                <!-- TERMÓMETRO VISUAL (DE ABAJO AMARILLO A ARRIBA ROJO) -->
+                <div style="display: flex; flex-direction: column; align-items: center; padding: 0.25rem 0;">
+                    <div style="width: 34px; flex: 1; min-height: 360px; border-radius: 999px 999px 10px 10px; border: 3px solid #334155; background: #f1f5f9; padding: 4px; display: flex; flex-direction: column; gap: 4px; box-shadow: inset 0 2px 6px rgba(0,0,0,0.12);">
+                        <div style="flex: 1; border-radius: 999px 999px 4px 4px; background: linear-gradient(180deg, #b91c1c 0%, #ef4444 100%); display: flex; align-items: center; justify-content: center; color: #ffffff; font-size: 0.66rem; font-weight: 900; writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 0.08em;">ROJO</div>
+                        <div style="flex: 1; border-radius: 4px; background: linear-gradient(180deg, #ea580c 0%, #fb923c 100%); display: flex; align-items: center; justify-content: center; color: #ffffff; font-size: 0.66rem; font-weight: 900; writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 0.08em;">NARANJA</div>
+                        <div style="flex: 1; border-radius: 4px 4px 8px 8px; background: linear-gradient(180deg, #eab308 0%, #fde047 100%); display: flex; align-items: center; justify-content: center; color: #713f12; font-size: 0.64rem; font-weight: 900; writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 0.06em;">AMARILLO</div>
+                    </div>
+                    <div style="width: 52px; height: 52px; margin-top: -10px; border-radius: 50%; border: 3px solid #334155; background: radial-gradient(circle at 35% 35%, #fef08a, #eab308 75%); box-shadow: 0 3px 8px rgba(0,0,0,0.16); display: flex; align-items: center; justify-content: center; font-size: 1.2rem;">🌡️</div>
+                </div>
+
+                <!-- 3 RENGLONES ALINEADOS (ROJO ARRIBA -> NARANJA -> AMARILLO ABAJO) -->
+                <div style="display: flex; flex-direction: column; gap: 0.85rem; min-width: 0;">
+                    ${renderZona(
+                        'rojo',
+                        '🔴 Rojo — Punto de no retorno',
+                        'Momento crítico donde puedo herir a otras personas o a mí mismo/a, y ya no me puedo calmar.',
+                        '#fef2f2', '#ef4444', '#b91c1c', '#dc2626',
+                        'Ej: Alejarme de inmediato, no discutir, aplicar frío en el rostro, llamar a mi red de apoyo...',
+                        '🛡️',
+                        rojo
+                    )}
+                    ${renderZona(
+                        'naranja',
+                        '🟠 Naranja — Signos secundarios (Alerta)',
+                        'Señales que ya pueden manifestarse hacia otros o se vuelven difíciles de gestionar.',
+                        '#fff7ed', '#f97316', '#c2410c', '#ea580c',
+                        'Ej: Pedir un tiempo fuera de 15 min, respirar 4-7-8, cambiar de lugar antes de explotar...',
+                        '✋',
+                        naranja
+                    )}
+                    ${renderZona(
+                        'amarillo',
+                        '🟡 Amarillo — Signos primarios (Manejable)',
+                        'Señales tempranas de la emoción; todavía es fácil notarla y regularla a tiempo.',
+                        '#fefce8', '#eab308', '#a16207', '#ca8a04',
+                        'Ej: Nombrar lo que siento, tomar agua, hacer una pausa breve, expresar mi límite con calma...',
+                        '🌿',
+                        amarillo
+                    )}
+                </div>
+            </div>
+
+            <!-- NOTA FINAL -->
+            <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 0.9rem 1rem; break-inside: avoid;">
+                <label style="font-weight: 800; font-size: 0.85rem; color: #334155; display: block; margin-bottom: 0.3rem;">📝 Notas adicionales o acuerdos terapéuticos (opcional):</label>
+                <textarea id="te-nota-final" rows="2" oninput="triggerRecursoAutoSave()" placeholder="Personas de apoyo, acuerdos de tiempo fuera o reflexiones..." style="width: 100%; padding: 0.55rem; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.85rem; font-family: inherit; background: #ffffff;">${escapeHtml(c.nota_final || '')}</textarea>
+            </div>
+        </div>`;
+    }
+
+    window.teSetEmocion = function(em) {
+        const current = gatherCurrentPizarraPayload('termometro_emocional');
+        current.emocion = em;
+        if (window.activeRecursoPizarra) {
+            window.activeRecursoPizarra.contenido = current;
+        }
+        const container = document.getElementById('recurso-pizarra-dynamic-content');
+        if (container) {
+            container.innerHTML = getTermometroEmocionalHTML(current);
+        }
+        triggerRecursoAutoSave();
+    };
+
+    window.teAddSigno = function(nivel) {
+        const list = document.getElementById(`te-signos-${nivel}`);
+        if (!list) return;
+        list.insertAdjacentHTML('beforeend', renderTeSignoRow(nivel, ''));
+        triggerRecursoAutoSave();
+    };
+
+    window.teRemoveSigno = function(btn) {
+        const row = btn.closest('.te-signo-row');
+        const list = row ? row.parentElement : null;
+        if (row && list) {
+            if (list.querySelectorAll('.te-signo-row').length > 1) {
+                row.remove();
+            } else {
+                const inp = row.querySelector('.te-signo-input');
+                if (inp) inp.value = '';
+            }
+            triggerRecursoAutoSave();
+        }
+    };
+
     // =========================================================================
     // 5. AUTOGUARDADO INTELIGENTE Y SINCRONIZACIÓN EN VIVO
     // =========================================================================
@@ -2234,6 +2395,28 @@
                     opcion_elegida: root?.dataset.opcion ?? prev.opcion_elegida ?? '',
                     que_hara_opcion: document.getElementById('fd-que-hara-opcion')?.value ?? prev.que_hara_opcion ?? '',
                     nota_final: document.getElementById('fd-nota-final')?.value ?? prev.nota_final ?? ''
+                };
+            }
+            case 'termometro_emocional': {
+                const root = document.getElementById('te-board-root');
+                const prev = (window.activeRecursoPizarra && window.activeRecursoPizarra.contenido) || {};
+                const getSignos = (nv) => Array.from(document.querySelectorAll(`#te-signos-${nv} .te-signo-input`)).map(i => i.value || '');
+                return {
+                    emocion: root?.dataset.emocion || prev.emocion || 'Ira / Rabia',
+                    emocion_personalizada: document.getElementById('te-emocion-custom')?.value ?? prev.emocion_personalizada ?? '',
+                    rojo: {
+                        signos: getSignos('rojo'),
+                        que_hacer: document.getElementById('te-hacer-rojo')?.value || ''
+                    },
+                    naranja: {
+                        signos: getSignos('naranja'),
+                        que_hacer: document.getElementById('te-hacer-naranja')?.value || ''
+                    },
+                    amarillo: {
+                        signos: getSignos('amarillo'),
+                        que_hacer: document.getElementById('te-hacer-amarillo')?.value || ''
+                    },
+                    nota_final: document.getElementById('te-nota-final')?.value || ''
                 };
             }
             default:

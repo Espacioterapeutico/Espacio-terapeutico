@@ -304,6 +304,34 @@ RECURSOS_CATALOGO = [
             "que_hara_opcion": "",
             "nota_final": ""
         }
+    },
+    {
+        "id": "termometro_emocional",
+        "titulo": "Termómetro Emocional",
+        "subtitulo": "Mapa visual de intensidad emocional: señales primarias, secundarias y punto de no retorno.",
+        "descripcion": "Selecciona una emoción y registra sus síntomas, activaciones conductuales y estrategias de manejo desde la zona amarilla (manejable), pasando por naranja (alerta), hasta rojo (punto de no retorno).",
+        "icono": "🌡️",
+        "categoria": "Regulación Emocional",
+        "tiempo_estimado": "10-15 min",
+        "color": "#ea580c",
+        "color_bg": "#ffedd5",
+        "default_content": {
+            "emocion": "Ira / Rabia",
+            "emocion_personalizada": "",
+            "rojo": {
+                "signos": [""],
+                "que_hacer": ""
+            },
+            "naranja": {
+                "signos": [""],
+                "que_hacer": ""
+            },
+            "amarillo": {
+                "signos": [""],
+                "que_hacer": ""
+            },
+            "nota_final": ""
+        }
     }
 ]
 
@@ -1653,6 +1681,46 @@ def _generate_word_file(recurso_id):
             doc.add_paragraph()
             p_nf = doc.add_paragraph()
             p_nf.add_run("Reflexión o compromiso final:\n").bold = True
+            p_nf.add_run(nota_f)
+
+    elif rtype == 'termometro_emocional':
+        emocion_sel = content.get('emocion', '')
+        if emocion_sel == 'Otra':
+            emocion_lbl = content.get('emocion_personalizada') or 'Emoción personalizada'
+        else:
+            emocion_lbl = emocion_sel or 'Sin seleccionar'
+
+        p_em = doc.add_paragraph()
+        p_em.add_run("Emoción trabajada: ").bold = True
+        p_em.add_run(emocion_lbl)
+        doc.add_paragraph()
+
+        niveles_te = [
+            ("🔴 ZONA ROJA — Punto de no retorno (puedo herir a otros o a mí mismo/a y no logro calmarme)", content.get('rojo', {})),
+            ("🟠 ZONA NARANJA — Signos secundarios (se manifiestan hacia otros o son difíciles de gestionar)", content.get('naranja', {})),
+            ("🟡 ZONA AMARILLA — Signos primarios (señales iniciales, fácilmente manejables)", content.get('amarillo', {}))
+        ]
+        for titulo_nv, nv_data in niveles_te:
+            if not isinstance(nv_data, dict):
+                nv_data = {}
+            p_nv = doc.add_paragraph()
+            p_nv.add_run(titulo_nv + "\n").bold = True
+            signos = [s.strip() for s in (nv_data.get('signos') or []) if isinstance(s, str) and s.strip()]
+            if signos:
+                p_nv.add_run("Síntomas / activaciones conductuales:\n").italic = True
+                for s in signos:
+                    p_nv.add_run(f"  • {s}\n")
+            else:
+                p_nv.add_run("  Sin signos registrados.\n")
+            que_hacer = (nv_data.get('que_hacer') or '').strip()
+            p_nv.add_run("¿Qué puedo hacer en este nivel?: ").bold = True
+            p_nv.add_run(que_hacer if que_hacer else "Sin definir.")
+            doc.add_paragraph()
+
+        nota_f = content.get('nota_final', '')
+        if nota_f:
+            p_nf = doc.add_paragraph()
+            p_nf.add_run("Notas adicionales / Acuerdos:\n").bold = True
             p_nf.add_run(nota_f)
 
     # Guardar en memoria y enviar
