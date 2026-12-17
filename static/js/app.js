@@ -15129,8 +15129,11 @@ async function updateSessionPatientQuickInfo(patientId) {
         const residenciaActualText = `Residencia actual: ${formatPatientLocation(p)}`;
         
         quickInfoDiv.innerHTML = `
-            <div style="font-weight: 600; color: var(--primary-color); margin-bottom: 0.35rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.25rem; font-size: 0.9rem;">
-                Nota de Referencia Terapéutica
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-weight: 600; color: var(--primary-color); margin-bottom: 0.35rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.3rem; font-size: 0.9rem;">
+                <span>Datos personales</span>
+                <button type="button" onclick="openSummaryModal(${patientId})" style="background: rgba(169, 89, 147, 0.1); color: var(--primary-color); border: 1px solid rgba(169, 89, 147, 0.35); border-radius: 7px; padding: 0.22rem 0.6rem; font-size: 0.78rem; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 0.3rem;">
+                    📋 Ver ficha completa
+                </button>
             </div>
             <p style="margin: 0 0 0.5rem 0; color: var(--text-color); font-size: 0.85rem; line-height: 1.45;">
                 <strong>Edad:</strong> ${p.edad || 'N/A'} años. &nbsp;|&nbsp; 
