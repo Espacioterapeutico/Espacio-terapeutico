@@ -67,6 +67,7 @@ app = Flask(
     static_folder=get_resource_path('static'),
     template_folder=get_resource_path('templates')
 )
+app.config['TEMPLATES_AUTO_RELOAD'] = True
 app.secret_key = os.environ.get('SECRET_KEY', 'espacio_terapeutico_secret_key_2026_prod_fixed')
 IS_PA = os.path.exists('/home/Espacioterapeutico') or 'PYTHONANYWHERE_SITE' in os.environ
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
