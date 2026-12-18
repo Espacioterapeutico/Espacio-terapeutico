@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mi-consultorio-v186';
+const CACHE_NAME = 'mi-consultorio-v187';
 const ASSETS_TO_CACHE = [
   '/',
   '/static/css/styles.css',

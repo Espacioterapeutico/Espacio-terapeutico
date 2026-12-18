@@ -3454,7 +3454,7 @@ def extend_prepaid_package(pkg_id):
     row = cursor.fetchone()
     if not row:
         return jsonify({'error': 'Paquete no encontrado.'}), 404
-    if psic_id is not None and row['psicologo_id'] and int(row['psicologo_id']) != int(psic_id):
+    if psic_id is not None and psic_id != -1 and row['psicologo_id'] and int(row['psicologo_id']) != int(psic_id):
         return jsonify({'error': 'No autorizado.'}), 403
 
     action = str(data.get('action') or 'extend').strip().lower()

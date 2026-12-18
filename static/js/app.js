@@ -44734,22 +44734,73 @@ function setPaqueteVencimientoPreset(days) {
     el.value = d.toISOString().split('T')[0];
 }
 
-async function promptExtendPrepaidPackage(pkgId, currentExp = '') {
-    const suggested = (() => {
+function promptExtendPrepaidPackage(pkgId, currentExp = '') {
+    const modal = document.getElementById('modal-extend-prepaid-package');
+    const idEl = document.getElementById('ext-pkg-id');
+    const dateEl = document.getElementById('ext-pkg-date');
+    const errEl = document.getElementById('ext-pkg-error');
+    const saveBtn = document.getElementById('ext-pkg-save-btn');
+    if (!modal || !idEl || !dateEl) return;
+
+    idEl.value = pkgId;
+    const todayStr = new Date().toISOString().split('T')[0];
+    if (currentExp && /^\d{4}-\d{2}-\d{2}$/.test(currentExp)) {
+        dateEl.value = currentExp;
+    } else {
         const d = new Date();
-        d.setDate(d.getDate() + 30);
-        return d.toISOString().split('T')[0];
-    })();
-    const val = prompt(
-        'Ingresa la nueva fecha de vencimiento (YYYY-MM-DD) para reactivar/extender este paquete, o déjalo vacío para quitar el vencimiento:',
-        currentExp && currentExp >= new Date().toISOString().split('T')[0] ? currentExp : suggested
-    );
-    if (val === null) return;
-    const clean = val.trim();
-    if (clean && !/^\d{4}-\d{2}-\d{2}$/.test(clean)) {
-        alert('Formato inválido. Usa YYYY-MM-DD (ejemplo: 2027-02-15) o déjalo vacío.');
+        d.setMonth(d.getMonth() + 1);
+        dateEl.value = d.toISOString().split('T')[0];
+    }
+    if (errEl) {
+        errEl.classList.add('hide');
+        errEl.textContent = '';
+    }
+    if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '💾 Guardar Fecha';
+    }
+    modal.classList.remove('hide');
+    modal.style.display = 'flex';
+}
+
+function closeExtendPrepaidModal() {
+    const modal = document.getElementById('modal-extend-prepaid-package');
+    if (modal) {
+        modal.classList.add('hide');
+        modal.style.display = 'none';
+    }
+}
+
+function setExtendPkgMonths(months) {
+    const dateEl = document.getElementById('ext-pkg-date');
+    if (!dateEl) return;
+    if (!months || months <= 0) {
+        dateEl.value = '';
         return;
     }
+    const base = dateEl.value && /^\d{4}-\d{2}-\d{2}$/.test(dateEl.value)
+        ? new Date(dateEl.value + 'T12:00:00')
+        : new Date();
+    base.setMonth(base.getMonth() + Number(months));
+    dateEl.value = base.toISOString().split('T')[0];
+}
+
+async function submitExtendPrepaidPackage() {
+    const pkgId = document.getElementById('ext-pkg-id')?.value;
+    const clean = (document.getElementById('ext-pkg-date')?.value || '').trim();
+    const errEl = document.getElementById('ext-pkg-error');
+    const saveBtn = document.getElementById('ext-pkg-save-btn');
+    if (!pkgId) return;
+
+    if (errEl) {
+        errEl.classList.add('hide');
+        errEl.textContent = '';
+    }
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        saveBtn.textContent = '⏳ Guardando...';
+    }
+
     try {
         const res = await fetch(`/api/finance/packages/${pkgId}/extend`, {
             method: 'POST',
@@ -44758,15 +44809,28 @@ async function promptExtendPrepaidPackage(pkgId, currentExp = '') {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'No se pudo actualizar el paquete');
+        closeExtendPrepaidModal();
         if (typeof showToast === 'function') showToast('✅ ' + (data.success || 'Paquete actualizado.'), 'success');
         if (typeof loadPrepaidConsultationsTable === 'function') loadPrepaidConsultationsTable();
     } catch (e) {
+        if (errEl) {
+            errEl.textContent = e.message || 'Error al guardar la fecha.';
+            errEl.classList.remove('hide');
+        }
         if (typeof showToast === 'function') showToast(e.message || 'Error al extender paquete.', 'error');
+    } finally {
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            saveBtn.textContent = '💾 Guardar Fecha';
+        }
     }
 }
 
 window.setPaqueteVencimientoPreset = setPaqueteVencimientoPreset;
 window.promptExtendPrepaidPackage = promptExtendPrepaidPackage;
+window.closeExtendPrepaidModal = closeExtendPrepaidModal;
+window.setExtendPkgMonths = setExtendPkgMonths;
+window.submitExtendPrepaidPackage = submitExtendPrepaidPackage;
 
 
 function setQuickPayVencimientoPreset(days) {
