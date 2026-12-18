@@ -2344,6 +2344,18 @@ def calculate_test_scoring(test_code, answers, patient_info=None, db=None):
     elif code in ('PFSF', 'PFSF-37'):
         return process_pfsf_scoring(answers)
 
+    # 55. IIEF-15 (Índice Internacional de Función Eréctil Completo - Rosen et al., 1997)
+    elif code in ('IIEF-15', 'IIEF15', 'IIEF'):
+        return process_iief15_scoring(answers)
+
+    # 56. CSFQ-14 (Cuestionario de Cambios en el Funcionamiento Sexual - Clayton et al., 1997)
+    elif code in ('CSFQ-14', 'CSFQ14', 'CSFQ'):
+        return process_csfq14_scoring(answers)
+
+    # 57. SEAR (Self-Esteem And Relationship Questionnaire - Rejas-Gutiérrez et al., 2005)
+    elif code in ('SEAR', 'SEAR-14'):
+        return process_sear_scoring(answers)
+
     # Fallback genérico
     else:
         try:
@@ -3699,3 +3711,249 @@ def process_pfsf_scoring(answers):
         f"Conclusión Clínica: {criterio}"
     )
     return float(global_score), subscales_dict, classification, interp
+
+
+# =========================================================================
+# 55. IIEF-15 (ÍNDICE INTERNACIONAL DE FUNCIÓN ERÉCTIL — ROSEN ET AL., 1997)
+# =========================================================================
+def process_iief15_scoring(answers):
+    """
+    IIEF-15 (15 ítems, últimas 4 semanas):
+    - Función Eréctil (FE): ítems 1, 2, 3, 4, 5, 15 (1-30). Cortes: 26-30 Normal, 22-25 Leve, 17-21 Leve-Mod, 11-16 Mod, <=10 Grave.
+    - Función Orgásmica (FO): ítems 9, 10 (0-10)
+    - Deseo Sexual (DS): ítems 11, 12 (2-10)
+    - Satisfacción Coital (SC): ítems 6, 7, 8 (0-15)
+    - Satisfacción Global (SG): ítems 13, 14 (2-10)
+    Total: 5-75.
+    """
+    ans_map = _extract_answer_map(answers)
+    fe = sum(ans_map.get(i, 0) for i in (1, 2, 3, 4, 5, 15))
+    fo = sum(ans_map.get(i, 0) for i in (9, 10))
+    ds = sum(ans_map.get(i, 1) for i in (11, 12))
+    sc = sum(ans_map.get(i, 0) for i in (6, 7, 8))
+    sg = sum(ans_map.get(i, 1) for i in (13, 14))
+    total = fe + fo + ds + sc + sg
+
+    if fe >= 26:
+        cls_fe, al_fe = "Sin Disfunción Eréctil (Normal)", "normal"
+    elif fe >= 22:
+        cls_fe, al_fe = "Disfunción Eréctil Leve", "leve"
+    elif fe >= 17:
+        cls_fe, al_fe = "Disfunción Eréctil Leve a Moderada", "moderado"
+    elif fe >= 11:
+        cls_fe, al_fe = "Disfunción Eréctil Moderada", "severo"
+    else:
+        cls_fe, al_fe = "Disfunción Eréctil Grave", "severo"
+
+    def _dom_status(val, max_v):
+        pct = (val / float(max_v)) * 100.0 if max_v else 0
+        if pct >= 75:
+            return "Conservado / Adecuado", "normal"
+        elif pct >= 50:
+            return "Disminución Leve-Moderada", "moderado"
+        return "Compromiso Clínico Significativo", "severo"
+
+    fo_lvl, fo_al = _dom_status(fo, 10)
+    ds_lvl, ds_al = _dom_status(ds, 10)
+    sc_lvl, sc_al = _dom_status(sc, 15)
+    sg_lvl, sg_al = _dom_status(sg, 10)
+
+    subscales_dict = {
+        "Función Eréctil (FE)": {
+            "nombre": "Función Eréctil (Ítems 1–5, 15)",
+            "pd": f"{fe} / 30",
+            "baremo": "26-30 Normal | 22-25 Leve | 17-21 Leve-Mod | 11-16 Mod | <=10 Grave",
+            "nivel": cls_fe,
+            "criterio": "Dominio diagnóstico principal para estadificación de disfunción eréctil.",
+            "alerta": al_fe
+        },
+        "Función Orgásmica (FO)": {
+            "nombre": "Función Orgásmica (Ítems 9–10)",
+            "pd": f"{fo} / 10",
+            "baremo": "Rango 0–10 (mayor = mejor función)",
+            "nivel": fo_lvl,
+            "criterio": "Frecuencia de eyaculación y sensación orgásmica ante estimulación sexual.",
+            "alerta": fo_al
+        },
+        "Deseo Sexual (DS)": {
+            "nombre": "Deseo Sexual (Ítems 11–12)",
+            "pd": f"{ds} / 10",
+            "baremo": "Rango 2–10 (mayor = mayor deseo)",
+            "nivel": ds_lvl,
+            "criterio": "Frecuencia e intensidad del interés y apetito sexual.",
+            "alerta": ds_al
+        },
+        "Satisfacción Coital (SC)": {
+            "nombre": "Satisfacción Coital (Ítems 6–8)",
+            "pd": f"{sc} / 15",
+            "baremo": "Rango 0–15 (mayor = mayor disfrute)",
+            "nivel": sc_lvl,
+            "criterio": "Frecuencia de intentos, satisfacción y disfrute durante las relaciones sexuales.",
+            "alerta": sc_al
+        },
+        "Satisfacción Global (SG)": {
+            "nombre": "Satisfacción Global (Ítems 13–14)",
+            "pd": f"{sg} / 10",
+            "baremo": "Rango 2–10 (mayor = mayor satisfacción)",
+            "nivel": sg_lvl,
+            "criterio": "Satisfacción general con la vida sexual y la relación de pareja.",
+            "alerta": sg_al
+        }
+    }
+
+    interp = (
+        f"INFORME PSICOMÉTRICO IIEF-15 (ÍNDICE INTERNACIONAL DE FUNCIÓN ERÉCTIL — ROSEN ET AL., 1997):\n"
+        f"• Puntuación Total IIEF-15: {total} / 75.\n"
+        f"• Dominio Principal — Función Eréctil: {fe} / 30 → {cls_fe}.\n"
+        f"• Otros Dominios: Orgásmica {fo}/10 | Deseo {ds}/10 | Satisfacción Coital {sc}/15 | Satisfacción Global {sg}/10.\n\n"
+        f"Observación Clínica: Se recomienda correlacionar la severidad eréctil con ansiedad de desempeño, factores vinculares y descarte orgánico/farmacológico."
+    )
+    return float(fe), subscales_dict, cls_fe, interp
+
+
+# =========================================================================
+# 56. CSFQ-14 (CUESTIONARIO DE CAMBIOS EN EL FUNCIONAMIENTO SEXUAL — CLAYTON, 1997)
+# =========================================================================
+def process_csfq14_scoring(answers):
+    """
+    CSFQ-14 (14 ítems, escala 1-5; ítems 10 y 14 inversos -> 6 - val):
+    - Placer: ítem 1 (1-5, corte <= 4)
+    - Deseo / Frecuencia: ítems 2, 3 (2-10, corte <= 8)
+    - Deseo / Interés: ítems 4, 5, 6 (3-15, corte <= 11)
+    - Excitación / Erección: ítems 7, 8, 9 (3-15, corte <= 13)
+    - Orgasmo / Eyaculación: ítems 11, 12, 13 (3-15, corte <= 13)
+    Total (1-14): 14-70. Punto de corte clínico: <= 47 (hombres) / <= 41 (mujeres).
+    """
+    ans_map = _extract_answer_map(answers)
+    rev_items = {10, 14}
+    def val(i):
+        v = ans_map.get(i, 1)
+        return (6 - v) if i in rev_items else v
+
+    placer = val(1)
+    deseo_frec = val(2) + val(3)
+    deseo_int = val(4) + val(5) + val(6)
+    excitacion = val(7) + val(8) + val(9)
+    orgasmo = val(11) + val(12) + val(13)
+    malestar_inv = val(10) + val(14)
+    total = sum(val(i) for i in range(1, 15))
+
+    if total <= 41:
+        classification = "Disfunción Sexual Clínicamente Significativa (Bajo Punto de Corte)"
+    elif total <= 47:
+        classification = "Disfunción Sexual Probable (Bajo Corte Masculino <= 47)"
+    else:
+        classification = "Funcionamiento Sexual Conservado / Normativo"
+
+    dims = [
+        ("Placer", placer, 5, 4, "Satisfacción y disfrute global actual comparado con etapas previas."),
+        ("Deseo / Frecuencia", deseo_frec, 10, 8, "Frecuencia de actividad sexual y deseo de participar en ella."),
+        ("Deseo / Interés", deseo_int, 15, 11, "Fantasías, interés y disfrute por contenidos o pensamientos eróticos."),
+        ("Excitación / Erección", excitacion, 15, 13, "Facilidad para lograr y mantener la excitación física o erección."),
+        ("Orgasmo / Eyaculación", orgasmo, 15, 13, "Capacidad, frecuencia y placer en la fase orgásmica/eyaculatoria.")
+    ]
+
+    subscales_dict = {}
+    affected = []
+    for name, sc, mx, cut, desc in dims:
+        is_low = sc <= cut
+        if is_low:
+            affected.append(f"{name} ({sc}/{mx})")
+        subscales_dict[name] = {
+            "nombre": name,
+            "pd": f"{sc} / {mx}",
+            "baremo": f"Corte clínico <= {cut}",
+            "nivel": "En rango de disfunción" if is_low else "Normativo",
+            "criterio": desc,
+            "alerta": "severo" if sc <= (cut - 2) else ("moderado" if is_low else "normal")
+        }
+
+    subscales_dict["Ausencia de Dolor / Malestar"] = {
+        "nombre": "Ausencia de Dolor o Malestar Físico (Ítems 10, 14 inv.)",
+        "pd": f"{malestar_inv} / 10",
+        "baremo": "Mayor puntaje = menor dolor/molestia",
+        "nivel": "Sin malestar relevante" if malestar_inv >= 8 else "Presencia de malestar físico",
+        "criterio": "Evalúa dolor durante excitación u orgasmo (puntuado de forma inversa).",
+        "alerta": "normal" if malestar_inv >= 8 else "moderado"
+    }
+
+    aff_txt = ", ".join(affected) if affected else "Ninguna dimensión por debajo del punto de corte."
+    interp = (
+        f"INFORME PSICOMÉTRICO CSFQ-14 (CAMBIOS EN EL FUNCIONAMIENTO SEXUAL — CLAYTON ET AL., 1997):\n"
+        f"• Puntuación Total CSFQ-14: {total} / 70 (Corte hombres <= 47 | mujeres <= 41).\n"
+        f"• Clasificación Clínica: {classification}.\n"
+        f"• Dimensiones bajo corte clínico: {aff_txt}\n\n"
+        f"Nota Clínica: Útil para monitorizar evolución terapéutica y diferenciar disfunción primaria de efectos secundarios farmacológicos (p. ej. antidepresivos)."
+    )
+    return float(total), subscales_dict, classification, interp
+
+
+# =========================================================================
+# 57. SEAR (SELF-ESTEEM AND RELATIONSHIP QUESTIONNAIRE — REJAS-GUTIÉRREZ, 2005)
+# =========================================================================
+def process_sear_scoring(answers):
+    """
+    SEAR (14 ítems, escala 1-5; ítems 8 y 11 inversos -> 6 - val):
+    Transformación oficial 0-100: ((suma - min) / (max - min)) * 100
+    - Relación Sexual: ítems 1-8 (8-40)
+    - Confianza: ítems 9-14 (6-30)
+      * Autoestima: ítems 9-12 (4-20)
+      * Relación Global: ítems 13-14 (2-10)
+    - Total SEAR: ítems 1-14 (14-70)
+    """
+    ans_map = _extract_answer_map(answers)
+    rev_items = {8, 11}
+    def val(i):
+        v = ans_map.get(i, 1)
+        return (6 - v) if i in rev_items else v
+
+    def to_100(item_ids):
+        n = len(item_ids)
+        raw = sum(val(i) for i in item_ids)
+        return round(((raw - n) / float(4 * n)) * 100.0, 1), raw, 5 * n
+
+    sr_100, sr_raw, sr_max = to_100(list(range(1, 9)))
+    conf_100, conf_raw, conf_max = to_100(list(range(9, 15)))
+    se_100, se_raw, se_max = to_100(list(range(9, 13)))
+    or_100, or_raw, or_max = to_100(list(range(13, 15)))
+    tot_100, tot_raw, tot_max = to_100(list(range(1, 15)))
+
+    if tot_100 < 50:
+        classification = "Impacto Psicosocial Alto en Autoestima y Relación Sexual"
+    elif tot_100 < 75:
+        classification = "Impacto Psicosocial Moderado (Áreas de Confianza/Desempeño por Fortalecer)"
+    else:
+        classification = "Autoestima y Relación Sexual Preservadas / Saludables"
+
+    def _s_lvl(s100):
+        if s100 < 50:
+            return "Impacto Significativo (< 50)", "severo"
+        elif s100 < 75:
+            return "Nivel Intermedio (50–74)", "moderado"
+        return "Saludable (>= 75)", "normal"
+
+    subscales_dict = {}
+    for label, s100, raw, mx, desc in [
+        ("Relación Sexual (Ítems 1–8)", sr_100, sr_raw, sr_max, "Confianza eréctil, espontaneidad y satisfacción en la relación sexual."),
+        ("Confianza Global (Ítems 9–14)", conf_100, conf_raw, conf_max, "Compuesto de Autoestima personal y satisfacción con la Relación Global."),
+        ("Autoestima (Ítems 9–12)", se_100, se_raw, se_max, "Percepción de valía personal, seguridad y sensación de plenitud."),
+        ("Relación Global (Ítems 13–14)", or_100, or_raw, or_max, "Satisfacción emocional y afectiva general con la pareja.")
+    ]:
+        lvl, al = _s_lvl(s100)
+        subscales_dict[label] = {
+            "nombre": label,
+            "pd": f"{s100} / 100 (PD {raw}/{mx})",
+            "baremo": "Escala 0–100 (mayor = mejor bienestar)",
+            "nivel": lvl,
+            "criterio": desc,
+            "alerta": al
+        }
+
+    interp = (
+        f"INFORME PSICOMÉTRICO SEAR (AUTOESTIMA Y RELACIÓN — REJAS-GUTIÉRREZ ET AL., 2005):\n"
+        f"• Puntuación Total SEAR: {tot_100} / 100 (PD {tot_raw}/{tot_max}).\n"
+        f"• Clasificación Clínica: {classification}.\n"
+        f"• Desglose (0–100): Relación Sexual {sr_100} | Confianza {conf_100} (Autoestima {se_100}, Relación Global {or_100}).\n\n"
+        f"Observación Clínica: Puntuaciones < 50 en Autoestima o Relación Sexual orientan a trabajar creencias de fracaso, ansiedad anticipatoria y comunicación afectivo-sexual en psicoterapia."
+    )
+    return float(tot_100), subscales_dict, classification, interp

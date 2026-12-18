@@ -2651,11 +2651,12 @@ def api_export_test_pdf(assignment_id):
             'SCL-90-R', 'BSI', 'BSI-53', 'BECK-BHS', 'BHS', 'BARSIT', 'SWLS', 'SHIM', 'IIEF-5',
             'FSFI', 'MMSE', 'ATAS', 'CUVINO', 'ABUSO-COERCITIVO', 'VIOLENCIA-ECON', 'BPRS', 'PANSS-POS', 'JUICIO-REALIDAD', 'BSSC', 'LSAS', 'LSAS-SR', 'SPIN',
             'HBI-19', 'HBI', 'SAST', 'SAST-25', 'CAST', 'CUDIT-R', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT-26', 'EAT26', 'BSQ', 'BSQ-34', 'EDE-Q', 'EDEQ',
-            'SDI-2', 'SDI2', 'SDI', 'SAI-E', 'SAIE', 'GRISS-M', 'GRISS-H', 'GRISS', 'IIS', 'WSID', 'PFSF', 'PFSF-37'
+            'SDI-2', 'SDI2', 'SDI', 'SAI-E', 'SAIE', 'GRISS-M', 'GRISS-H', 'GRISS', 'IIS', 'WSID', 'PFSF', 'PFSF-37',
+            'IIEF-15', 'IIEF15', 'IIEF', 'CSFQ-14', 'CSFQ14', 'CSFQ', 'SEAR'
         }
 
         should_recalc = False
-        is_known_baremo = test_code in tests_with_baremo or any(k in test_code for k in ('ADHD', 'TDAH', 'BAARS', 'WURS', 'BDI', 'BAI', 'AQ', 'CAT', 'RAADS', 'MILLON', 'MMPI', 'HOLLAND', 'ZUNG', 'HAM', 'LSAS', 'SPIN', 'HBI', 'SAST', 'CAST', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT', 'BSQ', 'EDE', 'SDI', 'SAI', 'GRISS', 'IIS', 'WSID', 'PFSF'))
+        is_known_baremo = test_code in tests_with_baremo or any(k in test_code for k in ('ADHD', 'TDAH', 'BAARS', 'WURS', 'BDI', 'BAI', 'AQ', 'CAT', 'RAADS', 'MILLON', 'MMPI', 'HOLLAND', 'ZUNG', 'HAM', 'LSAS', 'SPIN', 'HBI', 'SAST', 'CAST', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT', 'BSQ', 'EDE', 'SDI', 'SAI', 'GRISS', 'IIS', 'WSID', 'PFSF', 'IIEF', 'CSFQ', 'SEAR'))
         if respuestas and is_known_baremo:
             if not subescalas or list(subescalas.keys()) == ['Puntuación Total'] or not data.get('clasificacion_resultado') or data.get('clasificacion_resultado') == 'Completado':
                 should_recalc = True
@@ -5517,6 +5518,164 @@ def ensure_sexual_desire_and_satisfaction_tests_definitions(db):
         'Responda cada afirmación pensando en su experiencia durante los últimos 30 días, seleccionando la frecuencia que mejor describa cómo se ha sentido (Nunca a Siempre).',
         pfsf_op, items_pfsf,
         {"escala": "1-6", "transformacion": "0-100", "corte_deseo": 40}
+    )
+
+    # 8. IIEF-15 (Índice Internacional de Función Eréctil Completo — Rosen et al., 1997, 15 ítems)
+    iief_op_0_5_freq = [
+        {"val": 0, "text": "0 - Sin actividad sexual"},
+        {"val": 1, "text": "1 - Casi nunca o nunca"},
+        {"val": 2, "text": "2 - Pocas veces (menos de la mitad)"},
+        {"val": 3, "text": "3 - Algunas veces (alrededor de la mitad)"},
+        {"val": 4, "text": "4 - La mayoría de las veces (más de la mitad)"},
+        {"val": 5, "text": "5 - Casi siempre o siempre"}
+    ]
+    iief_op_0_5_diff = [
+        {"val": 0, "text": "0 - No intenté tener relaciones sexuales"},
+        {"val": 1, "text": "1 - Extremadamente difícil"},
+        {"val": 2, "text": "2 - Muy difícil"},
+        {"val": 3, "text": "3 - Difícil"},
+        {"val": 4, "text": "4 - Ligeramente difícil"},
+        {"val": 5, "text": "5 - Nada difícil"}
+    ]
+    iief_op_0_5_int = [
+        {"val": 0, "text": "0 - Ningún intento"},
+        {"val": 1, "text": "1 - 1 a 2 intentos"},
+        {"val": 2, "text": "2 - 3 a 4 intentos"},
+        {"val": 3, "text": "3 - 5 a 6 intentos"},
+        {"val": 4, "text": "4 - 7 a 10 intentos"},
+        {"val": 5, "text": "5 - 11 o más intentos"}
+    ]
+    iief_op_0_5_enjoy = [
+        {"val": 0, "text": "0 - Sin relaciones sexuales"},
+        {"val": 1, "text": "1 - Nada placenteras"},
+        {"val": 2, "text": "2 - Poco placenteras"},
+        {"val": 3, "text": "3 - Bastante placenteras"},
+        {"val": 4, "text": "4 - Muy placenteras"},
+        {"val": 5, "text": "5 - Extremadamente placenteras"}
+    ]
+    iief_op_1_5_freq = [
+        {"val": 1, "text": "1 - Casi nunca o nunca"},
+        {"val": 2, "text": "2 - Pocas veces (menos de la mitad)"},
+        {"val": 3, "text": "3 - Algunas veces (alrededor de la mitad)"},
+        {"val": 4, "text": "4 - La mayoría de las veces (más de la mitad)"},
+        {"val": 5, "text": "5 - Casi siempre o siempre"}
+    ]
+    iief_op_1_5_nivel = [
+        {"val": 1, "text": "1 - Muy bajo o ninguno"},
+        {"val": 2, "text": "2 - Bajo"},
+        {"val": 3, "text": "3 - Moderado"},
+        {"val": 4, "text": "4 - Alto"},
+        {"val": 5, "text": "5 - Muy alto"}
+    ]
+    iief_op_1_5_sat = [
+        {"val": 1, "text": "1 - Muy insatisfecho"},
+        {"val": 2, "text": "2 - Moderadamente insatisfecho"},
+        {"val": 3, "text": "3 - Ni satisfecho ni insatisfecho"},
+        {"val": 4, "text": "4 - Moderadamente satisfecho"},
+        {"val": 5, "text": "5 - Muy satisfecho"}
+    ]
+    iief_specs = [
+        (1, "Durante las últimas 4 semanas, ¿con qué frecuencia logró una erección durante la actividad sexual?", "Función Eréctil", iief_op_0_5_freq),
+        (2, "Durante las últimas 4 semanas, cuando tuvo erecciones con estimulación sexual, ¿con qué frecuencia fueron lo suficientemente rígidas para la penetración?", "Función Eréctil", iief_op_0_5_freq),
+        (3, "Durante las últimas 4 semanas, al intentar tener relaciones sexuales, ¿con qué frecuencia pudo penetrar a su pareja?", "Función Eréctil", iief_op_0_5_freq),
+        (4, "Durante las últimas 4 semanas, durante las relaciones sexuales, ¿con qué frecuencia pudo mantener la erección después de haber penetrado a su pareja?", "Función Eréctil", iief_op_0_5_freq),
+        (5, "Durante las últimas 4 semanas, durante las relaciones sexuales, ¿qué tan difícil fue mantener la erección hasta el final de la relación?", "Función Eréctil", iief_op_0_5_diff),
+        (6, "Durante las últimas 4 semanas, ¿cuántas veces intentó tener relaciones sexuales?", "Satisfacción Coital", iief_op_0_5_int),
+        (7, "Durante las últimas 4 semanas, cuando intentó tener relaciones sexuales, ¿con qué frecuencia le resultaron satisfactorias?", "Satisfacción Coital", iief_op_0_5_freq),
+        (8, "Durante las últimas 4 semanas, ¿cuánto disfrutó las relaciones sexuales?", "Satisfacción Coital", iief_op_0_5_enjoy),
+        (9, "Durante las últimas 4 semanas, cuando tuvo estimulación o relaciones sexuales, ¿con qué frecuencia eyaculó?", "Función Orgásmica", iief_op_0_5_freq),
+        (10, "Durante las últimas 4 semanas, cuando tuvo estimulación o relaciones sexuales, ¿con qué frecuencia tuvo sensación de orgasmo o clímax (con o sin eyaculación)?", "Función Orgásmica", iief_op_0_5_freq),
+        (11, "Durante las últimas 4 semanas, ¿con qué frecuencia sintió deseo sexual?", "Deseo Sexual", iief_op_1_5_freq),
+        (12, "Durante las últimas 4 semanas, ¿cómo calificaría su nivel de deseo sexual?", "Deseo Sexual", iief_op_1_5_nivel),
+        (13, "Durante las últimas 4 semanas, ¿qué tan satisfecho estuvo con su vida sexual en general?", "Satisfacción Global", iief_op_1_5_sat),
+        (14, "Durante las últimas 4 semanas, ¿qué tan satisfecho estuvo con la relación sexual con su pareja?", "Satisfacción Global", iief_op_1_5_sat),
+        (15, "Durante las últimas 4 semanas, ¿cómo calificaría su confianza para lograr y mantener una erección?", "Función Eréctil", iief_op_1_5_nivel)
+    ]
+    items_iief = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub, "tipo": "opcion", "opciones": ops} for n, t, sub, ops in iief_specs]
+    upsert_test(
+        'IIEF-15',
+        'IIEF-15 — Índice Internacional de Función Eréctil (Rosen et al., 1997)',
+        'IIEF-15',
+        'Sexología y Salud Sexual',
+        'Versión completa estándar de oro (15 ítems) para la evaluación multidimensional de la disfunción eréctil en las últimas 4 semanas: Función Eréctil, Función Orgásmica, Deseo Sexual, Satisfacción Coital y Satisfacción Global.',
+        'Responda cada pregunta pensando en su experiencia sexual durante las últimas 4 semanas. Seleccione la opción que mejor describa su situación.',
+        iief_op_0_5_freq, items_iief,
+        {"dominios": ["Función Eréctil", "Función Orgásmica", "Deseo Sexual", "Satisfacción Coital", "Satisfacción Global"]}
+    )
+
+    # 9. CSFQ-14 (Cuestionario de Cambios en el Funcionamiento Sexual — Clayton et al., 1997, 14 ítems)
+    csfq_op_std = [
+        {"val": 1, "text": "1 - Nunca / Ninguno / Nada"},
+        {"val": 2, "text": "2 - Rara vez / Poco"},
+        {"val": 3, "text": "3 - A veces / Moderado"},
+        {"val": 4, "text": "4 - A menudo / Mucho"},
+        {"val": 5, "text": "5 - Todos los días / Siempre / Muchísimo"}
+    ]
+    csfq_specs = [
+        (1, "En comparación con los momentos más placenteros de su vida, ¿qué tan placentera es su vida sexual actual?", "Placer", False),
+        (2, "¿Con qué frecuencia participa actualmente en actividades sexuales (relaciones sexuales, masturbación o juegos eróticos)?", "Deseo / Frecuencia", False),
+        (3, "¿Con qué frecuencia desea tener relaciones o actividad sexual?", "Deseo / Frecuencia", False),
+        (4, "¿Con qué frecuencia tiene pensamientos o fantasías sobre el sexo?", "Deseo / Interés", False),
+        (5, "¿Cuánto disfruta leyendo libros, viendo películas, revistas o contenidos de tema erótico?", "Deseo / Interés", False),
+        (6, "¿Cuánto placer o alegría obtiene al pensar en el sexo?", "Deseo / Interés", False),
+        (7, "¿Con qué frecuencia logra una erección o excitación física adecuada durante la actividad sexual?", "Excitación / Erección", False),
+        (8, "¿Logra excitarse o alcanzar una erección con facilidad cuando lo desea?", "Excitación / Erección", False),
+        (9, "¿Es capaz de mantener la erección o la excitación física durante toda la relación sexual?", "Excitación / Erección", False),
+        (10, "¿Con qué frecuencia experimenta erecciones prolongadas dolorosas o malestar físico durante la excitación? (Ítem inverso)", "Malestar / Dificultad", True),
+        (11, "¿Con qué frecuencia alcanza el orgasmo o la eyaculación durante la actividad sexual?", "Orgasmo / Eyaculación", False),
+        (12, "¿Es capaz de eyacular o alcanzar el orgasmo cuando lo desea?", "Orgasmo / Eyaculación", False),
+        (13, "¿Cuánto placer o satisfacción experimenta al alcanzar el orgasmo?", "Orgasmo / Eyaculación", False),
+        (14, "¿Con qué frecuencia experimenta dolor o molestia durante el orgasmo o la eyaculación? (Ítem inverso)", "Malestar / Dificultad", True)
+    ]
+    items_csfq = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub, "reverse": rev} for n, t, sub, rev in csfq_specs]
+    upsert_test(
+        'CSFQ-14',
+        'CSFQ-14 — Cuestionario de Cambios en el Funcionamiento Sexual (Clayton et al., 1997)',
+        'CSFQ-14',
+        'Sexología y Salud Sexual',
+        'Instrumento clínico validado de 14 ítems especialmente útil para evaluar disfunción sexual y cambios asociados a psicofármacos (ISRS) o factores psicológicos en 5 fases: Placer, Deseo/Frecuencia, Deseo/Interés, Excitación/Erección y Orgasmo.',
+        'Seleccione la opción de 1 a 5 que mejor refleje su funcionamiento sexual actual en cada aspecto.',
+        csfq_op_std, items_csfq,
+        {"escala": "1-5", "corte_total_hombre": 47, "corte_total_mujer": 41}
+    )
+
+    # 10. SEAR (Self-Esteem And Relationship Questionnaire — Cappelleri / Rejas-Gutiérrez et al., 2005, 14 ítems)
+    sear_op = [
+        {"val": 1, "text": "1 - Casi nunca o nunca"},
+        {"val": 2, "text": "2 - Pocas veces (menos de la mitad)"},
+        {"val": 3, "text": "3 - Algunas veces (alrededor de la mitad)"},
+        {"val": 4, "text": "4 - La mayoría de las veces (más de la mitad)"},
+        {"val": 5, "text": "5 - Casi siempre o siempre"}
+    ]
+    sear_specs = [
+        # Relación Sexual (1-8; ítem 8 inverso)
+        (1, "Me sentí relajado respecto a iniciar una relación sexual con mi pareja.", "Relación Sexual", False),
+        (2, "Me sentí seguro de que durante la relación sexual mi erección duraría lo suficiente.", "Relación Sexual", False),
+        (3, "Estuve satisfecho con mi desempeño sexual.", "Relación Sexual", False),
+        (4, "Sentí que el sexo pudo ser espontáneo.", "Relación Sexual", False),
+        (5, "Tuve ganas de iniciar relaciones sexuales con mi pareja.", "Relación Sexual", False),
+        (6, "Me sentí seguro acerca de poder lograr una erección cuando lo deseara.", "Relación Sexual", False),
+        (7, "Me sentí satisfecho con la calidad de mis relaciones sexuales.", "Relación Sexual", False),
+        (8, "Sentí que mi pareja estaba insatisfecha con nuestra vida sexual. (Ítem inverso)", "Relación Sexual", True),
+        # Confianza -> Autoestima (9-12; ítem 11 inverso)
+        (9, "Tuve buena autoestima en general.", "Autoestima", False),
+        (10, "Me sentí como un hombre completo y seguro de mí mismo.", "Autoestima", False),
+        (11, "Me incliné a sentir que era un fracaso. (Ítem inverso)", "Autoestima", True),
+        (12, "Me sentí confiado y seguro conmigo mismo en mi vida diaria.", "Autoestima", False),
+        # Confianza -> Relación Global (13-14)
+        (13, "Mi pareja estuvo feliz con nuestra relación en general.", "Relación Global", False),
+        (14, "Estuve satisfecho con nuestra relación de pareja en general.", "Relación Global", False)
+    ]
+    items_sear = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub, "reverse": rev} for n, t, sub, rev in sear_specs]
+    upsert_test(
+        'SEAR',
+        'SEAR — Cuestionario de Autoestima y Relación (Rejas-Gutiérrez et al., 2005)',
+        'SEAR',
+        'Sexología y Salud Sexual',
+        'Cuestionario psicométrico de 14 ítems diseñado específicamente para evaluar el impacto psicosocial de la disfunción eréctil en escalas estandarizadas (0-100): Relación Sexual, Confianza (Autoestima y Relación Global) y Puntuación Total.',
+        'Responda cada afirmación pensando en las últimas 4 semanas, indicando con qué frecuencia se sintió de esa manera.',
+        sear_op, items_sear,
+        {"escala": "1-5", "transformacion": "0-100", "inversos": [8, 11]}
     )
 
     db.commit()
