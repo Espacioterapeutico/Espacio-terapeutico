@@ -149,7 +149,8 @@
 
   <div class="et-tb-actions">
     <!-- 1. Google Play Store -->
-    <a href="https://play.google.com/store/apps/details?id=net.espacioterapeutico.app"
+    <a id="et-tb-play-btn"
+       href="https://play.google.com/store/apps/details?id=net.espacioterapeutico.app"
        target="_blank" rel="noopener noreferrer"
        class="et-tb-icon-btn"
        title="Descargar en Google Play (Versión Prueba)"
@@ -163,7 +164,8 @@
     </a>
 
     <!-- 2. Descargar / Instalar Acceso Directo (PWA) -->
-    <button type="button"
+    <button id="et-tb-pwa-btn"
+            type="button"
             class="et-tb-icon-btn"
             onclick="triggerEtShortcutInstall()"
             title="Instalar Acceso Directo en tu teléfono"
@@ -209,9 +211,32 @@
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function() {});
   }
   window._etDeferredInstallPrompt = null;
+
+  function hideEtInstallButtons() {
+    var playBtn = document.getElementById('et-tb-play-btn');
+    var pwaBtn = document.getElementById('et-tb-pwa-btn');
+    if (playBtn) playBtn.style.display = 'none';
+    if (pwaBtn) pwaBtn.style.display = 'none';
+  }
+
+  // Ocultar botones de descarga si ya está dentro de la app instalada (PWA / Google Play TWA)
+  var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
+    || window.navigator.standalone === true
+    || (document.referrer && document.referrer.indexOf('android-app://') === 0);
+  if (isStandalone) {
+    hideEtInstallButtons();
+  } else if (typeof navigator.getInstalledRelatedApps === 'function') {
+    navigator.getInstalledRelatedApps().then(function(apps) {
+      if (apps && apps.length > 0) hideEtInstallButtons();
+    }).catch(function() {});
+  }
+
   window.addEventListener('beforeinstallprompt', function(e) {
     e.preventDefault();
     window._etDeferredInstallPrompt = e;
+  });
+  window.addEventListener('appinstalled', function() {
+    hideEtInstallButtons();
   });
 
   window.closeEtPwaPopover = function() {
