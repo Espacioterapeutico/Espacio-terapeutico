@@ -4,7 +4,7 @@
   "description": "Espacio terapéutico y gestión clínica para profesionales de la psicología y sus consultantes.",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#2c152e",
   "theme_color": "#7e22ce",
   "scope": "/",

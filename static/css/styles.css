@@ -4036,5 +4036,155 @@ body.is-patient .main-content {
     .summary-modal-footer #summary-delete-btn { order: 4; }
 }
 
+/* =========================================================================
+   ADAPTACIÓN MÓVIL DE TABLAS DE FINANZAS (TARJETAS VERTICALES SIN SCROLL X)
+   ========================================================================= */
+@media (max-width: 768px) {
+    #fin-card-cobros .table-container,
+    #fin-card-prepagadas .table-container,
+    #fin-card-verificaciones .table-container,
+    #fin-card-ingresos .table-container {
+        overflow-x: visible !important;
+        max-height: none !important;
+    }
+
+    #fin-card-cobros table,
+    #fin-card-prepagadas table,
+    #fin-card-verificaciones table,
+    #fin-card-ingresos table {
+        display: block !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        border-collapse: separate !important;
+    }
+
+    #fin-card-cobros thead,
+    #fin-card-prepagadas thead,
+    #fin-card-verificaciones thead,
+    #fin-card-ingresos thead {
+        display: none !important;
+    }
+
+    #fin-card-cobros tbody,
+    #fin-card-prepagadas tbody,
+    #fin-card-verificaciones tbody,
+    #fin-card-ingresos tbody {
+        display: block !important;
+        width: 100% !important;
+    }
+
+    #fin-card-cobros tbody tr,
+    #fin-card-prepagadas tbody tr,
+    #fin-card-verificaciones tbody tr,
+    #fin-card-ingresos tbody tr {
+        display: block !important;
+        width: 100% !important;
+        background: #ffffff;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 0.75rem 0.85rem;
+        margin-bottom: 0.8rem;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+        box-sizing: border-box;
+    }
+
+    #fin-card-cobros tbody td,
+    #fin-card-prepagadas tbody td,
+    #fin-card-verificaciones tbody td,
+    #fin-card-ingresos tbody td {
+        display: flex !important;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.35rem;
+        width: 100% !important;
+        padding: 0.4rem 0 !important;
+        border: none !important;
+        border-bottom: 1px dashed #f1f5f9 !important;
+        text-align: left !important;
+        white-space: normal !important;
+        word-break: break-word;
+        box-sizing: border-box;
+    }
+
+    #fin-card-cobros tbody td:last-child,
+    #fin-card-prepagadas tbody td:last-child,
+    #fin-card-verificaciones tbody td:last-child,
+    #fin-card-ingresos tbody td:last-child {
+        border-bottom: none !important;
+        padding-top: 0.6rem !important;
+        justify-content: flex-start !important;
+    }
+
+    /* Etiquetas claras en Cuentas por Cobrar */
+    #fin-card-cobros tbody td:nth-child(1) {
+        font-size: 0.96rem;
+        font-weight: 800;
+        color: #1e293b;
+        justify-content: flex-start !important;
+    }
+    #fin-card-cobros tbody td:nth-child(2)::before { content: "Fecha / Cita:"; font-weight: 700; color: #64748b; font-size: 0.78rem; }
+    #fin-card-cobros tbody td:nth-child(3)::before { content: "Modalidad:"; font-weight: 700; color: #64748b; font-size: 0.78rem; }
+    #fin-card-cobros tbody td:nth-child(4)::before { content: "Estatus:"; font-weight: 700; color: #64748b; font-size: 0.78rem; }
+    #fin-card-cobros tbody td:nth-child(5)::before { content: "Monto Pendiente:"; font-weight: 700; color: #64748b; font-size: 0.78rem; }
+
+    /* Etiquetas claras en Consultas Prepagadas */
+    #fin-card-prepagadas tbody td:nth-child(1) {
+        display: block !important;
+        font-size: 0.95rem;
+        padding-bottom: 0.5rem !important;
+    }
+    #fin-card-prepagadas tbody td:nth-child(2)::before {
+        content: "Consultas disponibles:";
+        font-weight: 700;
+        color: #64748b;
+        font-size: 0.8rem;
+    }
+    #fin-card-prepagadas tbody td:nth-child(3) {
+        display: block !important;
+    }
+    #fin-card-prepagadas tbody td:nth-child(3)::before {
+        content: "Detalle del paquete:";
+        display: block;
+        font-weight: 700;
+        color: #64748b;
+        font-size: 0.76rem;
+        margin-bottom: 0.3rem;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+    }
+    #fin-card-prepagadas tbody td:nth-child(4) > div {
+        width: 100%;
+        justify-content: flex-start !important;
+    }
+
+    /* Buscador de prepagadas al 100% en móvil */
+    #prepagadas-search-input {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    /* Si hay celda vacía (colspan mensaje "No hay registros") */
+    #fin-card-cobros tbody td[colspan],
+    #fin-card-prepagadas tbody td[colspan],
+    #fin-card-verificaciones tbody td[colspan],
+    #fin-card-ingresos tbody td[colspan] {
+        display: block !important;
+        text-align: center !important;
+    }
+    #fin-card-cobros tbody td[colspan]::before,
+    #fin-card-prepagadas tbody td[colspan]::before {
+        content: none !important;
+    }
+}
+
+/* Soporte cómodo para orientación horizontal (landscape) en teléfonos */
+@media (max-height: 520px) and (orientation: landscape) {
+    .modal-content {
+        max-height: 92vh !important;
+        overflow-y: auto !important;
+    }
+}
+
 
 
