@@ -692,7 +692,7 @@ def admin_message_templates_render():
         import secrets
         token_conf = (appt.get('token_confirmacion') or '').strip()
         if not token_conf:
-            token_conf = secrets.token_urlsafe(16)
+            token_conf = secrets.token_hex(16)
             try:
                 cursor.execute("UPDATE agenda_finanzas SET token_confirmacion = ? WHERE id = ?", (token_conf, appt['id']))
                 db.commit()
@@ -1333,7 +1333,7 @@ def _execute_whatsapp_reminders_inner(db=None):
             import secrets
             token_conf = cita.get('token_confirmacion')
             if not token_conf:
-                token_conf = secrets.token_urlsafe(16)
+                token_conf = secrets.token_hex(16)
                 try:
                     cursor.execute("UPDATE agenda_finanzas SET token_confirmacion = ? WHERE id = ?", (token_conf, cita['id']))
                     db.commit()
@@ -1979,7 +1979,7 @@ def send_queue_item_now(item_id):
             # Generar token de confirmación si no existe
             token_conf = cita.get('token_confirmacion')
             if not token_conf:
-                token_conf = secrets.token_urlsafe(16)
+                token_conf = secrets.token_hex(16)
                 try:
                     cursor.execute("UPDATE agenda_finanzas SET token_confirmacion = ? WHERE id = ?", (token_conf, appt_id))
                     db.commit()

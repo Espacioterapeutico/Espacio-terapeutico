@@ -2806,7 +2806,7 @@ def get_reprogramar_info(token):
     })
 
 
-@agenda_bp.route('/cita/confirmar/<token>', methods=['GET'])
+@agenda_bp.route('/cita/confirmar/<path:token>', methods=['GET'])
 def vista_confirmar_cita(token):
     db = get_db()
     try:
@@ -2816,18 +2816,43 @@ def vista_confirmar_cita(token):
         pass
     cursor = db.cursor()
     import re, urllib.parse
+
+    # Sanitizar token por si WhatsApp/iOS agregó puntuación, espacios o barra final
+    raw_token = urllib.parse.unquote(str(token or '')).strip()
+    clean_token = raw_token.split('?')[0].split('#')[0].strip().strip('/').rstrip('.,;:!*)]>"\'')
     
-    # 1. Buscar la cita por token en agenda_finanzas
-    cursor.execute("""
+    base_cita_query = """
         SELECT af.*, p.nombres, p.apellidos, p.psicologo_id,
                u.nombres as psic_nombres, u.apellidos as psic_apellidos, u.username as psic_username,
                u.slug as psic_slug, u.whatsapp_publico as psic_whatsapp
         FROM agenda_finanzas af
         JOIN pacientes p ON af.paciente_id = p.id
         LEFT JOIN usuarios u ON u.id = COALESCE(p.psicologo_id, af.creado_por_user_id, 1)
-        WHERE af.token_confirmacion = ?
-    """, (token,))
+    """
+
+    # 1. Buscar la cita por token exacto en agenda_finanzas
+    cursor.execute(base_cita_query + " WHERE af.token_confirmacion = ?", (clean_token,))
     cita = cursor.fetchone()
+
+    # Fallback 1a: búsqueda insensible a mayúsculas/minúsculas (algunos clientes iOS alteran el case)
+    if not cita and clean_token:
+        cursor.execute(base_cita_query + " WHERE LOWER(af.token_confirmacion) = LOWER(?)", (clean_token,))
+        cita = cursor.fetchone()
+
+    # Fallback 1b: si WhatsApp iOS cortó el token viejo en un '_' o '-', buscar coincidencia única por prefijo
+    if not cita and len(clean_token) >= 8:
+        cursor.execute(base_cita_query + " WHERE af.token_confirmacion LIKE ? LIMIT 2", (clean_token + '%',))
+        prefix_matches = cursor.fetchall()
+        if len(prefix_matches) == 1:
+            cita = prefix_matches[0]
+        elif not prefix_matches:
+            # También probar quitando '_' del token (WhatsApp iOS en cursiva elimina los guiones bajos)
+            no_us = clean_token.replace('_', '')
+            if len(no_us) >= 8:
+                cursor.execute(base_cita_query + " WHERE REPLACE(af.token_confirmacion, '_', '') = ? LIMIT 2", (no_us,))
+                us_matches = cursor.fetchall()
+                if len(us_matches) == 1:
+                    cita = us_matches[0]
     if cita:
         cita = dict(cita) if hasattr(cita, 'keys') else dict(zip([col[0] for col in cursor.description], cita))
         estado_pago = str(cita.get('estado_pago') or '').strip()
@@ -2907,8 +2932,8 @@ def vista_confirmar_cita(token):
                u.slug as psic_u_slug, u.username as psic_u_user, u.whatsapp_publico as psic_u_wa
         FROM citas_canceladas_log c
         LEFT JOIN usuarios u ON c.psicologo_id = u.id
-        WHERE c.token_confirmacion = ?
-    """, (token,))
+        WHERE c.token_confirmacion = ? OR LOWER(c.token_confirmacion) = LOWER(?)
+    """, (clean_token, clean_token))
     log_c = cursor.fetchone()
 
     if log_c:
@@ -4147,7 +4172,7 @@ def admin_responder_solicitud_fuera_horario(req_id):
         import secrets
         from datetime import datetime, timedelta
         
-        token_conf = secrets.token_urlsafe(16)
+        token_conf = secrets.token_hex(16)
         is_same_day = (sol['fecha'] == datetime.now().strftime("%Y-%m-%d"))
         confirmada_val = 1 if is_same_day else 0
 
