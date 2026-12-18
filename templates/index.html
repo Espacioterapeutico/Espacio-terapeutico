@@ -11726,61 +11726,110 @@
 
     <!-- MODAL: REGISTRAR NUEVO PSICÓLOGO (SUPERADMIN) -->
     <div id="modal-create-psychologist" class="modal hide">
-        <div class="modal-content modal-lg" style="max-width: 700px; width: 95%; max-height: 90vh; overflow-y: auto;">
+        <div class="modal-content modal-lg" style="max-width: 720px; width: 95%; max-height: 90vh; overflow-y: auto;">
             <div class="modal-header">
-                <h3>🩺 Registrar Nuevo Psicólogo en la Plataforma</h3>
+                <h3>⚡ Registro Express de Psicólogo (SuperAdmin)</h3>
                 <button type="button" class="close-btn" onclick="closeCreatePsychologistModal()">&times;</button>
             </div>
             <div class="modal-body" style="padding: 1.5rem;">
                 <form id="form-create-psychologist" onsubmit="submitCreatePsychologist(event)">
-                    <div class="form-row mb-3" style="display: flex; gap: 1rem;">
-                        <div class="form-group" style="flex: 1;">
+                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1.15rem; font-size: 0.84rem; color: #166534;">
+                        <strong>Modo Express:</strong> Solo necesitas nombre, usuario y clave. La cuenta nace <strong>activa</strong> y con la <strong>guía de configuración inicial</strong> lista. El título y la federación solo se piden después si desean aparecer en el Directorio Público.
+                    </div>
+
+                    <div class="form-row mb-3" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                        <div class="form-group" style="flex: 1; min-width: 200px;">
                             <label for="sa-psic-nombres">Nombres *</label>
-                            <input type="text" id="sa-psic-nombres" required placeholder="Ej. Paulo" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                            <input type="text" id="sa-psic-nombres" required placeholder="Ej. María" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
                         </div>
-                        <div class="form-group" style="flex: 1;">
+                        <div class="form-group" style="flex: 1; min-width: 200px;">
                             <label for="sa-psic-apellidos">Apellidos *</label>
-                            <input type="text" id="sa-psic-apellidos" required placeholder="Ej. Mora" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                            <input type="text" id="sa-psic-apellidos" required placeholder="Ej. Pérez" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
                         </div>
                     </div>
-                    <div class="form-row mb-3" style="display: flex; gap: 1rem;">
-                        <div class="form-group" style="flex: 1;">
+
+                    <div class="form-row mb-3" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                        <div class="form-group" style="flex: 1; min-width: 200px;">
                             <label for="sa-psic-username">Nombre de Usuario *</label>
-                            <input type="text" id="sa-psic-username" required placeholder="Ej. paulomora" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                            <input type="text" id="sa-psic-username" required placeholder="Ej. mariaperez" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
                         </div>
-                        <div class="form-group" style="flex: 1;">
-                            <label for="sa-psic-password">Contraseña *</label>
-                            <input type="password" id="sa-psic-password" required placeholder="Contraseña de acceso" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
-                        </div>
-                    </div>
-                    <div class="form-row mb-3" style="display: flex; gap: 1rem;">
-                        <div class="form-group" style="flex: 1;">
-                            <label for="sa-psic-estudios">Universidad / Estudios *</label>
-                            <input type="text" id="sa-psic-estudios" required placeholder="Ej. Universidad Central" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
-                        </div>
-                        <div class="form-group" style="flex: 1;">
-                            <label for="sa-psic-cedula">Cédula / Documento de Identidad *</label>
-                            <input type="text" id="sa-psic-cedula" required placeholder="Ej. V-12345678" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
-                        </div>
-                        <div class="form-group" style="flex: 1;">
-                            <label for="sa-psic-federacion">Número de Federación/Colegio *</label>
-                            <input type="text" id="sa-psic-federacion" required placeholder="Ej. FPV-12345" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                        <div class="form-group" style="flex: 1; min-width: 200px;">
+                            <label for="sa-psic-password">Contraseña Temporal *</label>
+                            <input type="text" id="sa-psic-password" required placeholder="Ej. Espacio2026*" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
                         </div>
                     </div>
-                    <div class="form-row mb-3" style="display: flex; gap: 1rem;">
-                        <div class="form-group" style="flex: 1;">
-                            <label for="sa-psic-foto-titulo">Adjuntar Foto/PDF del Título *</label>
-                            <input type="file" id="sa-psic-foto-titulo" accept="image/*,.pdf" required style="width: 100%; padding: 0.5rem; font-size: 0.9rem;">
+
+                    <div class="form-group mb-3">
+                        <label for="sa-psic-email">Correo Gmail (Google Play / Contacto — opcional)</label>
+                        <input type="email" id="sa-psic-email" placeholder="Ej. psic.mariaperez@gmail.com" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                    </div>
+
+                    <div class="form-row mb-3" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                        <div class="form-group" style="flex: 1; min-width: 240px;">
+                            <label for="sa-psic-plan" style="font-weight: 700; color: var(--primary-color);">Paquete / Plan a Habilitar *</label>
+                            <select id="sa-psic-plan" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid var(--primary-color); font-weight: 600; background: #fff;">
+                                <option value="basico">🥉 Plan Básico ($5) — Agenda, Autoagenda, WhatsApp y Finanzas</option>
+                                <option value="estandar" selected>🥈 Plan Estándar ($15) — Básico + Historias, Evoluciones, Pizarra y Herramientas</option>
+                                <option value="profesional">🥇 Plan Profesional Full ($25) — Todo + Examen Mental, Tests, Recursos y Talleres/Grupos</option>
+                            </select>
                         </div>
-                        <div class="form-group" style="flex: 1;">
-                            <label for="sa-psic-foto-documento">Adjuntar Foto/PDF Cédula/Identidad *</label>
-                            <input type="file" id="sa-psic-foto-documento" accept="image/*,.pdf" required style="width: 100%; padding: 0.5rem; font-size: 0.9rem;">
+                        <div class="form-group" style="flex: 1; min-width: 200px;">
+                            <label for="sa-psic-dias" style="font-weight: 700; color: #0f766e;">Duración de Acceso *</label>
+                            <select id="sa-psic-dias" style="width: 100%; padding: 0.65rem; border-radius: var(--radius-sm); border: 1.5px solid #0d9488; font-weight: 600; background: #fff;">
+                                <option value="365" selected>🎁 1 Año Gratis — Tester / Fundador (365 días)</option>
+                                <option value="30">🗓️ 1 Mes de Prueba (30 días)</option>
+                                <option value="90">🗓️ 3 Meses (90 días)</option>
+                                <option value="180">🗓️ 6 Meses (180 días)</option>
+                            </select>
                         </div>
                     </div>
+
+                    <details style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem;">
+                        <summary style="cursor: pointer; font-weight: 700; font-size: 0.88rem; color: #475569;">
+                            📄 Datos opcionales (Cédula, Título y Federación — solo para Directorio Público)
+                        </summary>
+                        <div style="margin-top: 1rem;">
+                            <div class="form-row mb-3" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                                <div class="form-group" style="flex: 1; min-width: 180px;">
+                                    <label for="sa-psic-estudios">Universidad / Estudios</label>
+                                    <input type="text" id="sa-psic-estudios" placeholder="Opcional" style="width: 100%; padding: 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                                </div>
+                                <div class="form-group" style="flex: 1; min-width: 180px;">
+                                    <label for="sa-psic-cedula">Cédula / Documento</label>
+                                    <input type="text" id="sa-psic-cedula" placeholder="Opcional" style="width: 100%; padding: 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                                </div>
+                                <div class="form-group" style="flex: 1; min-width: 180px;">
+                                    <label for="sa-psic-federacion">Número de Federación/Colegio</label>
+                                    <input type="text" id="sa-psic-federacion" placeholder="Opcional" style="width: 100%; padding: 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                                </div>
+                            </div>
+                            <div class="form-row" style="display: flex; gap: 1rem; flex-wrap: wrap;">
+                                <div class="form-group" style="flex: 1; min-width: 200px;">
+                                    <label for="sa-psic-foto-titulo">Foto/PDF del Título (opcional)</label>
+                                    <input type="file" id="sa-psic-foto-titulo" accept="image/*,.pdf" style="width: 100%; padding: 0.45rem; font-size: 0.88rem;">
+                                </div>
+                                <div class="form-group" style="flex: 1; min-width: 200px;">
+                                    <label for="sa-psic-foto-documento">Foto/PDF Cédula/Identidad (opcional)</label>
+                                    <input type="file" id="sa-psic-foto-documento" accept="image/*,.pdf" style="width: 100%; padding: 0.45rem; font-size: 0.88rem;">
+                                </div>
+                            </div>
+                        </div>
+                    </details>
+
                     <div id="sa-psic-error" class="alert alert-danger hide mt-2 mb-2" style="color: #991b1b; background-color: #ffeeef; padding: 0.75rem; border-radius: var(--radius-sm);"></div>
-                    <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.5rem;">
+
+                    <div id="sa-psic-success-box" class="hide" style="background: #f0fdf4; border: 1.5px solid #22c55e; border-radius: 10px; padding: 1rem; margin-top: 0.75rem;">
+                        <div style="font-weight: 800; color: #166534; margin-bottom: 0.5rem;">✅ ¡Cuenta creada y activada!</div>
+                        <div id="sa-psic-success-details" style="font-size: 0.88rem; color: #14532d; margin-bottom: 0.75rem; line-height: 1.5;"></div>
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="copyExpressWelcomeMessage()" style="background: #16a34a; border: none; font-weight: 700;">📋 Copiar Mensaje de Bienvenida (WhatsApp)</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="closeCreatePsychologistModal()">Cerrar</button>
+                        </div>
+                    </div>
+
+                    <div id="sa-psic-footer-actions" class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1.25rem;">
                         <button type="button" class="btn btn-secondary" onclick="closeCreatePsychologistModal()">Cancelar</button>
-                        <button type="submit" class="btn btn-primary">Registrar Psicólogo</button>
+                        <button type="submit" id="sa-psic-submit-btn" class="btn btn-primary" style="font-weight: 700;">⚡ Crear Cuenta Express</button>
                     </div>
                 </form>
             </div>

@@ -1907,34 +1907,96 @@ def superadmin_create_psychologist():
     if not check_is_superadmin():
         return jsonify({'error': 'Acceso denegado. Se requieren permisos de superadministrador.'}), 403
         
-    data = request.json
-    nombres = data.get('nombres')
-    apellidos = data.get('apellidos')
-    username = data.get('username')
-    password = data.get('password')
-    estudios = data.get('estudios')
-    cedula = data.get('cedula', '')
-    federacion = data.get('federacion')
-    foto_titulo = data.get('foto_titulo', '')
-    foto_documento = data.get('foto_documento', '')
+    data = request.json or {}
+    nombres = (data.get('nombres') or '').strip()
+    apellidos = (data.get('apellidos') or '').strip()
+    username = (data.get('username') or '').strip()
+    password = data.get('password') or ''
+    email = (data.get('email') or '').strip()
+    estudios = (data.get('estudios') or '').strip()
+    cedula = (data.get('cedula') or '').strip()
+    federacion = (data.get('federacion') or '').strip()
+    foto_titulo = data.get('foto_titulo', '') or ''
+    foto_documento = data.get('foto_documento', '') or ''
+    plan = (data.get('plan') or 'estandar').strip().lower()
+    try:
+        dias_prueba = int(data.get('dias_prueba', 365))
+        if dias_prueba < 1:
+            dias_prueba = 30
+    except (TypeError, ValueError):
+        dias_prueba = 365
     
     if not username or not password or not nombres or not apellidos:
-        return jsonify({'error': 'Todos los campos requeridos deben ser completados.'}), 400
+        return jsonify({'error': 'Nombres, apellidos, usuario y contraseña son obligatorios.'}), 400
         
     db = get_db()
     ensure_usuarios_columns(db)
     cursor = db.cursor()
+    
+    # Asegurar columnas de bloqueos y talleres
+    cursor.execute("PRAGMA table_info(usuarios)")
+    u_cols = [c[1] for c in cursor.fetchall()]
+    for col_name, col_def in [
+        ('bloqueo_registro', 'INTEGER DEFAULT 0'),
+        ('bloqueo_registro_rapido', 'INTEGER DEFAULT 0'),
+        ('bloqueo_evoluciones', 'INTEGER DEFAULT 0'),
+        ('bloqueo_finanzas', 'INTEGER DEFAULT 0'),
+        ('bloqueo_agenda', 'INTEGER DEFAULT 0'),
+        ('bloqueo_mensajes', 'INTEGER DEFAULT 0'),
+        ('bloqueo_pizarra', 'INTEGER DEFAULT 0'),
+        ('bloqueo_herramientas', 'INTEGER DEFAULT 0'),
+        ('bloqueo_confirmaciones', 'INTEGER DEFAULT 0'),
+        ('bloqueo_examen_mental', 'INTEGER DEFAULT 0'),
+        ('bloqueo_tests', 'INTEGER DEFAULT 0'),
+        ('bloqueo_recursos', 'INTEGER DEFAULT 0'),
+        ('bloqueo_talleres', 'INTEGER DEFAULT 1'),
+        ('mostrar_en_directorio', 'INTEGER DEFAULT 0'),
+        ('primer_inicio', 'INTEGER DEFAULT 1'),
+        ('email', 'TEXT'),
+    ]:
+        if col_name not in u_cols:
+            cursor.execute(f"ALTER TABLE usuarios ADD COLUMN {col_name} {col_def}")
     
     cursor.execute("SELECT id FROM usuarios WHERE LOWER(username) = ?", (username.lower(),))
     if cursor.fetchone():
         return jsonify({'error': 'El nombre de usuario ya existe.'}), 400
         
     password_hash = generate_password_hash(password)
+
+    # Mapeo oficial de permisos según paquete seleccionado
+    # Básico: Agenda, Autoagenda, Confirmaciones WhatsApp y Finanzas
+    # Estándar: Básico + Registro, Evoluciones, Pizarra, Herramientas
+    # Profesional Full: Todo + Examen Mental, Tests, Recursos Terapéuticos y Talleres/Grupos
+    if plan == 'basico':
+        locks = {
+            'bloqueo_agenda': 0, 'bloqueo_confirmaciones': 0, 'bloqueo_finanzas': 0, 'bloqueo_mensajes': 0,
+            'bloqueo_registro': 1, 'bloqueo_registro_rapido': 0, 'bloqueo_evoluciones': 1,
+            'bloqueo_pizarra': 1, 'bloqueo_herramientas': 1,
+            'bloqueo_examen_mental': 1, 'bloqueo_tests': 1, 'bloqueo_recursos': 1, 'bloqueo_talleres': 1,
+        }
+        plan_label = 'Plan Básico'
+    elif plan == 'profesional':
+        locks = {
+            'bloqueo_agenda': 0, 'bloqueo_confirmaciones': 0, 'bloqueo_finanzas': 0, 'bloqueo_mensajes': 0,
+            'bloqueo_registro': 0, 'bloqueo_registro_rapido': 0, 'bloqueo_evoluciones': 0,
+            'bloqueo_pizarra': 0, 'bloqueo_herramientas': 0,
+            'bloqueo_examen_mental': 0, 'bloqueo_tests': 0, 'bloqueo_recursos': 0, 'bloqueo_talleres': 0,
+        }
+        plan_label = 'Plan Profesional Full'
+    else:
+        plan = 'estandar'
+        locks = {
+            'bloqueo_agenda': 0, 'bloqueo_confirmaciones': 0, 'bloqueo_finanzas': 0, 'bloqueo_mensajes': 0,
+            'bloqueo_registro': 0, 'bloqueo_registro_rapido': 0, 'bloqueo_evoluciones': 0,
+            'bloqueo_pizarra': 0, 'bloqueo_herramientas': 0,
+            'bloqueo_examen_mental': 1, 'bloqueo_tests': 1, 'bloqueo_recursos': 1, 'bloqueo_talleres': 1,
+        }
+        plan_label = 'Plan Estándar'
     
     try:
         import datetime
         now_dt = datetime.datetime.now()
-        expiry_dt = now_dt + datetime.timedelta(days=30)
+        expiry_dt = now_dt + datetime.timedelta(days=dias_prueba)
         now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
         expiry_str = expiry_dt.strftime("%Y-%m-%d %H:%M:%S")
 
@@ -1945,12 +2007,49 @@ def superadmin_create_psychologist():
             import unicodedata, re
             clean_slug = re.sub(r'[^a-z0-9\.]', '', unicodedata.normalize('NFD', clean_name))
 
+        # Verificación progresiva: solo se habilita en directorio si trae título y federación
+        mostrar_dir = 1 if (foto_titulo and federacion) else 0
+
         cursor.execute("""
-            INSERT INTO usuarios (username, password_hash, nombres, apellidos, cedula, estudios, federacion, foto_titulo, foto_documento, role, activo, fecha_registro, fecha_expiracion_prueba, suscripcion_paga, slug)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'psicologo', 1, ?, ?, 0, ?)
-        """, (username, password_hash, nombres, apellidos, cedula, estudios, federacion, foto_titulo, foto_documento, now_str, expiry_str, clean_slug))
+            INSERT INTO usuarios (
+                username, password_hash, nombres, apellidos, email, email_publico,
+                cedula, estudios, federacion, foto_titulo, foto_documento,
+                role, activo, primer_inicio, mostrar_en_directorio,
+                fecha_registro, fecha_expiracion_prueba, suscripcion_paga, slug,
+                bloqueo_agenda, bloqueo_confirmaciones, bloqueo_finanzas, bloqueo_mensajes,
+                bloqueo_registro, bloqueo_registro_rapido, bloqueo_evoluciones,
+                bloqueo_pizarra, bloqueo_herramientas,
+                bloqueo_examen_mental, bloqueo_tests, bloqueo_recursos, bloqueo_talleres
+            )
+            VALUES (
+                ?, ?, ?, ?, ?, ?,
+                ?, ?, ?, ?, ?,
+                'psicologo', 1, 1, ?,
+                ?, ?, 0, ?,
+                ?, ?, ?, ?,
+                ?, ?, ?,
+                ?, ?,
+                ?, ?, ?, ?
+            )
+        """, (
+            username, password_hash, nombres, apellidos, email, email,
+            cedula, estudios, federacion, foto_titulo, foto_documento,
+            mostrar_dir,
+            now_str, expiry_str, clean_slug,
+            locks['bloqueo_agenda'], locks['bloqueo_confirmaciones'], locks['bloqueo_finanzas'], locks['bloqueo_mensajes'],
+            locks['bloqueo_registro'], locks['bloqueo_registro_rapido'], locks['bloqueo_evoluciones'],
+            locks['bloqueo_pizarra'], locks['bloqueo_herramientas'],
+            locks['bloqueo_examen_mental'], locks['bloqueo_tests'], locks['bloqueo_recursos'], locks['bloqueo_talleres']
+        ))
         db.commit()
-        return jsonify({'success': 'Psicólogo registrado con éxito (Modo Prueba 1 Mes / 30 Días activo).'})
+        return jsonify({
+            'success': f'Psicólogo creado en modo Express ({plan_label} · {dias_prueba} días).',
+            'plan_label': plan_label,
+            'dias_prueba': dias_prueba,
+            'username': username,
+            'slug': clean_slug,
+            'fecha_expiracion': expiry_str[:10]
+        })
     except Exception as e:
         db.rollback()
         return jsonify({'error': f'Error al registrar psicólogo: {str(e)}'}), 500

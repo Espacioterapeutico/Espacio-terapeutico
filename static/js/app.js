@@ -20326,11 +20326,12 @@ function applyPlanPreset(userId, planType) {
     const chkHerr = permRow.querySelector('.chk-bloqueo-herramientas');
     const chkExa = permRow.querySelector('.chk-bloqueo-examen-mental');
     const chkTest = permRow.querySelector('.chk-bloqueo-tests');
+    const chkRec = permRow.querySelector('.chk-bloqueo-recursos');
     const chkTal = permRow.querySelector('.chk-bloqueo-talleres');
 
     if (planType === 'basico') {
         // Plan Básico: Agenda, Confirmaciones y Finanzas habilitados.
-        // Bloquea: Registro, Evoluciones, Pizarra, Herramientas, Examen Mental, Tests, Talleres
+        // Bloquea: Registro, Evoluciones, Pizarra, Herramientas, Examen Mental, Tests, Recursos, Talleres
         if (chkReg) chkReg.checked = true;
         if (chkEvo) chkEvo.checked = true;
         if (chkFin) chkFin.checked = false;
@@ -20340,10 +20341,11 @@ function applyPlanPreset(userId, planType) {
         if (chkHerr) chkHerr.checked = true;
         if (chkExa) chkExa.checked = true;
         if (chkTest) chkTest.checked = true;
+        if (chkRec) chkRec.checked = true;
         if (chkTal) chkTal.checked = true;
     } else if (planType === 'estandar') {
-        // Plan Estándar (Prueba 1er Mes Gratis): Incluye Agenda, Registro, Evoluciones, Finanzas, Pizarra, Herramientas, Confirmaciones.
-        // Bloquea: Examen Mental, Tests y Talleres/Grupos
+        // Plan Estándar: Incluye Agenda, Registro, Evoluciones, Finanzas, Pizarra, Herramientas, Confirmaciones.
+        // Bloquea: Examen Mental, Tests, Recursos Terapéuticos y Talleres/Grupos (Solo Profesional Full)
         if (chkReg) chkReg.checked = false;
         if (chkEvo) chkEvo.checked = false;
         if (chkFin) chkFin.checked = false;
@@ -20353,9 +20355,10 @@ function applyPlanPreset(userId, planType) {
         if (chkHerr) chkHerr.checked = false;
         if (chkExa) chkExa.checked = true;
         if (chkTest) chkTest.checked = true;
+        if (chkRec) chkRec.checked = true;
         if (chkTal) chkTal.checked = true;
     } else if (planType === 'profesional') {
-        // Plan Profesional Full: Acceso total incluyendo Examen Mental, Tests y Talleres/Grupos.
+        // Plan Profesional Full: Acceso total incluyendo Examen Mental, Tests, Recursos Terapéuticos y Talleres/Grupos.
         if (chkReg) chkReg.checked = false;
         if (chkEvo) chkEvo.checked = false;
         if (chkFin) chkFin.checked = false;
@@ -20365,6 +20368,7 @@ function applyPlanPreset(userId, planType) {
         if (chkHerr) chkHerr.checked = false;
         if (chkExa) chkExa.checked = false;
         if (chkTest) chkTest.checked = false;
+        if (chkRec) chkRec.checked = false;
         if (chkTal) chkTal.checked = false;
     }
 }
@@ -22513,12 +22517,21 @@ async function readFileAsBase64(fileInput) {
     });
 }
 
+let _lastExpressCreatedPsych = null;
+
 function openCreatePsychologistModal() {
     const modal = document.getElementById('modal-create-psychologist');
     if (modal) {
         document.getElementById('form-create-psychologist')?.reset();
         const err = document.getElementById('sa-psic-error');
         if (err) err.classList.add('hide');
+        const okBox = document.getElementById('sa-psic-success-box');
+        if (okBox) okBox.classList.add('hide');
+        const footer = document.getElementById('sa-psic-footer-actions');
+        if (footer) footer.style.display = 'flex';
+        const submitBtn = document.getElementById('sa-psic-submit-btn');
+        if (submitBtn) submitBtn.disabled = false;
+        _lastExpressCreatedPsych = null;
         modal.classList.remove('hide');
         modal.style.display = 'flex';
     }
@@ -22532,45 +22545,110 @@ function closeCreatePsychologistModal() {
     }
 }
 
+function copyExpressWelcomeMessage() {
+    if (!_lastExpressCreatedPsych) return;
+    const p = _lastExpressCreatedPsych;
+    const webUrl = window.location.origin;
+    const duracionTexto = Number(p.dias_prueba) >= 360 ? '1 año gratis' : `${p.dias_prueba} días gratis`;
+    const msg =
+`¡Listo, ${p.nombres}! Bienvenido(a) como psicólogo(a) tester de *Espacio Terapéutico* 🙌 Ya habilité tu correo en Google Play y creé tu cuenta con *${duracionTexto}*.
+
+📲 *Paso 1 — Descarga la app (Prueba cerrada Google Play):*
+[PEGAR LINK DE PRUEBA CERRADA DE PLAY STORE]
+(Si usas iPhone o prefieres entrar desde la computadora, puedes abrirla directo aquí: ${webUrl})
+
+🔑 *Paso 2 — Tus datos de acceso:*
+• *Usuario:* ${p.username}
+• *Contraseña temporal:* ${p.password}
+
+✨ *¿Qué va a pasar apenas entres?*
+1. Te va a aparecer una *guía cortita de configuración inicial* que en 2 minutos te ayuda a acomodar tu perfil, tus horarios y activar tu enlace de autoagenda.
+2. Tu cuenta ya tiene habilitado el *${p.plan_label} gratis por ${duracionTexto}* (hasta ${p.fecha_expiracion}).
+3. Para usar tu agenda privada *no necesitas subir título ni documentos*. Eso solo te lo pedirá más adelante si algún día decides activar tu perfil público en el Directorio de Psicólogos.
+
+Cualquier detalle que veas raro, duda o sugerencia, escríbeme directo por aquí. ¡En unos días te escribo a ver qué tal te fue configurando tu horario! 😊`;
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msg).then(() => {
+            alert('Mensaje de bienvenida copiado al portapapeles. ¡Listo para pegar en WhatsApp!');
+        }).catch(() => {
+            prompt('Copia el mensaje:', msg);
+        });
+    } else {
+        prompt('Copia el mensaje:', msg);
+    }
+}
+window.copyExpressWelcomeMessage = copyExpressWelcomeMessage;
+
 async function submitCreatePsychologist(e) {
     e.preventDefault();
-    const nombres = document.getElementById('sa-psic-nombres').value;
-    const apellidos = document.getElementById('sa-psic-apellidos').value;
-    const username = document.getElementById('sa-psic-username').value;
-    const password = document.getElementById('sa-psic-password').value;
-    const estudios = document.getElementById('sa-psic-estudios').value;
-    const cedula = document.getElementById('sa-psic-cedula')?.value || '';
-    const federacion = document.getElementById('sa-psic-federacion').value;
+    const nombres = (document.getElementById('sa-psic-nombres')?.value || '').trim();
+    const apellidos = (document.getElementById('sa-psic-apellidos')?.value || '').trim();
+    const username = (document.getElementById('sa-psic-username')?.value || '').trim();
+    const password = document.getElementById('sa-psic-password')?.value || '';
+    const email = (document.getElementById('sa-psic-email')?.value || '').trim();
+    const plan = document.getElementById('sa-psic-plan')?.value || 'estandar';
+    const dias_prueba = parseInt(document.getElementById('sa-psic-dias')?.value || '365', 10);
+    const estudios = (document.getElementById('sa-psic-estudios')?.value || '').trim();
+    const cedula = (document.getElementById('sa-psic-cedula')?.value || '').trim();
+    const federacion = (document.getElementById('sa-psic-federacion')?.value || '').trim();
     
     const fotoTituloInput = document.getElementById('sa-psic-foto-titulo');
     const fotoDocInput = document.getElementById('sa-psic-foto-documento');
     const errorMsg = document.getElementById('sa-psic-error');
+    const submitBtn = document.getElementById('sa-psic-submit-btn');
     if (errorMsg) errorMsg.classList.add('hide');
+    if (submitBtn) submitBtn.disabled = true;
     
-    const foto_titulo = await readFileAsBase64(fotoTituloInput);
-    const foto_documento = await readFileAsBase64(fotoDocInput);
+    const foto_titulo = (fotoTituloInput && fotoTituloInput.files && fotoTituloInput.files.length > 0)
+        ? await readFileAsBase64(fotoTituloInput)
+        : '';
+    const foto_documento = (fotoDocInput && fotoDocInput.files && fotoDocInput.files.length > 0)
+        ? await readFileAsBase64(fotoDocInput)
+        : '';
     
     try {
         const res = await fetch('/api/superadmin/create-psychologist', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                nombres, apellidos, username, password, estudios, cedula, federacion,
-                foto_titulo, foto_documento
+                nombres, apellidos, username, password, email, plan, dias_prueba,
+                estudios, cedula, federacion, foto_titulo, foto_documento
             })
         });
         const data = await res.json();
         if (res.ok) {
-            alert('Psicólogo registrado exitosamente.');
-            closeCreatePsychologistModal();
+            _lastExpressCreatedPsych = {
+                nombres,
+                apellidos,
+                username,
+                password,
+                plan_label: data.plan_label || plan,
+                dias_prueba: data.dias_prueba || dias_prueba,
+                fecha_expiracion: data.fecha_expiracion || ''
+            };
+            const okBox = document.getElementById('sa-psic-success-box');
+            const okDetails = document.getElementById('sa-psic-success-details');
+            const footer = document.getElementById('sa-psic-footer-actions');
+            if (okDetails) {
+                okDetails.innerHTML =
+                    `<strong>Psicólogo:</strong> ${nombres} ${apellidos}<br>` +
+                    `<strong>Usuario:</strong> <code>${username}</code> &nbsp;|&nbsp; <strong>Clave:</strong> <code>${password}</code><br>` +
+                    `<strong>Paquete:</strong> ${data.plan_label || plan} &nbsp;|&nbsp; <strong>Vence:</strong> ${data.fecha_expiracion || ''} (${data.dias_prueba || dias_prueba} días)<br>` +
+                    `<strong>Guía de configuración inicial:</strong> Activada (primer inicio = 1)`;
+            }
+            if (okBox) okBox.classList.remove('hide');
+            if (footer) footer.style.display = 'none';
             loadSuperadminData();
         } else {
+            if (submitBtn) submitBtn.disabled = false;
             if (errorMsg) {
                 errorMsg.textContent = data.error || 'Error al registrar psicólogo.';
                 errorMsg.classList.remove('hide');
             }
         }
     } catch (err) {
+        if (submitBtn) submitBtn.disabled = false;
         if (errorMsg) {
             errorMsg.textContent = 'Error de conexión con el servidor.';
             errorMsg.classList.remove('hide');
