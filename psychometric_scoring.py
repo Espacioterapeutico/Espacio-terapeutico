@@ -2340,6 +2340,10 @@ def calculate_test_scoring(test_code, answers, patient_info=None, db=None):
     elif code in ('WSID', 'WSID-SF', 'HSDD-WSID'):
         return process_wsid_scoring(answers)
 
+    # 54. PFSF (Profile of Female Sexual Function - McHorney / DeRogatis, 37 ítems)
+    elif code in ('PFSF', 'PFSF-37'):
+        return process_pfsf_scoring(answers)
+
     # Fallback genérico
     else:
         try:
@@ -3604,3 +3608,94 @@ def process_wsid_scoring(answers):
         f"Observación Clínica: {criterio}"
     )
     return float(total_criteria), subscales_dict, classification, interp
+
+
+# =========================================================================
+# 54. PFSF (PROFILE OF FEMALE SEXUAL FUNCTION - MCHORNEY / DEROGATIS, 37 ÍTEMS)
+# =========================================================================
+def process_pfsf_scoring(answers):
+    """
+    PFSF (37 ítems, escala 1=Nunca a 6=Siempre sobre los últimos 30 días):
+    Ítems negativos (reverse=True) se invierten (7 - val) para que mayor puntaje = mejor función.
+    Cada dominio se transforma a escala estandarizada 0-100: ((prom - 1) / 5) * 100.
+    7 Dominios Oficiales:
+    - Deseo Sexual (ítems 1-9) — corte clínico < 40 (indicador DSH/HSDD)
+    - Excitación (ítems 10-12)
+    - Orgasmo (ítems 13-16)
+    - Placer Sexual (ítems 17-23)
+    - Preocupaciones Sexuales (ítems 24-26, todos inversos -> 100 = sin preocupación)
+    - Respuesta Sexual (ítems 27-33)
+    - Imagen Propia Sexual (ítems 34-37)
+    """
+    ans_map = _extract_answer_map(answers)
+
+    reverse_items = {3, 7, 11, 15, 20, 24, 25, 26, 30, 35, 37}
+    domains = [
+        ("Deseo Sexual", list(range(1, 10)), "Interés, pensamientos y disposición hacia la actividad sexual (Corte clínico DSH: < 40)."),
+        ("Excitación", list(range(10, 13)), "Respuesta física y subjetiva de excitación y lubricación."),
+        ("Orgasmo", list(range(13, 17)), "Facilidad, intensidad y satisfacción en la fase orgásmica."),
+        ("Placer Sexual", list(range(17, 24)), "Disfrute erótico y gratificación durante los encuentros."),
+        ("Preocupaciones Sexuales", list(range(24, 27)), "Ausencia de angustia, estrés o preocupación ante la falta de deseo/respuesta (100 = sin malestar)."),
+        ("Respuesta Sexual", list(range(27, 34)), "Receptividad y respuesta afectivo-erótica ante los acercamientos de la pareja."),
+        ("Imagen Propia Sexual", list(range(34, 38)), "Sentirse sexualmente atractiva, deseable y segura con el propio cuerpo.")
+    ]
+
+    def score_item(i):
+        v = ans_map.get(i, 1)
+        return (7 - v) if i in reverse_items else v
+
+    subscales_dict = {}
+    domain_scores = []
+    deseo_score = 0.0
+    excitacion_score = 0.0
+    affected = []
+
+    for dom_name, idxs, desc in domains:
+        vals = [score_item(i) for i in idxs]
+        avg = sum(vals) / float(len(vals))
+        pct = round(((avg - 1.0) / 5.0) * 100.0, 1)
+        domain_scores.append(pct)
+        if dom_name == "Deseo Sexual":
+            deseo_score = pct
+        elif dom_name == "Excitación":
+            excitacion_score = pct
+
+        if pct < 40:
+            lvl, al = "Deterioro Clínico (< 40)", "severo"
+            affected.append(f"{dom_name} ({pct}/100)")
+        elif pct < 60:
+            lvl, al = "Disminución Moderada (40-59)", "moderado"
+        else:
+            lvl, al = "Función Preservada (>= 60)", "normal"
+
+        subscales_dict[dom_name] = {
+            "nombre": dom_name,
+            "pd": f"{pct} / 100",
+            "baremo": "0-39: Deterioro Clínico | 40-59: Moderado | >= 60: Funcional",
+            "nivel": lvl,
+            "criterio": desc,
+            "alerta": al
+        }
+
+    global_score = round(sum(domain_scores) / float(len(domain_scores)), 1)
+
+    if deseo_score < 40 or excitacion_score < 40 or global_score < 45:
+        classification = "Alteración Clínicamente Significativa de la Función Sexual Femenina"
+        criterio = "Se identifican dominios por debajo del punto de corte clínico (< 40/100), especialmente compatibles con dificultad en deseo y/o excitabilidad sexual femenina. Se recomienda correlacionar con entrevista WSID."
+    elif global_score < 65:
+        classification = "Función Sexual Femenina Moderada / Áreas de Mejora"
+        criterio = "Perfil intermedio con dominios preservados y áreas específicas susceptibles de intervención psicosexual."
+    else:
+        classification = "Función Sexual Femenina Normativa / Saludable"
+        criterio = "Puntuaciones globales y por dominio dentro del rango funcional saludable."
+
+    aff_txt = ", ".join(affected) if affected else "Ningún dominio por debajo del punto de corte (< 40)."
+    interp = (
+        f"INFORME PSICOMÉTRICO PFSF (PERFIL DE LA FUNCIÓN SEXUAL FEMENINA — 37 ÍTEMS, ESCALA 0-100):\n"
+        f"• Índice Global PFSF: {global_score} / 100.\n"
+        f"• Clasificación Clínica: {classification}.\n"
+        f"• Deseo Sexual: {deseo_score}/100 | Excitación: {excitacion_score}/100.\n"
+        f"• Dominios en Rango Clínico (< 40): {aff_txt}\n\n"
+        f"Conclusión Clínica: {criterio}"
+    )
+    return float(global_score), subscales_dict, classification, interp

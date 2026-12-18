@@ -2651,11 +2651,11 @@ def api_export_test_pdf(assignment_id):
             'SCL-90-R', 'BSI', 'BSI-53', 'BECK-BHS', 'BHS', 'BARSIT', 'SWLS', 'SHIM', 'IIEF-5',
             'FSFI', 'MMSE', 'ATAS', 'CUVINO', 'ABUSO-COERCITIVO', 'VIOLENCIA-ECON', 'BPRS', 'PANSS-POS', 'JUICIO-REALIDAD', 'BSSC', 'LSAS', 'LSAS-SR', 'SPIN',
             'HBI-19', 'HBI', 'SAST', 'SAST-25', 'CAST', 'CUDIT-R', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT-26', 'EAT26', 'BSQ', 'BSQ-34', 'EDE-Q', 'EDEQ',
-            'SDI-2', 'SDI2', 'SDI', 'SAI-E', 'SAIE', 'GRISS-M', 'GRISS-H', 'GRISS', 'IIS', 'WSID'
+            'SDI-2', 'SDI2', 'SDI', 'SAI-E', 'SAIE', 'GRISS-M', 'GRISS-H', 'GRISS', 'IIS', 'WSID', 'PFSF', 'PFSF-37'
         }
 
         should_recalc = False
-        is_known_baremo = test_code in tests_with_baremo or any(k in test_code for k in ('ADHD', 'TDAH', 'BAARS', 'WURS', 'BDI', 'BAI', 'AQ', 'CAT', 'RAADS', 'MILLON', 'MMPI', 'HOLLAND', 'ZUNG', 'HAM', 'LSAS', 'SPIN', 'HBI', 'SAST', 'CAST', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT', 'BSQ', 'EDE', 'SDI', 'SAI', 'GRISS', 'IIS', 'WSID'))
+        is_known_baremo = test_code in tests_with_baremo or any(k in test_code for k in ('ADHD', 'TDAH', 'BAARS', 'WURS', 'BDI', 'BAI', 'AQ', 'CAT', 'RAADS', 'MILLON', 'MMPI', 'HOLLAND', 'ZUNG', 'HAM', 'LSAS', 'SPIN', 'HBI', 'SAST', 'CAST', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT', 'BSQ', 'EDE', 'SDI', 'SAI', 'GRISS', 'IIS', 'WSID', 'PFSF'))
         if respuestas and is_known_baremo:
             if not subescalas or list(subescalas.keys()) == ['Puntuación Total'] or not data.get('clasificacion_resultado') or data.get('clasificacion_resultado') == 'Completado':
                 should_recalc = True
@@ -5450,6 +5450,73 @@ def ensure_sexual_desire_and_satisfaction_tests_definitions(db):
         'EXCLUSIVO PARA EL EVALUADOR CLÍNICO: Aplique la entrevista usando el PDF descargable y codifique aquí los 10 criterios clínicos para obtener la síntesis diagnóstica automática.',
         wsid_op_std, items_wsid,
         {"tipo": "entrevista_clinica", "pdf": "/static/test_materials/WSID_Entrevista_Diagnostica_Deseo_Sexual_Femenino.pdf"}
+    )
+
+    # 7. PFSF (Perfil de la Función Sexual Femenina — McHorney / DeRogatis, 37 ítems, escala 1-6)
+    pfsf_op = [
+        {"val": 1, "text": "1 - Nunca"},
+        {"val": 2, "text": "2 - Rara vez"},
+        {"val": 3, "text": "3 - A veces"},
+        {"val": 4, "text": "4 - A menudo"},
+        {"val": 5, "text": "5 - Muy a menudo"},
+        {"val": 6, "text": "6 - Siempre"}
+    ]
+    pfsf_texts = [
+        # Deseo Sexual (1-9)
+        (1, "Sentí deseo de tener relaciones sexuales.", "Deseo Sexual", False),
+        (2, "Tuve pensamientos o fantasías sexuales placenteras.", "Deseo Sexual", False),
+        (3, "Sentí falta de interés por el sexo.", "Deseo Sexual", True),
+        (4, "Me sentí con ganas de iniciar un encuentro sexual con mi pareja.", "Deseo Sexual", False),
+        (5, "Me sentí receptiva cuando mi pareja mostró interés sexual.", "Deseo Sexual", False),
+        (6, "El sexo fue algo importante y presente en mi vida durante el último mes.", "Deseo Sexual", False),
+        (7, "Evité situaciones que pudieran llevar a tener relaciones sexuales.", "Deseo Sexual", True),
+        (8, "Sentí impulso o apetito sexual espontáneo.", "Deseo Sexual", False),
+        (9, "Me ilusionó la idea de compartir intimidad sexual.", "Deseo Sexual", False),
+        # Excitación (10-12)
+        (10, "Me resultó fácil excitarme sexualmente durante la estimulación.", "Excitación", False),
+        (11, "Me costó lograr una excitación o lubricación suficiente durante el encuentro.", "Excitación", True),
+        (12, "Sentí sensaciones físicas intensas de excitación erótica.", "Excitación", False),
+        # Orgasmo (13-16)
+        (13, "Pude alcanzar el orgasmo durante la actividad sexual.", "Orgasmo", False),
+        (14, "Mis orgasmos resultaron intensos y satisfactorios.", "Orgasmo", False),
+        (15, "Me resultó difícil o imposible llegar al orgasmo.", "Orgasmo", True),
+        (16, "Alcanzar el orgasmo me produjo una sensación plena de alivio y placer.", "Orgasmo", False),
+        # Placer Sexual (17-23)
+        (17, "Disfruté plenamente las relaciones sexuales que tuve.", "Placer Sexual", False),
+        (18, "Me sentí físicamente satisfecha después del encuentro sexual.", "Placer Sexual", False),
+        (19, "Disfruté las caricias, besos y juegos previos con mi pareja.", "Placer Sexual", False),
+        (20, "Sentí que el sexo se había convertido en una obligación más que en un placer.", "Placer Sexual", True),
+        (21, "Me sentí emocionalmente conectada y satisfecha durante la intimidad.", "Placer Sexual", False),
+        (22, "El encuentro sexual cumplió con mis expectativas de disfrute.", "Placer Sexual", False),
+        (23, "Sentí gratificación general con mi vida sexual en los últimos 30 días.", "Placer Sexual", False),
+        # Preocupaciones Sexuales (24-26, todos inversos)
+        (24, "Me sentí preocupada o angustiada por mi bajo nivel de deseo o respuesta sexual.", "Preocupaciones Sexuales", True),
+        (25, "Me sentí frustrada o decepcionada conmigo misma en el plano sexual.", "Preocupaciones Sexuales", True),
+        (26, "Sentí tensión o temor de que mis dificultades sexuales afecten mi relación.", "Preocupaciones Sexuales", True),
+        # Respuesta Sexual (27-33)
+        (27, "Respondí positivamente a los acercamientos afectivos y eróticos de mi pareja.", "Respuesta Sexual", False),
+        (28, "Me dejé llevar con naturalidad por la experiencia erótica.", "Respuesta Sexual", False),
+        (29, "Disfruté tocar y estimular el cuerpo de mi pareja.", "Respuesta Sexual", False),
+        (30, "Me sentí distante o desconectada durante la actividad sexual.", "Respuesta Sexual", True),
+        (31, "Pude mantener el interés y la concentración durante todo el encuentro.", "Respuesta Sexual", False),
+        (32, "Sentí cercanía y complicidad sexual con mi pareja.", "Respuesta Sexual", False),
+        (33, "Mi cuerpo respondió con agrado ante las caricias íntimas.", "Respuesta Sexual", False),
+        # Imagen Propia Sexual (34-37)
+        (34, "Me sentí sexualmente atractiva y deseable.", "Imagen Propia Sexual", False),
+        (35, "Me sentí insegura o cohibida con mi cuerpo durante la intimidad.", "Imagen Propia Sexual", True),
+        (36, "Me sentí cómoda y segura expresando mi sexualidad.", "Imagen Propia Sexual", False),
+        (37, "Sentí que había perdido mi vitalidad o atractivo sexual.", "Imagen Propia Sexual", True)
+    ]
+    items_pfsf = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub, "reverse": rev} for n, t, sub, rev in pfsf_texts]
+    upsert_test(
+        'PFSF',
+        'PFSF — Perfil de la Función Sexual Femenina (McHorney / DeRogatis)',
+        'PFSF',
+        'Sexología y Salud Sexual',
+        'Cuestionario validado de 37 ítems que evalúa 7 dominios estandarizados (0-100) en los últimos 30 días: Deseo Sexual, Excitación, Orgasmo, Placer, Preocupaciones Sexuales, Respuesta Sexual e Imagen Propia Sexual.',
+        'Responda cada afirmación pensando en su experiencia durante los últimos 30 días, seleccionando la frecuencia que mejor describa cómo se ha sentido (Nunca a Siempre).',
+        pfsf_op, items_pfsf,
+        {"escala": "1-6", "transformacion": "0-100", "corte_deseo": 40}
     )
 
     db.commit()

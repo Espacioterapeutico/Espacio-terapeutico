@@ -917,6 +917,19 @@ var testsCatalogDatabase = [
         downloadUrl: '/static/test_materials/WSID_Entrevista_Diagnostica_Deseo_Sexual_Femenino.pdf',
         instrucciones: 'EXCLUSIVO PARA EL EVALUADOR CLÍNICO: Descargue e imprima el protocolo PDF estructurado para aplicar la entrevista en sesión y, si lo desea, registre aquí los 10 ítems de codificación para generar el informe diagnóstico automático.'
     },
+    {
+        code: 'PFSF',
+        name: 'PFSF — Perfil de la Función Sexual Femenina (McHorney / DeRogatis)',
+        siglas: 'PFSF',
+        cat: 'Sexología y Salud Sexual',
+        desc: 'Cuestionario psicométrico de 37 ítems estandarizado (escala 0-100) para evaluar 7 dominios clave en mujeres: Deseo Sexual, Excitación, Orgasmo, Placer Sexual, Preocupaciones Sexuales, Respuesta Sexual e Imagen Propia Sexual.',
+        autor: 'Colleen A. McHorney, Leonard R. DeRogatis et al. (2004)',
+        poblacion: 'Mujeres adultas (18+ años)',
+        validez: '7 Dominios (0-100) | Punto de corte clínico Deseo/Excitación < 40',
+        itemsCount: 37,
+        isPhysical: false,
+        instrucciones: 'Responda cada afirmación pensando en su experiencia durante los últimos 30 días (de Nunca a Siempre). Tiempo estimado: 8-10 minutos.'
+    },
 
     // 9B. ABUSO DE SUSTANCIAS Y CONSUMO PROBLEMÁTICO
     {
