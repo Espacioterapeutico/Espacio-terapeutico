@@ -838,6 +838,85 @@ var testsCatalogDatabase = [
         isPhysical: false,
         instrucciones: 'Responda a cada una de las 25 preguntas marcando Sí o No con sinceridad. Tiempo estimado: 5-7 minutos.'
     },
+    {
+        code: 'SDI-2',
+        name: 'SDI-2 — Inventario de Deseo Sexual (Spector / Moyano & Sierra)',
+        siglas: 'SDI-2',
+        cat: 'Sexología y Salud Sexual',
+        desc: 'Cuestionario psicométrico de 13 ítems validado en español para evaluar la frecuencia e intensidad del deseo sexual en 3 dimensiones: Deseo Diádico hacia la Pareja, Deseo Diádico hacia Persona Atractiva y Deseo Solitario. Aplicable a hombres y mujeres.',
+        autor: 'Spector, Carey & Steinberg (1996) / Adaptación Ortega, Moyano & Sierra (2017)',
+        poblacion: 'Adultos (Hombres y Mujeres, 18+ años)',
+        validez: 'α = 0.86–0.96 | Rango 0-101 | 3 Dimensiones Validadas',
+        itemsCount: 13,
+        isPhysical: false,
+        instrucciones: 'Responda cada pregunta según su experiencia durante el último mes en la escala de frecuencia (0-7) o intensidad (0-8). Tiempo estimado: 4-6 minutos.'
+    },
+    {
+        code: 'SAI-E',
+        name: 'SAI-E — Inventario de Excitación Sexual Ampliado (Hoon / Aluja et al.)',
+        siglas: 'SAI-E',
+        cat: 'Sexología y Salud Sexual',
+        desc: 'Evaluación de 28 situaciones eróticas de excitación sexual (juegos previos, estimulación genital/oral, coito/orgasmo, estímulos visuales) más 10 ítems de ansiedad sexual asociada para diferenciar baja excitabilidad de bloqueo ansioso.',
+        autor: 'Hoon, Hoon & Wincze / Adaptación española Aluja, Torrubia & Gallart (1990)',
+        poblacion: 'Adultos (Hombres y Mujeres, 18+ años)',
+        validez: 'α = 0.91 | Excitación Global (-28 a +140) + Ansiedad Sexual (0-50)',
+        itemsCount: 38,
+        isPhysical: false,
+        instrucciones: 'Indique qué nivel de excitación le produce cada situación erótica (de -1 a 5) y luego responda las preguntas sobre ansiedad sexual. Tiempo estimado: 8-10 minutos.'
+    },
+    {
+        code: 'GRISS-M',
+        name: 'GRISS-M — Inventario de Satisfacción Sexual de Golombok-Rust (Mujer)',
+        siglas: 'GRISS-M',
+        cat: 'Sexología y Salud Sexual',
+        desc: 'Cuestionario de 28 ítems con baremación en estaninos (1-9) que evalúa 7 áreas clínicas en mujeres: Infrecuencia, No Comunicación, Insatisfacción, Evitación, No Sensualidad, Vaginismo y Anorgasmia.',
+        autor: 'Susan Golombok & John Rust (1986)',
+        poblacion: 'Mujeres adultas en relación de pareja',
+        validez: 'Estaninos 1-9 | Punto de corte clínico ≥ 5 por subescala',
+        itemsCount: 28,
+        isPhysical: false,
+        instrucciones: 'Marque la frecuencia con la que ocurre cada situación en su vida sexual reciente (Nunca a Siempre). Tiempo estimado: 6-8 minutos.'
+    },
+    {
+        code: 'GRISS-H',
+        name: 'GRISS-H — Inventario de Satisfacción Sexual de Golombok-Rust (Hombre)',
+        siglas: 'GRISS-H',
+        cat: 'Sexología y Salud Sexual',
+        desc: 'Cuestionario de 28 ítems con baremación en estaninos (1-9) que evalúa 7 áreas clínicas en hombres: Infrecuencia, No Comunicación, Insatisfacción, Evitación, No Sensualidad, Disfunción Eréctil y Eyaculación Precoz.',
+        autor: 'Susan Golombok & John Rust (1986)',
+        poblacion: 'Hombres adultos en relación de pareja',
+        validez: 'Estaninos 1-9 | Punto de corte clínico ≥ 5 por subescala',
+        itemsCount: 28,
+        isPhysical: false,
+        instrucciones: 'Marque la frecuencia con la que ocurre cada situación en su vida sexual reciente (Nunca a Siempre). Tiempo estimado: 6-8 minutos.'
+    },
+    {
+        code: 'IIS',
+        name: 'IIS — Inventario de Interacción Sexual (LoPiccolo & Steger)',
+        siglas: 'IIS',
+        cat: 'Sexología y Salud Sexual',
+        desc: 'Evaluación de 21 ítems sobre el grado de satisfacción en 17 conductas eróticas compartidas en pareja y la comunicación/acuerdos sexuales. Ideal para terapia sexual y de pareja.',
+        autor: 'Joseph LoPiccolo & Jeffrey C. Steger (1974)',
+        poblacion: 'Adultos en relación de pareja',
+        validez: 'Índice de Satisfacción en Conductas Eróticas + Comunicación Sexual',
+        itemsCount: 21,
+        isPhysical: false,
+        instrucciones: 'Valore del 1 al 6 su grado de satisfacción con cada actividad erótica y con la comunicación sexual en su pareja. Tiempo estimado: 5-7 minutos.'
+    },
+    {
+        code: 'WSID',
+        name: 'WSID — Entrevista Diagnóstica de Interés Sexual Femenino (DeRogatis)',
+        siglas: 'WSID',
+        cat: 'Sexología y Salud Sexual',
+        desc: 'Entrevista clínica estructurada estándar de oro (DeRogatis et al., 2008) para el diagnóstico de Deseo Sexual Hipoactivo (DSH/HSDD) en mujeres. Incluye protocolo imprimible en PDF para el evaluador y hoja de codificación diagnóstica (Criterios A, B, C y D).',
+        autor: 'Leonard R. DeRogatis et al. (2008)',
+        poblacion: 'Mujeres adultas (Evaluación clínica de DSH / HSDD)',
+        validez: 'Estándar de Oro Diagnóstico DSH | Criterios A-D + Malestar Personal',
+        itemsCount: 10,
+        isPhysical: true,
+        downloadUrl: '/static/test_materials/WSID_Entrevista_Diagnostica_Deseo_Sexual_Femenino.pdf',
+        instrucciones: 'EXCLUSIVO PARA EL EVALUADOR CLÍNICO: Descargue e imprima el protocolo PDF estructurado para aplicar la entrevista en sesión y, si lo desea, registre aquí los 10 ítems de codificación para generar el informe diagnóstico automático.'
+    },
 
     // 9B. ABUSO DE SUSTANCIAS Y CONSUMO PROBLEMÁTICO
     {

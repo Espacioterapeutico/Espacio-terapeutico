@@ -2316,6 +2316,30 @@ def calculate_test_scoring(test_code, answers, patient_info=None, db=None):
     elif code in ('EDE-Q', 'EDEQ', 'EDE-Q-6', 'EDEQ-6'):
         return process_edeq_scoring(answers)
 
+    # 48. SDI-2 (Sexual Desire Inventory - Spector et al. / Moyano & Sierra)
+    elif code in ('SDI-2', 'SDI2', 'SDI', 'DESEO-SEXUAL'):
+        return process_sdi2_scoring(answers, patient_info=patient_info)
+
+    # 49. SAI-E (Sexual Arousability Inventory - Expanded - Hoon / Aluja et al.)
+    elif code in ('SAI-E', 'SAIE', 'SAI'):
+        return process_saie_scoring(answers)
+
+    # 50. GRISS-M (Golombok Rust Inventory of Sexual Satisfaction - Mujer)
+    elif code in ('GRISS-M', 'GRISSM', 'GRISS-MUJER', 'GRISS-F'):
+        return process_griss_scoring(answers, version='M')
+
+    # 51. GRISS-H (Golombok Rust Inventory of Sexual Satisfaction - Hombre)
+    elif code in ('GRISS-H', 'GRISSH', 'GRISS-HOMBRE', 'GRISS'):
+        return process_griss_scoring(answers, version='H')
+
+    # 52. IIS (Inventario de Interacción Sexual - LoPiccolo & Steger)
+    elif code in ('IIS', 'ISS-INTERACCION', 'INTERACCION-SEXUAL'):
+        return process_iis_scoring(answers)
+
+    # 53. WSID (Women's Sexual Interest Diagnostic Interview - DeRogatis)
+    elif code in ('WSID', 'WSID-SF', 'HSDD-WSID'):
+        return process_wsid_scoring(answers)
+
     # Fallback genérico
     else:
         try:
@@ -3145,3 +3169,438 @@ def process_edeq_scoring(answers):
         f"Conclusión Clínica: {criterio}"
     )
     return float(global_score), subscales_dict, classification, interpretation
+
+
+# =========================================================================
+# 48. SDI-2 (INVENTARIO DE DESEO SEXUAL - SPECTOR / MOYANO & SIERRA)
+# =========================================================================
+def process_sdi2_scoring(answers, patient_info=None):
+    """
+    SDI-2 (13 ítems, validación española Moyano, Vallejo-Medina & Sierra, 2017):
+    - Ítems 1, 2, 10: Frecuencia (0 a 7).
+    - Ítems 3-9, 11-13: Intensidad/Importancia (0 a 8).
+    - Rango Total: 0 a 101 pts.
+    Dimensiones:
+    - Deseo Diádico hacia la Pareja (ítems 1, 2, 3, 6, 7, 8, 9 -> máx 54)
+    - Deseo Diádico hacia Persona Atractiva (ítems 4, 5 -> máx 16)
+    - Deseo Diádico Total (ítems 1-9 -> máx 70)
+    - Deseo Solitario (ítems 10, 11, 12, 13 -> máx 31)
+    """
+    ans_map = _extract_answer_map(answers)
+
+    pareja_items = [1, 2, 3, 6, 7, 8, 9]
+    atractiva_items = [4, 5]
+    solitario_items = [10, 11, 12, 13]
+
+    deseo_pareja = sum(ans_map.get(i, 0) for i in pareja_items)
+    deseo_atractiva = sum(ans_map.get(i, 0) for i in atractiva_items)
+    deseo_diadico = deseo_pareja + deseo_atractiva
+    deseo_solitario = sum(ans_map.get(i, 0) for i in solitario_items)
+    total_score = deseo_diadico + deseo_solitario
+
+    if total_score < 32 or deseo_diadico < 22:
+        classification = "Deseo Sexual Bajo / Compatible con Deseo Sexual Hipoactivo"
+        alerta_global = "severo"
+        criterio = "Puntuación significativamente disminuida en el deseo sexual global y/o diádico. Se recomienda evaluar duración (≥ 6 meses), malestar subjetivo y factores médicos, farmacológicos o relacionales."
+    elif total_score < 50:
+        classification = "Deseo Sexual Moderado-Bajo"
+        alerta_global = "moderado"
+        criterio = "Nivel de deseo en rango medio-bajo. Conviene explorar si existe discrepancia de deseo con la pareja, estrés sostenido o inhibidores contextuales."
+    elif total_score <= 78:
+        classification = "Deseo Sexual Normativo / Saludable"
+        alerta_global = "normal"
+        criterio = "Nivel de deseo sexual dentro del rango normativo esperado para población adulta."
+    else:
+        classification = "Deseo Sexual Elevado"
+        alerta_global = "normal"
+        criterio = "Nivel de deseo sexual alto; clínicamente saludable salvo que se acompañe de malestar o pérdida de control."
+
+    subscales_dict = {
+        "Deseo Diádico (Pareja)": {
+            "nombre": "Deseo Sexual Diádico hacia la Pareja",
+            "pd": f"{deseo_pareja} / 54",
+            "baremo": "Bajo < 18 | Medio 18-38 | Alto > 38",
+            "nivel": "Bajo (Alerta DSH)" if deseo_pareja < 18 else ("Moderado / Normativo" if deseo_pareja <= 38 else "Elevado"),
+            "criterio": "Interés, frecuencia e intensidad del deseo dirigido a la pareja estable.",
+            "alerta": "severo" if deseo_pareja < 18 else "normal"
+        },
+        "Deseo Diádico (Persona Atractiva)": {
+            "nombre": "Deseo Diádico hacia Persona Atractiva",
+            "pd": f"{deseo_atractiva} / 16",
+            "baremo": "Bajo < 4 | Medio 4-11 | Alto > 11",
+            "nivel": "Bajo" if deseo_atractiva < 4 else ("Moderado" if deseo_atractiva <= 11 else "Elevado"),
+            "criterio": "Activación del deseo sexual ante estímulos externos o personas atractivas.",
+            "alerta": "normal"
+        },
+        "Deseo Diádico Total": {
+            "nombre": "Deseo Sexual Diádico Total (Ítems 1-9)",
+            "pd": f"{deseo_diadico} / 70",
+            "baremo": "Bajo < 22 | Normativo 22-54 | Alto > 54",
+            "nivel": "Bajo (Riesgo DSH Diádico)" if deseo_diadico < 22 else ("Normativo" if deseo_diadico <= 54 else "Elevado"),
+            "criterio": "Suma global del interés por la actividad sexual compartida.",
+            "alerta": "severo" if deseo_diadico < 22 else "normal"
+        },
+        "Deseo Solitario": {
+            "nombre": "Deseo Sexual Solitario / Autoerótico (Ítems 10-13)",
+            "pd": f"{deseo_solitario} / 31",
+            "baremo": "Bajo < 7 | Medio 7-20 | Alto > 20",
+            "nivel": "Bajo" if deseo_solitario < 7 else ("Moderado / Normativo" if deseo_solitario <= 20 else "Elevado"),
+            "criterio": "Si el deseo solitario está preservado mientras el diádico es bajo, orienta hacia un DSH situacional/relacional.",
+            "alerta": "normal"
+        }
+    }
+
+    interp = (
+        f"INFORME PSICOMÉTRICO SDI-2 (INVENTARIO DE DESEO SEXUAL — MOYANO, VALLEJO-MEDINA & SIERRA):\n"
+        f"• Puntuación Total: {total_score} / 101 pts.\n"
+        f"• Clasificación Clínica: {classification}.\n"
+        f"• Deseo Diádico (Pareja): {deseo_pareja}/54 | Deseo Diádico (Persona Atractiva): {deseo_atractiva}/16 | Deseo Solitario: {deseo_solitario}/31.\n\n"
+        f"Conclusión Clínica: {criterio}"
+    )
+    return float(total_score), subscales_dict, classification, interp
+
+
+# =========================================================================
+# 49. SAI-E (INVENTARIO DE EXCITACIÓN SEXUAL AMPLIADO - HOON / ALUJA)
+# =========================================================================
+def process_saie_scoring(answers):
+    """
+    SAI-E (38 ítems: 28 ítems de Excitación Sexual [-1 a 5] + 10 ítems de Ansiedad Sexual [0 a 5]):
+    - Excitación Global (ítems 1-28): rango -28 a +140.
+      * Juegos previos y Caricias (1, 3, 5, 7, 10, 14, 19)
+      * Estimulación Genital y Oral (4, 8, 12, 16, 20, 24, 27)
+      * Coito y Orgasmo (6, 11, 15, 21, 25, 28)
+      * Exposición y Estímulos Visuales/Fantasía (2, 9, 13, 17, 18, 22, 23, 26)
+    - Ansiedad Sexual Asociada (ítems 29-38): rango 0 a 50.
+    """
+    ans_map = _extract_answer_map(answers)
+
+    exc_total = sum(ans_map.get(i, 0) for i in range(1, 29))
+    anx_total = sum(max(0, ans_map.get(i, 0)) for i in range(29, 39))
+
+    caricias = sum(ans_map.get(i, 0) for i in [1, 3, 5, 7, 10, 14, 19])
+    genital = sum(ans_map.get(i, 0) for i in [4, 8, 12, 16, 20, 24, 27])
+    coito = sum(ans_map.get(i, 0) for i in [6, 11, 15, 21, 25, 28])
+    visual = sum(ans_map.get(i, 0) for i in [2, 9, 13, 17, 18, 22, 23, 26])
+
+    if exc_total < 55 and anx_total >= 25:
+        classification = "Baja Excitabilidad con Bloqueo Ansioso Significativo"
+        alerta = "severo"
+        criterio = "Se observa inhibición marcada de la respuesta de excitación acompañada de ansiedad sexual elevada. Se sugiere trabajar primero reducción de ansiedad de desempeño y focalización sensorial."
+    elif exc_total < 55:
+        classification = "Excitabilidad Sexual Disminuida (Riesgo Clínico)"
+        alerta = "severo"
+        criterio = "Respuesta de excitación por debajo del rango normativo ante inductores eróticos variados. Conviene explorar factores hormonales, farmacológicos o falta de estimulación adecuada."
+    elif anx_total >= 25:
+        classification = "Excitabilidad Preservada con Ansiedad Sexual Elevada"
+        alerta = "moderado"
+        criterio = "La capacidad de excitación se conserva, pero la ansiedad anticipatoria o de desempeño interfiere significativamente en el disfrute."
+    elif exc_total < 85:
+        classification = "Excitabilidad Sexual Moderada / Funcional"
+        alerta = "normal"
+        criterio = "Respuesta de excitación dentro de límites funcionales sin bloqueo ansioso marcado."
+    else:
+        classification = "Alta Excitabilidad Sexual / Respuesta Óptima"
+        alerta = "normal"
+        criterio = "Alta receptividad ante estímulos eróticos y baja interferencia ansiosa."
+
+    subscales_dict = {
+        "Excitación Global (SAI)": {
+            "nombre": "Índice Global de Excitación Sexual (Ítems 1-28)",
+            "pd": f"{exc_total} / 140",
+            "baremo": "Baja < 55 | Moderada 55-84 | Alta >= 85",
+            "nivel": "Disminuida" if exc_total < 55 else ("Moderada" if exc_total < 85 else "Alta"),
+            "criterio": "Nivel general de excitación subjetiva ante 28 situaciones eróticas.",
+            "alerta": "severo" if exc_total < 55 else "normal"
+        },
+        "Ansiedad Sexual Asociada": {
+            "nombre": "Índice de Ansiedad / Inhibición Sexual (Ítems 29-38)",
+            "pd": f"{anx_total} / 50",
+            "baremo": "Baja < 15 | Moderada 15-24 | Elevada >= 25",
+            "nivel": "Elevada (Bloqueo Ansioso)" if anx_total >= 25 else ("Moderada" if anx_total >= 15 else "Baja"),
+            "criterio": "Permite discriminar si el bajo deseo/excitación responde a temor, vergüenza o ansiedad de desempeño.",
+            "alerta": "severo" if anx_total >= 25 else ("moderado" if anx_total >= 15 else "normal")
+        },
+        "Juegos Previos y Caricias": {
+            "nombre": "Excitación ante Caricias y Juegos Previos",
+            "pd": f"{caricias} / 35",
+            "baremo": "Rango: -7 a 35",
+            "nivel": "Baja" if caricias < 14 else "Funcional / Alta",
+            "criterio": "Respuesta a estímulos afectivos, besos y contacto corporal progresivo.",
+            "alerta": "moderado" if caricias < 14 else "normal"
+        },
+        "Estimulación Genital y Oral": {
+            "nombre": "Excitación ante Estimulación Genital/Oral",
+            "pd": f"{genital} / 35",
+            "baremo": "Rango: -7 a 35",
+            "nivel": "Baja" if genital < 14 else "Funcional / Alta",
+            "criterio": "Respuesta ante estimulación directa manual u oral.",
+            "alerta": "moderado" if genital < 14 else "normal"
+        },
+        "Coito y Orgasmo": {
+            "nombre": "Excitación en Coito y Fase Orgásmica",
+            "pd": f"{coito} / 30",
+            "baremo": "Rango: -6 a 30",
+            "nivel": "Baja" if coito < 12 else "Funcional / Alta",
+            "criterio": "Respuesta erótica durante el encuentro penetrativo y clímax.",
+            "alerta": "moderado" if coito < 12 else "normal"
+        },
+        "Estímulos Visuales y Fantasía": {
+            "nombre": "Excitación ante Estímulos Visuales / Fantasía",
+            "pd": f"{visual} / 40",
+            "baremo": "Rango: -8 a 40",
+            "nivel": "Baja" if visual < 12 else "Funcional / Alta",
+            "criterio": "Activación mediante desnudez, literatura, imágenes o fantasías eróticas.",
+            "alerta": "normal"
+        }
+    }
+
+    interp = (
+        f"INFORME PSICOMÉTRICO SAI-E (INVENTARIO DE EXCITACIÓN SEXUAL AMPLIADO):\n"
+        f"• Excitación Global: {exc_total} / 140 | Ansiedad Sexual Asociada: {anx_total} / 50.\n"
+        f"• Clasificación Clínica: {classification}.\n\n"
+        f"Conclusión Clínica: {criterio}"
+    )
+    return float(exc_total), subscales_dict, classification, interp
+
+
+# =========================================================================
+# 50 & 51. GRISS-M Y GRISS-H (GOLOMBOK RUST INVENTORY OF SEXUAL SATISFACTION)
+# =========================================================================
+def _griss_to_stanine(raw, cutoffs):
+    """Convierte puntuación directa a estanino 1..9 usando tabla de 8 puntos de corte."""
+    for idx, c in enumerate(cutoffs):
+        if raw <= c:
+            return idx + 1
+    return 9
+
+def process_griss_scoring(answers, version='M'):
+    """
+    GRISS (Golombok & Rust, 1986) — 28 ítems (0=Nunca a 4=Siempre).
+    Ítems con redacción positiva se invierten (4 - val) para que mayor puntaje = mayor dificultad.
+    Conversión a Estaninos (1-9): Estanino >= 5 indica dificultad clínicamente significativa.
+    """
+    ans_map = _extract_answer_map(answers)
+    is_mujer = str(version).upper().startswith('M')
+
+    # Ítems redactados en sentido positivo (se invierten: 4 - val)
+    if is_mujer:
+        reverse_items = {1, 3, 5, 6, 8, 12, 13, 15, 16, 17, 19, 21, 24, 26}
+        subscale_map = {
+            "Infrecuencia": ([1, 15], [1, 2, 3, 4, 5, 6, 6, 7]),
+            "No Comunicación": ([6, 19], [0, 1, 2, 3, 4, 5, 6, 7]),
+            "Insatisfacción": ([4, 11, 18, 25], [1, 2, 4, 5, 7, 9, 11, 13]),
+            "Evitación": ([2, 9, 16, 23], [0, 1, 2, 3, 5, 7, 9, 11]),
+            "No Sensualidad": ([3, 10, 17, 24], [0, 1, 2, 4, 6, 8, 10, 12]),
+            "Vaginismo": ([7, 14, 21, 28], [0, 1, 2, 4, 6, 8, 10, 12]),
+            "Anorgasmia": ([5, 12, 20, 26], [1, 2, 4, 6, 8, 10, 12, 14])
+        }
+        global_cutoffs = [14, 21, 28, 35, 43, 51, 60, 70]
+        label_ver = "Versión Mujer (GRISS-M)"
+    else:
+        reverse_items = {1, 3, 5, 6, 8, 12, 13, 15, 16, 17, 19, 21, 24, 26}
+        subscale_map = {
+            "Infrecuencia": ([1, 15], [1, 2, 3, 4, 5, 6, 6, 7]),
+            "No Comunicación": ([6, 19], [0, 1, 2, 3, 4, 5, 6, 7]),
+            "Insatisfacción": ([4, 11, 18, 25], [1, 2, 4, 5, 7, 9, 11, 13]),
+            "Evitación": ([2, 9, 16, 23], [0, 1, 2, 3, 4, 6, 8, 10]),
+            "No Sensualidad": ([3, 10, 17, 24], [0, 1, 2, 4, 6, 8, 10, 12]),
+            "Disfunción Eréctil (Impotencia)": ([7, 14, 21, 28], [0, 1, 2, 3, 5, 7, 9, 11]),
+            "Eyaculación Precoz": ([5, 12, 20, 26], [1, 2, 4, 5, 7, 9, 11, 13])
+        }
+        global_cutoffs = [13, 19, 26, 33, 41, 49, 58, 68]
+        label_ver = "Versión Hombre (GRISS-H)"
+
+    def item_score(idx):
+        v = ans_map.get(idx, 0)
+        return (4 - v) if idx in reverse_items else v
+
+    total_raw = sum(item_score(i) for i in range(1, 29))
+    total_stanine = _griss_to_stanine(total_raw, global_cutoffs)
+
+    subscales_dict = {}
+    affected_areas = []
+    for sub_name, (items_idx, cuts) in subscale_map.items():
+        raw_sub = sum(item_score(i) for i in items_idx)
+        max_sub = len(items_idx) * 4
+        stan = _griss_to_stanine(raw_sub, cuts)
+        is_prob = stan >= 5
+        if is_prob:
+            affected_areas.append(f"{sub_name} (Estanino {stan})")
+        subscales_dict[sub_name] = {
+            "nombre": sub_name,
+            "pd": f"{raw_sub}/{max_sub} | Estanino {stan}/9",
+            "baremo": "Estanino 1-4: Normal | >= 5: Dificultad Clínica",
+            "nivel": "Dificultad Severa" if stan >= 7 else ("Dificultad Clínica" if stan >= 5 else "Dentro de la Norma"),
+            "criterio": "Área sexual clínicamente comprometida que requiere abordaje terapéutico." if is_prob else "Funcionamiento sexual adecuado en esta subescala.",
+            "alerta": "severo" if stan >= 7 else ("moderado" if stan >= 5 else "normal")
+        }
+
+    subscales_dict["Escala Global GRISS"] = {
+        "nombre": f"Puntuación Global {label_ver}",
+        "pd": f"{total_raw}/112 | Estanino {total_stanine}/9",
+        "baremo": "Estanino >= 5: Insatisfacción/Disfunción Significativa",
+        "nivel": "Disfunción / Insatisfacción Severa" if total_stanine >= 7 else ("Dificultad Sexual Clínica" if total_stanine >= 5 else "Satisfacción Sexual Normativa"),
+        "criterio": "Índice general de presencia y severidad de dificultades en la relación sexual.",
+        "alerta": "severo" if total_stanine >= 7 else ("moderado" if total_stanine >= 5 else "normal")
+    }
+
+    if total_stanine >= 7:
+        classification = f"Disfunción / Insatisfacción Sexual Severa (Estanino {total_stanine}/9)"
+    elif total_stanine >= 5:
+        classification = f"Dificultades Sexuales Clínicamente Significativas (Estanino {total_stanine}/9)"
+    elif affected_areas:
+        classification = f"Satisfacción Global Normativa con Áreas Focales Afectadas (Estanino {total_stanine}/9)"
+    else:
+        classification = f"Satisfacción Sexual Normativa / Funcional (Estanino {total_stanine}/9)"
+
+    areas_str = ", ".join(affected_areas) if affected_areas else "Ninguna subescala supera el punto de corte (Estanino >= 5)."
+    interp = (
+        f"INFORME PSICOMÉTRICO GRISS — {label_ver.upper()}:\n"
+        f"• Puntuación Directa Global: {total_raw}/112 | Estanino Global: {total_stanine}/9.\n"
+        f"• Clasificación Clínica: {classification}.\n"
+        f"• Subescalas en Rango Clínico (Estanino >= 5): {areas_str}\n"
+    )
+    return float(total_stanine), subscales_dict, classification, interp
+
+
+# =========================================================================
+# 52. IIS (INVENTARIO DE INTERACCIÓN SEXUAL - LOPICCOLO & STEGER)
+# =========================================================================
+def process_iis_scoring(answers):
+    """
+    IIS (21 ítems, escala 1 a 6):
+    - Ítems 1-17: Satisfacción y disfrute en 17 conductas eróticas de interacción en pareja (rango 17-102).
+    - Ítems 18-21: Comunicación erótica, acuerdo en frecuencia y comodidad expresiva (rango 4-24).
+    - Total Global: 21 a 126 pts (mayor puntaje = mayor satisfacción e interacción sexual saludable).
+    """
+    ans_map = _extract_answer_map(answers)
+
+    inter_score = sum(ans_map.get(i, 1) for i in range(1, 18))
+    com_score = sum(ans_map.get(i, 1) for i in range(18, 22))
+    total_score = inter_score + com_score
+    pct = round((total_score - 21) / 105.0 * 100, 1)
+
+    if pct < 40:
+        classification = "Insatisfacción Marcada en la Interacción Sexual de Pareja"
+        alerta = "severo"
+        criterio = "Baja satisfacción en las conductas eróticas compartidas y/o dificultad relevante en la comunicación sexual. Sugiere intervención en terapia sexual de pareja."
+    elif pct < 65:
+        classification = "Satisfacción Moderada / Áreas de Mejora en la Interacción"
+        alerta = "moderado"
+        criterio = "Existen conductas satisfactorias, pero también discrepancias o aspectos de comunicación erótica susceptibles de trabajarse en sesión."
+    else:
+        classification = "Interacción Sexual Satisfactoria y Saludable"
+        alerta = "normal"
+        criterio = "Buen nivel de disfrute compartido, reciprocidad y comunicación sexual en la relación."
+
+    subscales_dict = {
+        "Satisfacción en Conductas Eróticas": {
+            "nombre": "Satisfacción en 17 Conductas Eróticas (Ítems 1-17)",
+            "pd": f"{inter_score} / 102",
+            "baremo": "Baja < 52 | Moderada 52-74 | Alta >= 75",
+            "nivel": "Baja" if inter_score < 52 else ("Moderada" if inter_score < 75 else "Satisfactoria / Alta"),
+            "criterio": "Grado de disfrute en besos, caricias, estimulación mutua y coito.",
+            "alerta": "severo" if inter_score < 52 else ("moderado" if inter_score < 75 else "normal")
+        },
+        "Comunicación y Acuerdos Eróticos": {
+            "nombre": "Comunicación y Reciprocidad Sexual (Ítems 18-21)",
+            "pd": f"{com_score} / 24",
+            "baremo": "Baja < 12 | Moderada 12-17 | Alta >= 18",
+            "nivel": "Dificultad en Comunicación" if com_score < 12 else ("Moderada" if com_score < 18 else "Comunicación Abierta"),
+            "criterio": "Facilidad para expresar deseos, límites y negociar frecuencia con la pareja.",
+            "alerta": "severo" if com_score < 12 else ("moderado" if com_score < 18 else "normal")
+        }
+    }
+
+    interp = (
+        f"INFORME PSICOMÉTRICO IIS (INVENTARIO DE INTERACCIÓN SEXUAL — LOPICCOLO & STEGER):\n"
+        f"• Puntuación Total: {total_score}/126 ({pct}% de satisfacción).\n"
+        f"• Clasificación: {classification}.\n"
+        f"• Conductas Eróticas: {inter_score}/102 | Comunicación Sexual: {com_score}/24.\n\n"
+        f"Conclusión Clínica: {criterio}"
+    )
+    return float(total_score), subscales_dict, classification, interp
+
+
+# =========================================================================
+# 53. WSID (WOMEN'S SEXUAL INTEREST DIAGNOSTIC INTERVIEW - DEROGATIS)
+# =========================================================================
+def process_wsid_scoring(answers):
+    """
+    WSID (Entrevista Clínica Estructurada de 10 ítems codificados por el terapeuta):
+    - Ítems 1-5: Déficit de deseo, fantasías y receptividad (0=Ausente/Normal, 1=Leve, 2=Marcado/Clínico) -> Criterio A
+    - Ítem 6: Duración >= 6 meses (0=No, 2=Sí) -> Criterio B
+    - Ítems 7-8: Curso y generalización (registro descriptivo)
+    - Ítem 9: Malestar personal clínicamente significativo (0=No, 1=Leve, 2=Significativo) -> Criterio C
+    - Ítem 10: Descarte de causas médicas, farmacológicas o trastorno primario (0=Sí existe causa explicativa [excluye], 2=Descartado [cumple criterio D]) -> Criterio D
+    """
+    ans_map = _extract_answer_map(answers)
+
+    crit_a_score = sum(ans_map.get(i, 0) for i in range(1, 6))
+    crit_a = crit_a_score >= 5
+    crit_b = ans_map.get(6, 0) >= 2
+    crit_c = ans_map.get(9, 0) >= 2
+    crit_d = ans_map.get(10, 0) >= 2
+
+    total_criteria = sum([1 if crit_a else 0, 1 if crit_b else 0, 1 if crit_c else 0, 1 if crit_d else 0])
+
+    if crit_a and crit_b and crit_c and crit_d:
+        classification = "Compatible con Diagnóstico de Deseo Sexual Hipoactivo (DSH / HSDD)"
+        alerta = "severo"
+        criterio = "Se cumplen los 4 criterios diagnósticos centrales (déficit persistente de deseo/fantasías ≥ 6 meses, malestar personal significativo y exclusión de causas médicas/farmacológicas primarias)."
+    elif crit_a and crit_c and not crit_d:
+        classification = "Bajo Deseo Secundario a Causa Médica, Farmacológica o Relacional"
+        alerta = "moderado"
+        criterio = "Existe bajo deseo con malestar significativo, pero requiere atender primero el factor médico, farmacológico o relacional identificado."
+    elif crit_a:
+        classification = "Deseo Sexual Disminuido Subclínico / Situacional"
+        alerta = "moderado"
+        criterio = "Se reporta disminución del deseo sin cumplir simultáneamente duración ≥ 6 meses y malestar personal clínicamente significativo."
+    else:
+        classification = "No Compatible con Deseo Sexual Hipoactivo (Sin Criterio Clínico)"
+        alerta = "normal"
+        criterio = "Los indicadores evaluados en la entrevista WSID no sugieren un Trastorno de Deseo Sexual Hipoactivo."
+
+    subscales_dict = {
+        "Criterio A (Déficit de Deseo/Fantasías)": {
+            "nombre": "Criterio A — Déficit de Deseo, Fantasías y Receptividad",
+            "pd": f"{crit_a_score} / 10",
+            "baremo": "Cumple si >= 5 pts",
+            "nivel": "Cumple Criterio" if crit_a else "No cumple",
+            "criterio": "Evaluación de interés sexual, fantasías espontáneas y receptividad.",
+            "alerta": "severo" if crit_a else "normal"
+        },
+        "Criterio B (Persistencia >= 6 meses)": {
+            "nombre": "Criterio B — Duración Persistente",
+            "pd": "Sí" if crit_b else "No",
+            "baremo": "Requerido: >= 6 meses",
+            "nivel": "Cumple Criterio" if crit_b else "No cumple",
+            "criterio": "Persistencia temporal del bajo deseo.",
+            "alerta": "moderado" if crit_b else "normal"
+        },
+        "Criterio C (Malestar Personal)": {
+            "nombre": "Criterio C — Malestar Subjetivo Significativo",
+            "pd": "Significativo" if crit_c else "Ausente / Leve",
+            "baremo": "Indispensable para diagnóstico clínico",
+            "nivel": "Cumple Criterio" if crit_c else "No cumple",
+            "criterio": "Angustia o preocupación personal generada por el bajo deseo.",
+            "alerta": "severo" if crit_c else "normal"
+        },
+        "Criterio D (Exclusión Diferencial)": {
+            "nombre": "Criterio D — Descarte Médico/Farmacológico",
+            "pd": "Causas descartadas" if crit_d else "Existe factor secundario",
+            "baremo": "Requerido para DSH primario",
+            "nivel": "Cumple Criterio" if crit_d else "Factor secundario presente",
+            "criterio": "Descarta que el cuadro se explique mejor por fármacos, patología médica o conflicto severo.",
+            "alerta": "normal" if crit_d else "moderado"
+        }
+    }
+
+    interp = (
+        f"SÍNTESIS CLÍNICA WSID (WOMEN'S SEXUAL INTEREST DIAGNOSTIC INTERVIEW — DEROGATIS):\n"
+        f"• Criterios Diagnósticos Cumplidos: {total_criteria} / 4.\n"
+        f"• Conclusión Diagnóstica: {classification}.\n\n"
+        f"Observación Clínica: {criterio}"
+    )
+    return float(total_criteria), subscales_dict, classification, interp

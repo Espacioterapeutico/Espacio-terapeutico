@@ -155,6 +155,7 @@ def ensure_tests_tables(db):
     ensure_wurs_definition(db)
     ensure_tdc_tca_tests_definitions(db)
     ensure_barsit_definition(db)
+    ensure_sexual_desire_and_satisfaction_tests_definitions(db)
     sync_existing_completed_tests_to_evoluciones(db)
 
 def create_session_evolution_from_test(db, assignment_id):
@@ -2649,11 +2650,12 @@ def api_export_test_pdf(assignment_id):
             'MMPI-2', 'MMPI2', 'MMPI', 'ZUNG-SDS', 'HAMILTON-D', 'IDARE-STAI', 'IDARE',
             'SCL-90-R', 'BSI', 'BSI-53', 'BECK-BHS', 'BHS', 'BARSIT', 'SWLS', 'SHIM', 'IIEF-5',
             'FSFI', 'MMSE', 'ATAS', 'CUVINO', 'ABUSO-COERCITIVO', 'VIOLENCIA-ECON', 'BPRS', 'PANSS-POS', 'JUICIO-REALIDAD', 'BSSC', 'LSAS', 'LSAS-SR', 'SPIN',
-            'HBI-19', 'HBI', 'SAST', 'SAST-25', 'CAST', 'CUDIT-R', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT-26', 'EAT26', 'BSQ', 'BSQ-34', 'EDE-Q', 'EDEQ'
+            'HBI-19', 'HBI', 'SAST', 'SAST-25', 'CAST', 'CUDIT-R', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT-26', 'EAT26', 'BSQ', 'BSQ-34', 'EDE-Q', 'EDEQ',
+            'SDI-2', 'SDI2', 'SDI', 'SAI-E', 'SAIE', 'GRISS-M', 'GRISS-H', 'GRISS', 'IIS', 'WSID'
         }
 
         should_recalc = False
-        is_known_baremo = test_code in tests_with_baremo or any(k in test_code for k in ('ADHD', 'TDAH', 'BAARS', 'WURS', 'BDI', 'BAI', 'AQ', 'CAT', 'RAADS', 'MILLON', 'MMPI', 'HOLLAND', 'ZUNG', 'HAM', 'LSAS', 'SPIN', 'HBI', 'SAST', 'CAST', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT', 'BSQ', 'EDE'))
+        is_known_baremo = test_code in tests_with_baremo or any(k in test_code for k in ('ADHD', 'TDAH', 'BAARS', 'WURS', 'BDI', 'BAI', 'AQ', 'CAT', 'RAADS', 'MILLON', 'MMPI', 'HOLLAND', 'ZUNG', 'HAM', 'LSAS', 'SPIN', 'HBI', 'SAST', 'CAST', 'CUDIT', 'BDDQ', 'DCQ', 'MDDI', 'SCOFF', 'EAT', 'BSQ', 'EDE', 'SDI', 'SAI', 'GRISS', 'IIS', 'WSID'))
         if respuestas and is_known_baremo:
             if not subescalas or list(subescalas.keys()) == ['Puntuación Total'] or not data.get('clasificacion_resultado') or data.get('clasificacion_resultado') == 'Completado':
                 should_recalc = True
@@ -5110,6 +5112,344 @@ def ensure_tdc_tca_tests_definitions(db):
         'Las siguientes preguntas se refieren ÚNICAMENTE a las últimas 4 semanas (últimos 28 días). Por favor, lea cada pregunta cuidadosamente y marque la respuesta que mejor refleje su experiencia.',
         op_edeq_dias, items_edeq,
         {"escala_actitudinal": "0-6", "corte_cribado": 2.8, "corte_severo": 4.0, "subescalas": ["Restricción", "Preocupación Comida", "Preocupación Figura", "Preocupación Peso"]}
+    )
+
+    db.commit()
+
+
+# =========================================================================
+# EVALUACIONES DE DESEO, EXCITACIÓN Y SATISFACCIÓN SEXUAL
+# (SDI-2, SAI-E, GRISS-M, GRISS-H, IIS Y ENTREVISTA WSID)
+# =========================================================================
+def ensure_sexual_desire_and_satisfaction_tests_definitions(db):
+    """
+    Asegura en `tests_definiciones` los instrumentos de Sexología Clínica:
+    1. SDI-2 (Inventario de Deseo Sexual — Moyano, Vallejo-Medina & Sierra, 2017)
+    2. SAI-E (Inventario de Excitación Sexual Ampliado — Hoon / Aluja et al.)
+    3. GRISS-M (Golombok Rust Inventory of Sexual Satisfaction — Mujer)
+    4. GRISS-H (Golombok Rust Inventory of Sexual Satisfaction — Hombre)
+    5. IIS (Inventario de Interacción Sexual — LoPiccolo & Steger)
+    6. WSID (Women's Sexual Interest Diagnostic Interview — DeRogatis et al.)
+    """
+    import json
+    cursor = db.cursor()
+
+    def upsert_test(code, nombre, siglas, categoria, descripcion, instrucciones, escala, items, reglas):
+        cursor.execute("SELECT code FROM tests_definiciones WHERE code = ?", (code,))
+        if not cursor.fetchone():
+            cursor.execute("""
+                INSERT INTO tests_definiciones
+                (code, nombre, siglas, categoria, descripcion, instrucciones, escala_opciones_json, items_json, reglas_correccion_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (code, nombre, siglas, categoria, descripcion, instrucciones,
+                  json.dumps(escala, ensure_ascii=False), json.dumps(items, ensure_ascii=False), json.dumps(reglas, ensure_ascii=False)))
+        else:
+            cursor.execute("""
+                UPDATE tests_definiciones
+                SET nombre = ?, siglas = ?, categoria = ?, descripcion = ?, instrucciones = ?,
+                    escala_opciones_json = ?, items_json = ?, reglas_correccion_json = ?
+                WHERE code = ?
+            """, (nombre, siglas, categoria, descripcion, instrucciones,
+                  json.dumps(escala, ensure_ascii=False), json.dumps(items, ensure_ascii=False), json.dumps(reglas, ensure_ascii=False), code))
+
+    # 1. SDI-2 (13 ítems con escalas diferenciadas 0-7 y 0-8)
+    sdi_freq = [
+        {"val": 0, "text": "0 - Ninguna vez"},
+        {"val": 1, "text": "1 - Una vez al mes"},
+        {"val": 2, "text": "2 - Una vez cada dos semanas"},
+        {"val": 3, "text": "3 - Una vez a la semana"},
+        {"val": 4, "text": "4 - Dos veces por semana"},
+        {"val": 5, "text": "5 - Tres o cuatro veces por semana"},
+        {"val": 6, "text": "6 - Una vez al día"},
+        {"val": 7, "text": "7 - Más de una vez al día"}
+    ]
+    sdi_int = [
+        {"val": 0, "text": "0 - Ningún deseo / Nada importante"},
+        {"val": 1, "text": "1 - Muy bajo"},
+        {"val": 2, "text": "2 - Bajo"},
+        {"val": 3, "text": "3 - Algo bajo"},
+        {"val": 4, "text": "4 - Moderado"},
+        {"val": 5, "text": "5 - Algo alto"},
+        {"val": 6, "text": "6 - Alto"},
+        {"val": 7, "text": "7 - Muy alto"},
+        {"val": 8, "text": "8 - Deseo muy fuerte / Extremadamente importante"}
+    ]
+    sdi_specs = [
+        (1, "Durante el último mes, ¿con qué frecuencia le gustaría haber tenido actividad sexual con una pareja (ej. tocarse, besarse, relaciones sexuales)?", "Deseo Diádico (Pareja)", sdi_freq),
+        (2, "Durante el último mes, ¿con qué frecuencia ha tenido pensamientos sexuales que involucren a su pareja?", "Deseo Diádico (Pareja)", sdi_freq),
+        (3, "Cuando tiene pensamientos sexuales sobre su pareja, ¿qué tan fuerte es su deseo de tener actividad sexual con ella?", "Deseo Diádico (Pareja)", sdi_int),
+        (4, "Cuando ve a una persona atractiva, ¿qué tan fuerte es su deseo sexual hacia esa persona?", "Deseo Diádico (Persona Atractiva)", sdi_int),
+        (5, "Cuando pasa tiempo con una persona atractiva (por ejemplo, en el trabajo o en un evento social), ¿qué tan fuerte es su deseo sexual?", "Deseo Diádico (Persona Atractiva)", sdi_int),
+        (6, "Cuando está en una situación romántica con su pareja (como una cena íntima o un paseo juntos), ¿qué tan fuerte es su deseo sexual?", "Deseo Diádico (Pareja)", sdi_int),
+        (7, "¿Qué tan fuerte es su deseo de tener actividad sexual con su pareja?", "Deseo Diádico (Pareja)", sdi_int),
+        (8, "En comparación con otras personas de su misma edad y sexo, ¿cómo calificaría su deseo de tener actividad sexual con una pareja?", "Deseo Diádico (Pareja)", sdi_int),
+        (9, "¿Qué tan importante es para usted satisfacer su deseo sexual mediante la actividad sexual con su pareja?", "Deseo Diádico (Pareja)", sdi_int),
+        (10, "Durante el último mes, ¿con qué frecuencia le habría gustado comportarse sexualmente a solas (ej. masturbación)?", "Deseo Solitario", sdi_freq),
+        (11, "¿Qué tan fuerte es su deseo de tener actividad sexual a solas (autoerotismo)?", "Deseo Solitario", sdi_int),
+        (12, "En comparación con otras personas de su misma edad y sexo, ¿cómo calificaría su deseo de tener actividad sexual a solas?", "Deseo Solitario", sdi_int),
+        (13, "¿Qué tan importante es para usted satisfacer su deseo sexual a solas?", "Deseo Solitario", sdi_int)
+    ]
+    items_sdi = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub, "tipo": "opcion", "opciones": ops} for n, t, sub, ops in sdi_specs]
+    upsert_test(
+        'SDI-2',
+        'SDI-2 — Inventario de Deseo Sexual (Spector / Moyano & Sierra)',
+        'SDI-2',
+        'Sexología y Salud Sexual',
+        'Cuestionario validado en español de 13 ítems que evalúa la frecuencia e intensidad del deseo sexual en 3 dimensiones: Deseo Diádico hacia la Pareja, Deseo Diádico hacia Persona Atractiva y Deseo Solitario.',
+        'Responda cada pregunta pensando en su experiencia durante el último mes. Seleccione el valor que mejor refleje la frecuencia o intensidad de su deseo sexual.',
+        sdi_int, items_sdi,
+        {"rango_total": "0-101", "subescalas": ["Deseo Diádico (Pareja)", "Deseo Diádico (Persona Atractiva)", "Deseo Solitario"]}
+    )
+
+    # 2. SAI-E (28 situaciones de Excitación Sexual [-1 a 5] + 10 ítems de Ansiedad Sexual [0 a 5])
+    saie_exc_op = [
+        {"val": -1, "text": "-1 - Afecta negativamente a la excitación / Me produce rechazo"},
+        {"val": 0, "text": "0 - No afecta a mi excitación sexual"},
+        {"val": 1, "text": "1 - Posiblemente me causa excitación sexual"},
+        {"val": 2, "text": "2 - A veces me causa excitación sexual (leve)"},
+        {"val": 3, "text": "3 - Generalmente me causa excitación sexual (moderada)"},
+        {"val": 4, "text": "4 - Casi siempre me causa excitación sexual (alta)"},
+        {"val": 5, "text": "5 - Siempre me causa excitación sexual extrema"}
+    ]
+    saie_anx_op = [
+        {"val": 0, "text": "0 - Ninguna ansiedad / Me siento relajado(a)"},
+        {"val": 1, "text": "1 - Ansiedad muy leve"},
+        {"val": 2, "text": "2 - Ansiedad leve"},
+        {"val": 3, "text": "3 - Ansiedad moderada"},
+        {"val": 4, "text": "4 - Ansiedad alta"},
+        {"val": 5, "text": "5 - Ansiedad extrema / Bloqueo"}
+    ]
+    saie_exc_texts = [
+        ("Cuando una persona amada estimula mis genitales con la boca y la lengua", "Estimulación Genital y Oral"),
+        ("Cuando veo o leo una historia, escena o película con contenido erótico", "Estímulos Visuales y Fantasía"),
+        ("Cuando mi pareja me besa apasionadamente en la boca", "Juegos Previos y Caricias"),
+        ("Cuando mi pareja acaricia directamente mis genitales con sus manos", "Estimulación Genital y Oral"),
+        ("Cuando bailo muy pegado(a) o siento el cuerpo de alguien que me atrae", "Juegos Previos y Caricias"),
+        ("Durante la penetración o el coito con mi pareja", "Coito y Orgasmo"),
+        ("Cuando mi pareja acaricia mi espalda, cuello, orejas o muslos", "Juegos Previos y Caricias"),
+        ("Cuando estimulo con mis manos los genitales de mi pareja", "Estimulación Genital y Oral"),
+        ("Cuando fantaseo con encuentros sexuales placenteros", "Estímulos Visuales y Fantasía"),
+        ("Cuando me desnudo lentamente frente a mi pareja", "Juegos Previos y Caricias"),
+        ("Cuando siento que mi pareja alcanza el orgasmo conmigo", "Coito y Orgasmo"),
+        ("Cuando practico sexo oral a mi pareja", "Estimulación Genital y Oral"),
+        ("Cuando veo desnuda a una persona que me resulta muy atractiva", "Estímulos Visuales y Fantasía"),
+        ("Cuando mi pareja me abraza y me susurra palabras eróticas al oído", "Juegos Previos y Caricias"),
+        ("Cuando experimento un orgasmo durante el encuentro sexual", "Coito y Orgasmo"),
+        ("Cuando mi pareja besa y acaricia mi pecho o zonas erógenas sensibles", "Estimulación Genital y Oral"),
+        ("Cuando veo fotografías o videos eróticos", "Estímulos Visuales y Fantasía"),
+        ("Cuando pienso en una experiencia sexual placentera pasada", "Estímulos Visuales y Fantasía"),
+        ("Cuando recibo un masaje corporal sensual y sin prisas", "Juegos Previos y Caricias"),
+        ("Cuando nos acariciamos íntimamente bajo la ducha o en la cama", "Estimulación Genital y Oral"),
+        ("Cuando cambiamos de postura durante el encuentro sexual", "Coito y Orgasmo"),
+        ("Cuando escucho a mi pareja expresar lo mucho que me desea", "Estímulos Visuales y Fantasía"),
+        ("Cuando me visto con ropa interior o prendas que me hacen sentir atractivo(a)", "Estímulos Visuales y Fantasía"),
+        ("Cuando mi pareja se masturba o se estimula frente a mí", "Estimulación Genital y Oral"),
+        ("Cuando siento cercanía emocional intensa durante el acto sexual", "Coito y Orgasmo"),
+        ("Cuando mantengo conversaciones eróticas o coqueteo intenso con mi pareja", "Estímulos Visuales y Fantasía"),
+        ("Cuando me estimulo a mí mismo(a) (autoerotismo) en privado", "Estimulación Genital y Oral"),
+        ("Cuando el encuentro sexual culmina con satisfacción mutua", "Coito y Orgasmo")
+    ]
+    saie_anx_texts = [
+        "¿Cuánta ansiedad o tensión siente al iniciar un encuentro sexual con su pareja?",
+        "¿Cuánta ansiedad le genera pensar que no podrá excitarse o responder adecuadamente?",
+        "¿Cuánta incomodidad o vergüenza siente al mostrar su cuerpo desnudo frente a su pareja?",
+        "¿Cuánta ansiedad le produce hablar abiertamente sobre lo que le gusta o no en el sexo?",
+        "¿Cuánta tensión experimenta ante la estimulación genital directa u oral?",
+        "¿Cuánto temor o preocupación siente por no alcanzar el orgasmo o decepcionar a su pareja?",
+        "¿Cuánta ansiedad le genera sentir que su pareja espera tener relaciones sexuales?",
+        "¿Con qué intensidad se distrae con pensamientos autocríticos durante el sexo?",
+        "¿Cuánta incomodidad le provocan las fantasías o estímulos eróticos?",
+        "¿Cuánta ansiedad anticipatoria siente cuando prevé que habrá intimidad sexual ese día?"
+    ]
+    items_saie = []
+    for idx, (txt, sub) in enumerate(saie_exc_texts, 1):
+        items_saie.append({"id": idx, "num": idx, "texto": f"[Excitación] {txt}", "txt": f"[Excitación] {txt}", "subescala": sub, "tipo": "opcion", "opciones": saie_exc_op})
+    for idx, txt in enumerate(saie_anx_texts, 29):
+        items_saie.append({"id": idx, "num": idx, "texto": f"[Ansiedad Sexual] {txt}", "txt": f"[Ansiedad Sexual] {txt}", "subescala": "Ansiedad Sexual", "tipo": "opcion", "opciones": saie_anx_op})
+
+    upsert_test(
+        'SAI-E',
+        'SAI-E — Inventario de Excitación Sexual Ampliado (Hoon / Aluja et al.)',
+        'SAI-E',
+        'Sexología y Salud Sexual',
+        'Evalúa la respuesta de excitación ante 28 situaciones eróticas y la ansiedad sexual asociada (10 ítems) para diferenciar baja excitabilidad de inhibición ansiosa.',
+        'En los primeros 28 ítems indique el grado de excitación sexual que le produce cada situación (de -1 a 5). En los últimos 10 ítems indique el nivel de ansiedad o tensión que experimenta (de 0 a 5).',
+        saie_exc_op, items_saie,
+        {"rango_excitacion": "-28 a 140", "rango_ansiedad": "0 a 50"}
+    )
+
+    # 3 & 4. GRISS-M (Mujer) y GRISS-H (Hombre) — 28 ítems (0=Nunca a 4=Siempre)
+    griss_op = [
+        {"val": 0, "text": "0 - Nunca"},
+        {"val": 1, "text": "1 - Casi nunca"},
+        {"val": 2, "text": "2 - Ocasionalmente"},
+        {"val": 3, "text": "3 - Generalmente"},
+        {"val": 4, "text": "4 - Siempre"}
+    ]
+    griss_m_texts = [
+        (1, "¿Tiene relaciones sexuales con su pareja más de dos veces por semana?", "Infrecuencia", True),
+        (2, "¿Siente que evita tener relaciones sexuales con su pareja?", "Evitación", False),
+        (3, "¿Disfruta acariciar y tocar el cuerpo de su pareja?", "No Sensualidad", True),
+        (4, "¿Se siente insatisfecha con el tiempo que dedica su pareja a las caricias previas?", "Insatisfacción", False),
+        (5, "¿Alcanza el orgasmo con facilidad durante la estimulación con su pareja?", "Anorgasmia", True),
+        (6, "¿Le resulta fácil decirle a su pareja qué le gusta y qué no le gusta en el sexo?", "No Comunicación", True),
+        (7, "¿Siente tensión o cierre involuntario vaginal que dificulta o impide la penetración?", "Vaginismo", False),
+        (8, "¿Disfruta habitualmente de sus relaciones sexuales?", "Global", True),
+        (9, "¿Busca excusas para no tener relaciones sexuales con su pareja?", "Evitación", False),
+        (10, "¿Le disgusta que su pareja acaricie su cuerpo o la abrace íntimamente?", "No Sensualidad", False),
+        (11, "¿Siente que falta variedad o interés en su vida sexual actual?", "Insatisfacción", False),
+        (12, "¿Logra llegar al orgasmo durante las relaciones sexuales con penetración o estimulación clitoriana?", "Anorgasmia", True),
+        (13, "¿Se siente cómoda con la cercanía física y el afecto en la cama?", "Global", True),
+        (14, "¿Experimenta dolor o malestar físico cuando intenta la penetración?", "Vaginismo", False),
+        (15, "¿Siente que la frecuencia de sus relaciones sexuales es adecuada y frecuente?", "Infrecuencia", True),
+        (16, "¿Se muestra receptiva y dispuesta cuando su pareja inicia un acercamiento sexual?", "Evitación", True),
+        (17, "¿Le agrada acariciar los genitales de su pareja?", "No Sensualidad", True),
+        (18, "¿Siente decepción o frustración después de tener relaciones sexuales?", "Insatisfacción", False),
+        (19, "¿Puede preguntarle a su pareja qué desea o qué le produce placer?", "No Comunicación", True),
+        (20, "¿Le resulta muy difícil o imposible alcanzar el orgasmo incluso con suficiente estimulación?", "Anorgasmia", False),
+        (21, "¿Puede relajarse físicamente para permitir la penetración sin dolor ni tensión?", "Vaginismo", True),
+        (22, "¿Siente que su relación sexual se ha vuelto rutinaria o aburrida?", "Global", False),
+        (23, "¿Siente rechazo o deseo de terminar pronto cuando inicia un encuentro sexual?", "Evitación", False),
+        (24, "¿Disfruta los besos prolongados y el contacto piel con piel con su pareja?", "No Sensualidad", True),
+        (25, "¿Está insatisfecha con la calidad general de su vida sexual?", "Insatisfacción", False),
+        (26, "¿Alcanza el clímax sexual de forma satisfactoria con su pareja?", "Anorgasmia", True),
+        (27, "¿Se preocupa por no poder responder sexualmente como le gustaría?", "Global", False),
+        (28, "¿La contracción o el temor al dolor vaginal le impiden disfrutar el coito?", "Vaginismo", False)
+    ]
+    items_griss_m = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub, "reverse": rev} for n, t, sub, rev in griss_m_texts]
+    upsert_test(
+        'GRISS-M',
+        'GRISS-M — Inventario de Satisfacción Sexual de Golombok-Rust (Mujer)',
+        'GRISS-M',
+        'Sexología y Salud Sexual',
+        'Cuestionario estandarizado de 28 ítems para mujeres con baremación en estaninos (1-9) en 7 áreas: Infrecuencia, No Comunicación, Insatisfacción, Evitación, No Sensualidad, Vaginismo y Anorgasmia.',
+        'Responda cada pregunta pensando en su vida sexual reciente con su pareja, eligiendo la frecuencia que mejor describa su experiencia (Nunca a Siempre).',
+        griss_op, items_griss_m,
+        {"version": "M", "escala": "0-4", "estanino_corte": 5}
+    )
+
+    griss_h_texts = [
+        (1, "¿Tiene relaciones sexuales con su pareja más de dos veces por semana?", "Infrecuencia", True),
+        (2, "¿Siente que evita tener relaciones sexuales con su pareja?", "Evitación", False),
+        (3, "¿Disfruta acariciar y tocar el cuerpo de su pareja?", "No Sensualidad", True),
+        (4, "¿Se siente insatisfecho con el tiempo que dedican a las caricias previas?", "Insatisfacción", False),
+        (5, "¿Logra controlar el momento de la eyaculación durante el tiempo que desea?", "Eyaculación Precoz", True),
+        (6, "¿Le resulta fácil decirle a su pareja qué le gusta y qué no le gusta en el sexo?", "No Comunicación", True),
+        (7, "¿Tiene dificultades para lograr una erección firme cuando desea tener relaciones?", "Disfunción Eréctil (Impotencia)", False),
+        (8, "¿Disfruta habitualmente de sus relaciones sexuales?", "Global", True),
+        (9, "¿Busca excusas para no tener relaciones sexuales con su pareja?", "Evitación", False),
+        (10, "¿Le disgusta que su pareja acaricie su cuerpo o lo abrace íntimamente?", "No Sensualidad", False),
+        (11, "¿Siente que falta variedad o interés en su vida sexual actual?", "Insatisfacción", False),
+        (12, "¿Puede mantener la relación sexual varios minutos sin eyacular antes de desearlo?", "Eyaculación Precoz", True),
+        (13, "¿Se siente cómodo con la cercanía física y el afecto en la cama?", "Global", True),
+        (14, "¿Pierde la erección durante el transcurso de la relación sexual?", "Disfunción Eréctil (Impotencia)", False),
+        (15, "¿Siente que la frecuencia de sus relaciones sexuales es adecuada y frecuente?", "Infrecuencia", True),
+        (16, "¿Se muestra receptivo y dispuesto cuando su pareja inicia un acercamiento sexual?", "Evitación", True),
+        (17, "¿Le agrada acariciar los genitales de su pareja?", "No Sensualidad", True),
+        (18, "¿Siente decepción o frustración después de tener relaciones sexuales?", "Insatisfacción", False),
+        (19, "¿Puede preguntarle a su pareja qué desea o qué le produce placer?", "No Comunicación", True),
+        (20, "¿Eyacula demasiado rápido (antes o inmediatamente después de la penetración)?", "Eyaculación Precoz", False),
+        (21, "¿Mantiene una erección suficiente para completar satisfactoriamente el encuentro?", "Disfunción Eréctil (Impotencia)", True),
+        (22, "¿Siente que su relación sexual se ha vuelto rutinaria o aburrida?", "Global", False),
+        (23, "¿Siente rechazo o deseo de terminar pronto cuando inicia un encuentro sexual?", "Evitación", False),
+        (24, "¿Disfruta los besos prolongados y el contacto piel con piel con su pareja?", "No Sensualidad", True),
+        (25, "¿Está insatisfecho con la calidad general de su vida sexual?", "Insatisfacción", False),
+        (26, "¿Se siente satisfecho con su control eyaculatorio durante el sexo?", "Eyaculación Precoz", True),
+        (27, "¿Se preocupa por no poder responder sexualmente como le gustaría?", "Global", False),
+        (28, "¿La falta de firmeza en la erección le impide tener o disfrutar la penetración?", "Disfunción Eréctil (Impotencia)", False)
+    ]
+    items_griss_h = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub, "reverse": rev} for n, t, sub, rev in griss_h_texts]
+    upsert_test(
+        'GRISS-H',
+        'GRISS-H — Inventario de Satisfacción Sexual de Golombok-Rust (Hombre)',
+        'GRISS-H',
+        'Sexología y Salud Sexual',
+        'Cuestionario estandarizado de 28 ítems para hombres con baremación en estaninos (1-9) en 7 áreas: Infrecuencia, No Comunicación, Insatisfacción, Evitación, No Sensualidad, Disfunción Eréctil y Eyaculación Precoz.',
+        'Responda cada pregunta pensando en su vida sexual reciente con su pareja, eligiendo la frecuencia que mejor describa su experiencia (Nunca a Siempre).',
+        griss_op, items_griss_h,
+        {"version": "H", "escala": "0-4", "estanino_corte": 5}
+    )
+
+    # 5. IIS (Inventario de Interacción Sexual — LoPiccolo & Steger, 21 ítems, 1-6)
+    iis_op = [
+        {"val": 1, "text": "1 - Muy insatisfecho/a o muy desagradable"},
+        {"val": 2, "text": "2 - Bastante insatisfecho/a"},
+        {"val": 3, "text": "3 - Algo insatisfecho/a"},
+        {"val": 4, "text": "4 - Algo satisfecho/a"},
+        {"val": 5, "text": "5 - Bastante satisfecho/a"},
+        {"val": 6, "text": "6 - Muy satisfecho/a o muy placentero"}
+    ]
+    iis_texts = [
+        (1, "Ver a su pareja desnuda o desvestirse frente a usted", "Conductas Eróticas"),
+        (2, "Que su pareja lo/la vea desnudo/a", "Conductas Eróticas"),
+        (3, "Besarse prolongadamente con cercanía e intimidad", "Conductas Eróticas"),
+        (4, "Abrazarse y acariciarse el cuerpo vestidos o semidesnudos", "Conductas Eróticas"),
+        (5, "Acariciar y besar el cuerpo desnudo de su pareja (espalda, cuello, pecho, piernas)", "Conductas Eróticas"),
+        (6, "Recibir caricias y besos en todo su cuerpo por parte de su pareja", "Conductas Eróticas"),
+        (7, "Acariciar el pecho o zonas erógenas sensibles de su pareja", "Conductas Eróticas"),
+        (8, "Que su pareja acaricie o bese su pecho y zonas erógenas", "Conductas Eróticas"),
+        (9, "Estimular manualmente los genitales de su pareja", "Conductas Eróticas"),
+        (10, "Que su pareja estimule manualmente sus genitales", "Conductas Eróticas"),
+        (11, "Estimular manualmente los genitales de su pareja hasta el orgasmo", "Conductas Eróticas"),
+        (12, "Recibir estimulación manual de su pareja hasta el orgasmo", "Conductas Eróticas"),
+        (13, "Practicar estimulación oral a los genitales de su pareja", "Conductas Eróticas"),
+        (14, "Recibir estimulación oral en sus genitales por parte de su pareja", "Conductas Eróticas"),
+        (15, "Tener relaciones sexuales con penetración en la postura habitual", "Conductas Eróticas"),
+        (16, "Explorar distintas posturas o variaciones durante el coito", "Conductas Eróticas"),
+        (17, "Compartir intimidad, abrazos y afecto después del encuentro sexual", "Conductas Eróticas"),
+        (18, "Grado de acuerdo con la frecuencia actual de las relaciones sexuales en la pareja", "Comunicación y Acuerdos"),
+        (19, "Facilidad para expresar a su pareja qué le gusta o qué necesita en el sexo", "Comunicación y Acuerdos"),
+        (20, "Sensación de que su pareja comprende y respeta sus ritmos y preferencias sexuales", "Comunicación y Acuerdos"),
+        (21, "Satisfacción general con la interacción sexual y complicidad erótica con su pareja", "Comunicación y Acuerdos")
+    ]
+    items_iis = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub} for n, t, sub in iis_texts]
+    upsert_test(
+        'IIS',
+        'IIS — Inventario de Interacción Sexual (LoPiccolo & Steger)',
+        'IIS',
+        'Sexología y Salud Sexual',
+        'Evalúa el grado de satisfacción y disfrute en 17 conductas eróticas compartidas y 4 indicadores clave de comunicación y acuerdos sexuales en pareja.',
+        'Indique en una escala del 1 al 6 qué tan satisfecho/a o cómodo/a se siente actualmente con cada una de las siguientes actividades en su relación de pareja.',
+        iis_op, items_iis,
+        {"rango_total": "21-126", "subescalas": ["Conductas Eróticas", "Comunicación y Acuerdos"]}
+    )
+
+    # 6. WSID (Women's Sexual Interest Diagnostic Interview — DeRogatis, 10 ítems de codificación clínica + PDF descargable)
+    wsid_op_std = [
+        {"val": 0, "text": "0 - Sin alteración / No presente"},
+        {"val": 1, "text": "1 - Leve / Dudoso o situacional"},
+        {"val": 2, "text": "2 - Marcado / Clínicamente significativo"}
+    ]
+    wsid_op_bin = [
+        {"val": 0, "text": "0 - No cumple criterio"},
+        {"val": 2, "text": "2 - Sí cumple criterio clínico"}
+    ]
+    wsid_op_excl = [
+        {"val": 0, "text": "0 - Existe causa médica, farmacológica o relacional primaria que lo explica"},
+        {"val": 2, "text": "2 - Descartado (no se explica mejor por fármacos, patología médica u otro trastorno)"}
+    ]
+    wsid_specs = [
+        (1, "Nivel actual de interés y deseo sexual disminuido respecto a etapas previas o esperado", "Criterio A", wsid_op_std),
+        (2, "Ausencia o marcada disminución de fantasías y pensamientos eróticos espontáneos", "Criterio A", wsid_op_std),
+        (3, "Disminución de iniciativa y/o receptividad ante acercamientos sexuales de la pareja", "Criterio A", wsid_op_std),
+        (4, "Baja o nula activación del deseo ante estímulos eróticos internos o externos", "Criterio A", wsid_op_std),
+        (5, "Impacto negativo asociado en la excitación, lubricación o satisfacción del encuentro", "Criterio A", wsid_op_std),
+        (6, "Criterio B — Duración persistente o recurrente de al menos 6 meses", "Criterio B", wsid_op_bin),
+        (7, "Curso evolutivo: 0 = Adquirido tras periodo funcional | 1 = Fluctuante | 2 = Primario (de por vida)", "Curso", wsid_op_std),
+        (8, "Alcance: 0 = Situacional (solo en ciertos contextos) | 1 = Mixto | 2 = Generalizado", "Alcance", wsid_op_std),
+        (9, "Criterio C — Malestar personal clínicamente significativo (angustia/preocupación propia)", "Criterio C", wsid_op_std),
+        (10, "Criterio D — Descarte de causas médicas, farmacológicas (ej. ISRS) o trastorno mental primario", "Criterio D", wsid_op_excl)
+    ]
+    items_wsid = [{"id": n, "num": n, "texto": t, "txt": t, "subescala": sub, "tipo": "opcion", "opciones": ops} for n, t, sub, ops in wsid_specs]
+    upsert_test(
+        'WSID',
+        'WSID — Entrevista Diagnóstica de Interés Sexual Femenino (DeRogatis)',
+        'WSID',
+        'Sexología y Salud Sexual',
+        'Entrevista clínica estructurada estándar de oro (DeRogatis et al., 2008) para el diagnóstico de Deseo Sexual Hipoactivo (DSH/HSDD) en mujeres. Incluye protocolo PDF descargable y codificación clínica de Criterios A-D.',
+        'EXCLUSIVO PARA EL EVALUADOR CLÍNICO: Aplique la entrevista usando el PDF descargable y codifique aquí los 10 criterios clínicos para obtener la síntesis diagnóstica automática.',
+        wsid_op_std, items_wsid,
+        {"tipo": "entrevista_clinica", "pdf": "/static/test_materials/WSID_Entrevista_Diagnostica_Deseo_Sexual_Femenino.pdf"}
     )
 
     db.commit()
