@@ -206,7 +206,7 @@
     document.head.appendChild(m);
   }
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/static/sw.js').catch(function() {});
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function() {});
   }
   window._etDeferredInstallPrompt = null;
   window.addEventListener('beforeinstallprompt', function(e) {
