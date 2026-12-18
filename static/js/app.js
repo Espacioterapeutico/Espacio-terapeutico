@@ -17056,17 +17056,14 @@ function switchFinanceTab(tabId) {
     const btnRem = document.getElementById('fin-btn-recordatorio');
     const lblRem = document.getElementById('fin-btn-recordatorio-label');
     if (btnExport && btnRem) {
+        btnExport.style.gridColumn = 'span 1';
+        btnRem.classList.remove('hide');
         if (tabId === 'cobros') {
-            btnExport.style.gridColumn = 'span 1';
-            btnRem.classList.remove('hide');
             if (lblRem) lblRem.textContent = '🔔 Recordatorio de Cobro';
         } else if (tabId === 'prepagadas') {
-            btnExport.style.gridColumn = 'span 1';
-            btnRem.classList.remove('hide');
             if (lblRem) lblRem.textContent = '🔔 Recordatorio de Saldo';
         } else {
-            btnExport.style.gridColumn = 'span 2';
-            btnRem.classList.add('hide');
+            if (lblRem) lblRem.textContent = '🔔 Recordatorio WhatsApp';
         }
     }
     

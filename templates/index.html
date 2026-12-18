@@ -3825,12 +3825,12 @@
                             <span id="fin-prepagadas-badge" class="badge" style="background:#10b981; font-size: 0.72rem; padding: 0.15rem 0.45rem; color: white; border-radius: 10px; font-weight: bold; margin-left: 0.35rem;">0</span>
                         </button>
 
-                        <!-- Fila 4: Exportar CSV + Recordatorio WhatsApp (visible en Cuentas por Cobrar y Prepagadas) -->
-                        <button type="button" id="fin-btn-exportar-csv" class="btn btn-sm fin-grid-btn fin-btn-action-export" onclick="exportFinanceCSV()" style="grid-column: span 2;">
+                        <!-- Fila 4: Exportar CSV + Recordatorio WhatsApp (siempre lado a lado) -->
+                        <button type="button" id="fin-btn-exportar-csv" class="btn btn-sm fin-grid-btn fin-btn-action-export" onclick="exportFinanceCSV()">
                             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                             Exportar CSV
                         </button>
-                        <button type="button" id="fin-btn-recordatorio" class="btn btn-sm fin-grid-btn hide" onclick="openFinanceReminderModal()" style="background: #ecfdf5; color: #047857; border: 1.5px solid #6ee7b7; font-weight: 700;">
+                        <button type="button" id="fin-btn-recordatorio" class="btn btn-sm fin-grid-btn" onclick="openFinanceReminderModal()" style="background: #ecfdf5; color: #047857; border: 1.5px solid #6ee7b7; font-weight: 700;">
                             <span id="fin-btn-recordatorio-label">🔔 Recordatorio WhatsApp</span>
                         </button>
                     </div>
