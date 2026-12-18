@@ -322,7 +322,8 @@ def get_monthly_balance():
             SELECT af.*, 
                    COALESCE(p.nombres, 'Consultante') as nombres, 
                    COALESCE(p.apellidos, '') as apellidos, 
-                   p.cedula
+                   p.cedula,
+                   COALESCE(p.telefono, '') as telefono
             FROM agenda_finanzas af
             JOIN pacientes p ON af.paciente_id = p.id
             WHERE af.estado_pago IN ('Pendiente', 'Cancelada sin aviso')
@@ -409,7 +410,8 @@ def get_monthly_balance():
             SELECT af.*, 
                    COALESCE(p.nombres, 'Consultante') as nombres, 
                    COALESCE(p.apellidos, '') as apellidos, 
-                   p.cedula
+                   p.cedula,
+                   COALESCE(p.telefono, '') as telefono
             FROM agenda_finanzas af
             LEFT JOIN pacientes p ON af.paciente_id = p.id
             WHERE af.estado_pago IN ('Pendiente', 'Cancelada sin aviso')
