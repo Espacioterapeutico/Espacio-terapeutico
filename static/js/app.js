@@ -5447,7 +5447,32 @@ async function loadPatientPortalData(patientId) {
         }
         
         if (data.finanzas) {
-            document.getElementById('pat-prepaid-count').textContent = data.finanzas.prepagadas || 0;
+            const prepCount = Number(data.finanzas.prepagadas || 0);
+            document.getElementById('pat-prepaid-count').textContent = prepCount;
+            const expEl = document.getElementById('pat-prepaid-expiry');
+            if (expEl) {
+                const rawExp = (data.finanzas.prepagadas_vencimiento || '').trim();
+                if (prepCount > 0 && rawExp && /^\d{4}-\d{2}-\d{2}$/.test(rawExp)) {
+                    const [yy, mm, dd] = rawExp.split('-');
+                    const formattedExp = `${dd}/${mm}/${yy}`;
+                    const expDate = new Date(Number(yy), Number(mm) - 1, Number(dd));
+                    const today = new Date();
+                    today.setHours(0, 0, 0, 0);
+                    const diffDays = Math.ceil((expDate - today) / (1000 * 60 * 60 * 24));
+                    expEl.textContent = `⌛ Vigente hasta el ${formattedExp}`;
+                    if (diffDays <= 15) {
+                        expEl.style.background = 'rgba(254, 243, 199, 0.96)';
+                        expEl.style.color = '#92400e';
+                    } else {
+                        expEl.style.background = 'rgba(255, 255, 255, 0.22)';
+                        expEl.style.color = '#ffffff';
+                    }
+                    expEl.style.display = 'inline-block';
+                } else {
+                    expEl.style.display = 'none';
+                    expEl.textContent = '';
+                }
+            }
             
             let debtString = '';
             const debts = data.finanzas.deuda || {};

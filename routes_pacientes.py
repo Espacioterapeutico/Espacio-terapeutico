@@ -2510,6 +2510,12 @@ def get_patient_portal_data_dict(patient_id):
         }
 
     # 3. Resumen financiero (prepagadas y deudas)
+    try:
+        from routes_admin import expire_overdue_prepaid_packages
+        expire_overdue_prepaid_packages(cursor, db)
+    except Exception:
+        pass
+
     cursor.execute("""
         SELECT SUM(cantidad_sesiones) as total_prepago
         FROM agenda_finanzas
@@ -2517,6 +2523,24 @@ def get_patient_portal_data_dict(patient_id):
     """, (patient_id,))
     pre_row = cursor.fetchone()
     prepagadas = (pre_row['total_prepago'] or 0) if pre_row else 0
+
+    prepagadas_vencimiento = ''
+    try:
+        cursor.execute("""
+            SELECT MIN(SUBSTR(fecha_vencimiento_paquete, 1, 10)) as prox_venc
+            FROM agenda_finanzas
+            WHERE paciente_id = ?
+              AND estado_pago = 'Prepagada'
+              AND control_uso = 'No consumida'
+              AND COALESCE(cantidad_sesiones, 0) > 0
+              AND fecha_vencimiento_paquete IS NOT NULL
+              AND TRIM(fecha_vencimiento_paquete) != ''
+        """, (patient_id,))
+        v_row = cursor.fetchone()
+        if v_row and v_row['prox_venc']:
+            prepagadas_vencimiento = str(v_row['prox_venc']).strip()[:10]
+    except Exception:
+        prepagadas_vencimiento = ''
 
     cursor.execute("""
         SELECT id, fecha, hora, tipo_consulta, monto, moneda
@@ -2536,6 +2560,7 @@ def get_patient_portal_data_dict(patient_id):
 
     finanzas = {
         'prepagadas': prepagadas,
+        'prepagadas_vencimiento': prepagadas_vencimiento,
         'deuda': deuda,
         'deudas_detalle': deudas_detalle
     }
