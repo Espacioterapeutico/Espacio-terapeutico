@@ -10092,6 +10092,9 @@ async function loadFinanceData() {
             });
         }
         
+        // Guardar lista de cuentas por cobrar en memoria para recordatorios masivos
+        window._lastFinancePendingList = Array.isArray(data.pending_list) ? data.pending_list : [];
+
         // Renderizar Cuentas por Cobrar (Pendientes)
         if (pendingTbody) {
             pendingTbody.innerHTML = '';
@@ -17005,6 +17008,7 @@ function exportFinanceCSV() {
 
 // --- Navegación de Sub-Pestañas en Módulos ---
 function switchFinanceTab(tabId) {
+    window._activeFinanceTab = tabId;
     const ids = ['ingresos', 'verificaciones', 'cobros', 'honorarios', 'prepagadas'];
     ids.forEach(id => {
         const card = document.getElementById(`fin-card-${id}`);
@@ -17022,6 +17026,24 @@ function switchFinanceTab(tabId) {
             }
         }
     });
+
+    const btnExport = document.getElementById('fin-btn-exportar-csv');
+    const btnRem = document.getElementById('fin-btn-recordatorio');
+    const lblRem = document.getElementById('fin-btn-recordatorio-label');
+    if (btnExport && btnRem) {
+        if (tabId === 'cobros') {
+            btnExport.style.gridColumn = 'span 1';
+            btnRem.classList.remove('hide');
+            if (lblRem) lblRem.textContent = '🔔 Recordatorio de Cobro';
+        } else if (tabId === 'prepagadas') {
+            btnExport.style.gridColumn = 'span 1';
+            btnRem.classList.remove('hide');
+            if (lblRem) lblRem.textContent = '🔔 Recordatorio de Saldo';
+        } else {
+            btnExport.style.gridColumn = 'span 2';
+            btnRem.classList.add('hide');
+        }
+    }
     
     if (tabId === 'verificaciones') {
         loadNotifiedPayments();
@@ -41215,6 +41237,7 @@ async function loadPrepaidConsultationsTable() {
         if (tabBadge) tabBadge.textContent = data.total_sesiones || 0;
 
         const patients = data.pacientes || [];
+        window._lastPrepaidPatientsList = patients;
         if (patients.length === 0) {
             tbody.innerHTML = '<tr><td colspan="4" class="text-center text-secondary" style="padding: 2rem;">No hay consultas prepagadas activas por consumir.</td></tr>';
             return;
@@ -41291,6 +41314,260 @@ async function loadPrepaidConsultationsTable() {
     }
 }
 window.loadPrepaidConsultationsTable = loadPrepaidConsultationsTable;
+
+// =========================================================================
+// RECORDATORIOS MASIVOS DE FINANZAS (CUENTAS POR COBRAR / PREPAGADAS)
+// =========================================================================
+let _finRemCurrentMode = 'cobros';
+let _finRemCandidates = [];
+
+function _buildFinanceReminderText(template, item) {
+    let txt = template || '';
+    const firstName = (item.nombres || item.nombre || 'consultante').trim().split(/\s+/)[0];
+    txt = txt.replace(/\{nombre\}/g, firstName);
+    if (_finRemCurrentMode === 'cobros') {
+        txt = txt.replace(/\{total\}/g, item.total_str || '');
+        txt = txt.replace(/\{detalle\}/g, item.detalle_str || '');
+    } else {
+        const sTxt = item.sesiones === 1 ? '1 consulta prepagada' : `${item.sesiones} consultas prepagadas`;
+        const vTxt = item.vencimiento ? ` (vigente hasta el ${item.vencimiento})` : '';
+        txt = txt.replace(/\{sesiones\}/g, sTxt);
+        txt = txt.replace(/\{vencimiento\}/g, vTxt);
+    }
+    return txt;
+}
+
+function openFinanceReminderModal() {
+    const mode = window._activeFinanceTab === 'prepagadas' ? 'prepagadas' : 'cobros';
+    _finRemCurrentMode = mode;
+    _finRemCandidates = [];
+
+    const modal = document.getElementById('modal-finance-reminders');
+    const titleEl = document.getElementById('fin-rem-modal-title');
+    const subEl = document.getElementById('fin-rem-modal-subtitle');
+    const listEl = document.getElementById('fin-rem-patients-list');
+    const tmplEl = document.getElementById('fin-rem-template');
+    const hintEl = document.getElementById('fin-rem-vars-hint');
+    const resBox = document.getElementById('fin-rem-results-box');
+    const sendBtn = document.getElementById('fin-rem-send-btn');
+    const selAll = document.getElementById('fin-rem-select-all');
+    if (!modal || !listEl || !tmplEl) return;
+
+    if (resBox) {
+        resBox.classList.add('hide');
+        resBox.innerHTML = '';
+    }
+    if (sendBtn) {
+        sendBtn.disabled = false;
+        sendBtn.textContent = '📨 Enviar Recordatorio por WhatsApp';
+    }
+    if (selAll) selAll.checked = true;
+
+    if (mode === 'cobros') {
+        if (titleEl) titleEl.textContent = '🔔 Recordatorio de Saldo Pendiente (WhatsApp)';
+        if (subEl) subEl.textContent = 'Agrupamos automáticamente las citas pendientes de cada paciente para enviarle un solo mensaje educado.';
+        if (hintEl) hintEl.textContent = 'Variables: {nombre}, {total}, {detalle}';
+        tmplEl.value = 'Hola {nombre} 👋 Te enviamos un recordatorio amigable de parte de Espacio Terapéutico. Actualmente registras un saldo pendiente de *{total}* correspondiente a {detalle}. Si ya realizaste el pago, por favor indícanos para actualizar tu registro. ¡Muchas gracias!';
+
+        const pending = Array.isArray(window._lastFinancePendingList) ? window._lastFinancePendingList : [];
+        const grouped = {};
+        pending.forEach(p => {
+            const fullName = `${p.nombres || ''} ${p.apellidos || ''}`.trim() || 'Paciente';
+            const key = p.paciente_id ? `id_${p.paciente_id}` : `name_${fullName.toLowerCase()}`;
+            if (!grouped[key]) {
+                grouped[key] = {
+                    key,
+                    paciente_id: p.paciente_id || null,
+                    nombres: p.nombres || fullName,
+                    nombre: fullName,
+                    telefono: (p.telefono || '').trim(),
+                    totalsByCurrency: {},
+                    fechas: []
+                };
+            }
+            const cur = p.moneda || 'USD';
+            grouped[key].totalsByCurrency[cur] = (grouped[key].totalsByCurrency[cur] || 0) + Number(p.monto || 0);
+            if (p.fecha) grouped[key].fechas.push(p.fecha);
+        });
+
+        _finRemCandidates = Object.values(grouped).map(g => {
+            const totalStr = Object.entries(g.totalsByCurrency)
+                .map(([cur, amt]) => `${amt.toFixed(2)} ${cur}`)
+                .join(' + ');
+            const nCitas = g.fechas.length;
+            const detalleStr = nCitas === 1
+                ? `tu consulta del ${g.fechas[0]}`
+                : `${nCitas} consultas (${g.fechas.join(', ')})`;
+            return {
+                ...g,
+                total_str: totalStr,
+                detalle_str: detalleStr,
+                badge_html: `<span style="background:#fee2e2;color:#b91c1c;padding:2px 8px;border-radius:999px;font-size:0.75rem;font-weight:800;">${totalStr}</span> <span style="color:#64748b;font-size:0.76rem;">(${nCitas} ${nCitas === 1 ? 'cita' : 'citas'})</span>`
+            };
+        });
+    } else {
+        if (titleEl) titleEl.textContent = '🔔 Recordatorio de Consultas a Favor (WhatsApp)';
+        if (subEl) subEl.textContent = 'Selecciona los consultantes a los que deseas recordarles cuántas consultas prepagadas tienen disponibles.';
+        if (hintEl) hintEl.textContent = 'Variables: {nombre}, {sesiones}, {vencimiento}';
+        tmplEl.value = 'Hola {nombre} 👋 Te escribimos de Espacio Terapéutico para recordarte que cuentas con *{sesiones}* a tu favor{vencimiento}. Cuando desees agendar tu próxima sesión, solo avísanos o reserva tu horario. ¡Un saludo!';
+
+        const prepaid = Array.isArray(window._lastPrepaidPatientsList) ? window._lastPrepaidPatientsList : [];
+        _finRemCandidates = prepaid
+            .filter(p => Number(p.total_disponibles || 0) > 0)
+            .map(p => {
+                const fullName = `${p.nombres || ''} ${p.apellidos || ''}`.trim() || 'Paciente';
+                const activeExps = (p.paquetes || [])
+                    .filter(pk => !pk.vencido && pk.fecha_vencimiento_paquete)
+                    .map(pk => pk.fecha_vencimiento_paquete)
+                    .sort();
+                const venc = activeExps.length > 0 ? activeExps[0] : '';
+                const ses = Number(p.total_disponibles || 0);
+                return {
+                    key: `prep_${p.paciente_id}`,
+                    paciente_id: p.paciente_id,
+                    nombres: p.nombres || fullName,
+                    nombre: fullName,
+                    telefono: (p.telefono || '').trim(),
+                    sesiones: ses,
+                    vencimiento: venc,
+                    badge_html: `<span style="background:#d1fae5;color:#065f46;padding:2px 8px;border-radius:999px;font-size:0.75rem;font-weight:800;">${ses} ${ses === 1 ? 'sesión' : 'sesiones'}</span>` +
+                        (venc ? ` <span style="background:#fffbeb;color:#92400e;border:1px solid #fde68a;padding:1px 6px;border-radius:999px;font-size:0.72rem;font-weight:700;">Vence: ${venc}</span>` : '')
+                };
+            });
+    }
+
+    if (_finRemCandidates.length === 0) {
+        listEl.innerHTML = `<div style="padding:1rem;text-align:center;color:#64748b;font-size:0.86rem;">No hay pacientes disponibles en esta lista.</div>`;
+        if (sendBtn) sendBtn.disabled = true;
+    } else {
+        listEl.innerHTML = _finRemCandidates.map((item, idx) => {
+            const hasPhone = Boolean(item.telefono);
+            return `
+                <label style="display:flex;align-items:center;justify-content:space-between;gap:0.65rem;padding:0.55rem 0.65rem;border-bottom:1px solid #e2e8f0;cursor:${hasPhone ? 'pointer' : 'not-allowed'};opacity:${hasPhone ? '1' : '0.55'};background:#fff;border-radius:8px;margin-bottom:0.35rem;">
+                    <div style="display:flex;align-items:center;gap:0.55rem;min-width:0;">
+                        <input type="checkbox" class="fin-rem-chk" data-idx="${idx}" ${hasPhone ? 'checked' : 'disabled'} onchange="updateFinanceReminderPreview()">
+                        <div style="min-width:0;">
+                            <div style="font-weight:700;font-size:0.86rem;color:#1e293b;">${item.nombre}</div>
+                            <div style="font-size:0.76rem;color:#64748b;">${hasPhone ? `📞 ${item.telefono}` : '⚠️ Sin teléfono registrado'}</div>
+                        </div>
+                    </div>
+                    <div style="text-align:right;flex-shrink:0;">${item.badge_html}</div>
+                </label>
+            `;
+        }).join('');
+    }
+
+    updateFinanceReminderPreview();
+    modal.classList.remove('hide');
+    modal.style.display = 'flex';
+}
+window.openFinanceReminderModal = openFinanceReminderModal;
+
+function closeFinanceReminderModal() {
+    const modal = document.getElementById('modal-finance-reminders');
+    if (modal) {
+        modal.classList.add('hide');
+        modal.style.display = 'none';
+    }
+}
+window.closeFinanceReminderModal = closeFinanceReminderModal;
+
+function toggleAllFinanceReminders(checked) {
+    document.querySelectorAll('.fin-rem-chk:not(:disabled)').forEach(chk => {
+        chk.checked = Boolean(checked);
+    });
+    updateFinanceReminderPreview();
+}
+window.toggleAllFinanceReminders = toggleAllFinanceReminders;
+
+function updateFinanceReminderPreview() {
+    const chks = Array.from(document.querySelectorAll('.fin-rem-chk:checked'));
+    const countEl = document.getElementById('fin-rem-selected-count');
+    const prevEl = document.getElementById('fin-rem-preview');
+    const tmplEl = document.getElementById('fin-rem-template');
+    if (countEl) countEl.textContent = `${chks.length} seleccionado${chks.length === 1 ? '' : 's'}`;
+    if (!prevEl || !tmplEl) return;
+    if (chks.length === 0) {
+        prevEl.textContent = 'Selecciona al menos un paciente para ver la vista previa del mensaje.';
+        return;
+    }
+    const firstIdx = parseInt(chks[0].dataset.idx, 10);
+    const firstItem = _finRemCandidates[firstIdx];
+    prevEl.textContent = firstItem ? _buildFinanceReminderText(tmplEl.value, firstItem) : '';
+}
+window.updateFinanceReminderPreview = updateFinanceReminderPreview;
+
+async function sendSelectedFinanceReminders() {
+    const chks = Array.from(document.querySelectorAll('.fin-rem-chk:checked'));
+    if (chks.length === 0) {
+        alert('Selecciona al menos un paciente.');
+        return;
+    }
+    const tmpl = document.getElementById('fin-rem-template')?.value || '';
+    const sendBtn = document.getElementById('fin-rem-send-btn');
+    const resBox = document.getElementById('fin-rem-results-box');
+
+    const payloadItems = chks.map(chk => {
+        const item = _finRemCandidates[parseInt(chk.dataset.idx, 10)];
+        return {
+            paciente_id: item.paciente_id,
+            nombre: item.nombre,
+            telefono: item.telefono,
+            mensaje: _buildFinanceReminderText(tmpl, item)
+        };
+    });
+
+    if (!confirm(`¿Enviar recordatorio por WhatsApp a ${payloadItems.length} paciente(s)?`)) return;
+
+    if (sendBtn) {
+        sendBtn.disabled = true;
+        sendBtn.textContent = '⏳ Enviando recordatorios...';
+    }
+    if (resBox) {
+        resBox.classList.remove('hide');
+        resBox.innerHTML = '<div style="font-size:0.85rem;color:#475569;">Enviando mensajes por WhatsApp, espera unos segundos...</div>';
+    }
+
+    try {
+        const res = await fetch('/api/finance/send-reminders', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode: _finRemCurrentMode, items: payloadItems })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error enviando recordatorios');
+
+        const rowsHtml = (data.results || []).map(r => {
+            if (r.sent) {
+                return `<div style="display:flex;justify-content:space-between;align-items:center;padding:0.35rem 0;border-bottom:1px solid #f1f5f9;font-size:0.84rem;">
+                    <span>✅ <strong>${r.nombre}</strong></span>
+                    <span style="color:#16a34a;font-weight:700;">Enviado</span>
+                </div>`;
+            }
+            const manualBtn = r.wa_link
+                ? `<a href="${r.wa_link}" target="_blank" class="btn btn-sm" style="background:#25D366;color:#fff;text-decoration:none;font-size:0.74rem;padding:2px 8px;border-radius:6px;">Abrir WhatsApp manual</a>`
+                : '';
+            return `<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;padding:0.35rem 0;border-bottom:1px solid #f1f5f9;font-size:0.84rem;flex-wrap:wrap;">
+                <span>⚠️ <strong>${r.nombre}</strong> <small style="color:#b91c1c;">(${r.error || 'No enviado'})</small></span>
+                ${manualBtn}
+            </div>`;
+        }).join('');
+
+        if (resBox) {
+            resBox.innerHTML = `<div style="font-weight:800;font-size:0.86rem;margin-bottom:0.45rem;color:#1e293b;">Resultado: ${data.sent_count} de ${data.total} enviados automáticamente</div>${rowsHtml}`;
+        }
+    } catch (err) {
+        if (resBox) {
+            resBox.innerHTML = `<div style="color:#b91c1c;font-size:0.85rem;">Error: ${err.message}</div>`;
+        }
+    } finally {
+        if (sendBtn) {
+            sendBtn.disabled = false;
+            sendBtn.textContent = '📨 Enviar Recordatorio por WhatsApp';
+        }
+    }
+}
+window.sendSelectedFinanceReminders = sendSelectedFinanceReminders;
 
 function filterPrepagadasTable() {
     const term = (document.getElementById('prepagadas-search')?.value || '').toLowerCase().trim();

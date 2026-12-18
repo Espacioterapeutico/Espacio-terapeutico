@@ -565,6 +565,54 @@ def get_patients_rates_list():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+def _apply_initial_prepaid_expiry_backfill(cursor, db):
+    """Aplica una sola vez las fechas de vencimiento iniciales acordadas para paquetes sin fecha."""
+    try:
+        cursor.execute("SELECT valor FROM configuracion WHERE clave = 'prepaid_expiry_backfill_20261218'")
+        if cursor.fetchone():
+            return
+        cursor.execute("PRAGMA table_info(agenda_finanzas)")
+        cols = [c[1] for c in cursor.fetchall()]
+        if 'fecha_vencimiento_paquete' not in cols:
+            cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN fecha_vencimiento_paquete TEXT")
+            db.commit()
+
+        # (patron_nombre_apellido, fecha_pago_o_fecha, fecha_vencimiento_objetivo)
+        # Manu Sanchez y Maria Fernanda Osorio quedan intencionalmente sin fecha.
+        targets = [
+            ('%keilys%gimenez%', '2026-11-03', '2027-03-03'),
+            ('%leonardo%cadenas%', '2026-11-12', '2027-02-12'),
+            ('%paola%rossi%', '2026-11-26', '2027-03-26'),
+            ('%luis%serrano%', '2026-12-01', '2027-03-01'),
+            ('%maria jose%vilchez%', '2026-12-04', '2027-04-04'),
+            ('%alejandra%sanchez%', '2026-11-26', '2027-03-26'),
+            ('%theo%mora%', '2026-11-19', '2027-01-19'),
+            ('%john%vargas%', '2026-09-25', '2027-01-25'),
+        ]
+        for name_like, pay_date, exp_date in targets:
+            cursor.execute("""
+                UPDATE agenda_finanzas
+                SET fecha_vencimiento_paquete = ?
+                WHERE estado_pago = 'Prepagada'
+                  AND control_uso IN ('No consumida', 'Vencida')
+                  AND COALESCE(cantidad_sesiones, 0) > 0
+                  AND (fecha_vencimiento_paquete IS NULL OR TRIM(fecha_vencimiento_paquete) = '')
+                  AND (SUBSTR(COALESCE(fecha_pago, fecha), 1, 10) = ?)
+                  AND paciente_id IN (
+                      SELECT id FROM pacientes
+                      WHERE LOWER(COALESCE(nombres, '') || ' ' || COALESCE(apellidos, '')) LIKE ?
+                  )
+            """, (exp_date, pay_date, name_like))
+
+        cursor.execute("""
+            INSERT OR REPLACE INTO configuracion (clave, valor)
+            VALUES ('prepaid_expiry_backfill_20261218', '1')
+        """)
+        db.commit()
+    except Exception as _bf_err:
+        print(f"[PREPAID-BACKFILL] Aviso: {_bf_err}")
+
+
 @finanzas_bp.route('/api/finance/prepaid-consultations', methods=['GET'])
 @login_required
 def get_prepaid_consultations():
@@ -572,6 +620,7 @@ def get_prepaid_consultations():
     try:
         db = get_db()
         cursor = db.cursor()
+        _apply_initial_prepaid_expiry_backfill(cursor, db)
         try:
             from routes_admin import expire_overdue_prepaid_packages
             expire_overdue_prepaid_packages(cursor, db)
@@ -652,6 +701,67 @@ def get_prepaid_consultations():
         })
     except Exception as e:
         return jsonify({'error': f'Error al obtener consultas prepagadas: {str(e)}'}), 500
+
+
+@finanzas_bp.route('/api/finance/send-reminders', methods=['POST'])
+@login_required
+def send_finance_reminders():
+    """Envía recordatorios masivos por WhatsApp (Cuentas por Cobrar o Consultas Prepagadas) a los pacientes seleccionados."""
+    import time, urllib.parse, re as _re
+    data = request.json or {}
+    items = data.get('items') or []
+    user_id = session.get('user_id')
+
+    if not items or not isinstance(items, list):
+        return jsonify({'error': 'Debes seleccionar al menos un paciente.'}), 400
+
+    from routes_notificaciones import make_wa_http_request
+
+    results = []
+    sent_count = 0
+    for idx, item in enumerate(items):
+        nombre = (item.get('nombre') or 'Paciente').strip()
+        phone = (item.get('telefono') or '').strip()
+        text = (item.get('mensaje') or '').strip()
+        clean_digits = _re.sub(r'\D', '', phone)
+        if clean_digits and len(clean_digits) == 10 and not clean_digits.startswith('58'):
+            clean_digits = '58' + clean_digits
+        wa_link = f"https://wa.me/{clean_digits}?text={urllib.parse.quote(text)}" if clean_digits else ""
+
+        if not phone or not text:
+            results.append({'nombre': nombre, 'sent': False, 'error': 'Sin teléfono registrado', 'wa_link': wa_link})
+            continue
+
+        try:
+            r = make_wa_http_request(
+                'POST',
+                '/send',
+                json_data={'phone': phone, 'text': text, 'user_id': user_id},
+                timeout=15,
+                user_id=user_id
+            )
+            ok = (200 <= r.status_code < 300)
+            if ok:
+                sent_count += 1
+                results.append({'nombre': nombre, 'sent': True, 'error': '', 'wa_link': wa_link})
+            else:
+                err_txt = ''
+                try:
+                    err_txt = r.json().get('error') or r.text[:120]
+                except Exception:
+                    err_txt = f'HTTP {r.status_code}'
+                results.append({'nombre': nombre, 'sent': False, 'error': err_txt, 'wa_link': wa_link})
+        except Exception as e:
+            results.append({'nombre': nombre, 'sent': False, 'error': str(e)[:120], 'wa_link': wa_link})
+
+        if idx < len(items) - 1:
+            time.sleep(0.6)
+
+    return jsonify({
+        'sent_count': sent_count,
+        'total': len(items),
+        'results': results
+    })
 
 @finanzas_bp.route('/api/admin/payments/notified', methods=['GET'])
 @login_required

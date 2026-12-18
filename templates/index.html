@@ -3825,10 +3825,13 @@
                             <span id="fin-prepagadas-badge" class="badge" style="background:#10b981; font-size: 0.72rem; padding: 0.15rem 0.45rem; color: white; border-radius: 10px; font-weight: bold; margin-left: 0.35rem;">0</span>
                         </button>
 
-                        <!-- Fila 4: Exportar CSV -->
+                        <!-- Fila 4: Exportar CSV + Recordatorio WhatsApp (visible en Cuentas por Cobrar y Prepagadas) -->
                         <button type="button" id="fin-btn-exportar-csv" class="btn btn-sm fin-grid-btn fin-btn-action-export" onclick="exportFinanceCSV()" style="grid-column: span 2;">
                             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                             Exportar CSV
+                        </button>
+                        <button type="button" id="fin-btn-recordatorio" class="btn btn-sm fin-grid-btn hide" onclick="openFinanceReminderModal()" style="background: #ecfdf5; color: #047857; border: 1.5px solid #6ee7b7; font-weight: 700;">
+                            <span id="fin-btn-recordatorio-label">🔔 Recordatorio WhatsApp</span>
                         </button>
                     </div>
 
@@ -11832,6 +11835,55 @@
                         <button type="submit" id="sa-psic-submit-btn" class="btn btn-primary" style="font-weight: 700;">⚡ Crear Cuenta Express</button>
                     </div>
                 </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: RECORDATORIO MASIVO DE FINANZAS (CUENTAS POR COBRAR / CONSULTAS PREPAGADAS) -->
+    <div id="modal-finance-reminders" class="modal hide" style="z-index: 100060;">
+        <div class="modal-content modal-lg" style="max-width: 720px; width: 95%; max-height: 90vh; overflow-y: auto;">
+            <div class="modal-header">
+                <h3 id="fin-rem-modal-title">🔔 Enviar Recordatorio por WhatsApp</h3>
+                <button type="button" class="close-btn" onclick="closeFinanceReminderModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="padding: 1.35rem;">
+                <p id="fin-rem-modal-subtitle" style="font-size: 0.88rem; color: #475569; margin-top: 0; margin-bottom: 1rem;">
+                    Selecciona los consultantes a los que deseas enviar el recordatorio por WhatsApp.
+                </p>
+
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.65rem; flex-wrap: wrap; gap: 0.5rem;">
+                    <label style="display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; font-size: 0.86rem; cursor: pointer; color: #1e293b;">
+                        <input type="checkbox" id="fin-rem-select-all" checked onchange="toggleAllFinanceReminders(this.checked)">
+                        <span>Seleccionar todos</span>
+                    </label>
+                    <span id="fin-rem-selected-count" style="font-size: 0.82rem; font-weight: 700; color: #702e5e;">0 seleccionados</span>
+                </div>
+
+                <div id="fin-rem-patients-list" style="max-height: 240px; overflow-y: auto; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 0.5rem; background: #f8fafc; margin-bottom: 1.1rem;">
+                    <!-- Checkboxes dinámicos -->
+                </div>
+
+                <div class="form-group mb-3">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                        <label for="fin-rem-template" style="font-weight: 700; font-size: 0.86rem; color: #334155;">Mensaje (editable antes de enviar)</label>
+                        <small id="fin-rem-vars-hint" style="color: #64748b; font-size: 0.75rem;"></small>
+                    </div>
+                    <textarea id="fin-rem-template" rows="4" oninput="updateFinanceReminderPreview()" style="width: 100%; padding: 0.7rem; border-radius: 10px; border: 1.5px solid #cbd5e1; font-size: 0.88rem; line-height: 1.45; font-family: inherit;"></textarea>
+                </div>
+
+                <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 1rem;">
+                    <div style="font-size: 0.76rem; font-weight: 800; color: #166534; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 0.35rem;">Vista previa del primer paciente seleccionado:</div>
+                    <div id="fin-rem-preview" style="font-size: 0.85rem; color: #14532d; white-space: pre-wrap; line-height: 1.45;"></div>
+                </div>
+
+                <div id="fin-rem-results-box" class="hide" style="border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 0.85rem; margin-bottom: 1rem; background: #fff;"></div>
+
+                <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-secondary" onclick="closeFinanceReminderModal()">Cerrar</button>
+                    <button type="button" id="fin-rem-send-btn" class="btn btn-primary" onclick="sendSelectedFinanceReminders()" style="background: #16a34a; border: none; font-weight: 700;">
+                        📨 Enviar Recordatorio por WhatsApp
+                    </button>
+                </div>
             </div>
         </div>
     </div>
