@@ -20098,6 +20098,7 @@ function openSuperadminManageTherapistModal(userId) {
     setChk('sa-chk-bloqueo-examen-mental', p.bloqueo_examen_mental);
     setChk('sa-chk-bloqueo-tests', p.bloqueo_tests);
     setChk('sa-chk-bloqueo-recursos', p.bloqueo_recursos);
+    setChk('sa-chk-bloqueo-talleres', (p.bloqueo_talleres === undefined || p.bloqueo_talleres === null) ? 1 : p.bloqueo_talleres);
     setChk('sa-chk-aviso-pago', p.aviso_pago);
 
     switchSuperadminManageTab('ficha');
@@ -20212,6 +20213,8 @@ function applySuperadminModalPlanPreset(planType) {
         setChk('sa-chk-bloqueo-herramientas', true);
         setChk('sa-chk-bloqueo-examen-mental', true);
         setChk('sa-chk-bloqueo-tests', true);
+        setChk('sa-chk-bloqueo-recursos', true);
+        setChk('sa-chk-bloqueo-talleres', true);
     } else if (planType === 'estandar') {
         setChk('sa-chk-bloqueo-registro', false);
         setChk('sa-chk-bloqueo-registro-rapido', false);
@@ -20223,6 +20226,8 @@ function applySuperadminModalPlanPreset(planType) {
         setChk('sa-chk-bloqueo-herramientas', false);
         setChk('sa-chk-bloqueo-examen-mental', true);
         setChk('sa-chk-bloqueo-tests', true);
+        setChk('sa-chk-bloqueo-recursos', true);
+        setChk('sa-chk-bloqueo-talleres', true);
     } else if (planType === 'profesional') {
         setChk('sa-chk-bloqueo-registro', false);
         setChk('sa-chk-bloqueo-registro-rapido', false);
@@ -20234,6 +20239,8 @@ function applySuperadminModalPlanPreset(planType) {
         setChk('sa-chk-bloqueo-herramientas', false);
         setChk('sa-chk-bloqueo-examen-mental', false);
         setChk('sa-chk-bloqueo-tests', false);
+        setChk('sa-chk-bloqueo-recursos', false);
+        setChk('sa-chk-bloqueo-talleres', false);
     }
 }
 window.applySuperadminModalPlanPreset = applySuperadminModalPlanPreset;
@@ -20254,7 +20261,8 @@ async function saveSuperadminModalPermissions() {
         bloqueo_herramientas: isChecked('sa-chk-bloqueo-herramientas'),
         bloqueo_examen_mental: isChecked('sa-chk-bloqueo-examen-mental'),
         bloqueo_tests: isChecked('sa-chk-bloqueo-tests'),
-        bloqueo_recursos: isChecked('sa-chk-bloqueo-recursos')
+        bloqueo_recursos: isChecked('sa-chk-bloqueo-recursos'),
+        bloqueo_talleres: isChecked('sa-chk-bloqueo-talleres')
     };
     try {
         const res = await fetch(`/api/superadmin/therapists/${userId}/save-settings`, {
@@ -20902,7 +20910,8 @@ async function saveAllTherapistsSettings() {
             bloqueo_confirmaciones: row.querySelector('.chk-bloqueo-confirmaciones')?.checked ? 1 : 0,
             bloqueo_examen_mental: row.querySelector('.chk-bloqueo-examen-mental')?.checked ? 1 : 0,
             bloqueo_tests: row.querySelector('.chk-bloqueo-tests')?.checked ? 1 : 0,
-            bloqueo_recursos: row.querySelector('.chk-bloqueo-recursos')?.checked ? 1 : 0
+            bloqueo_recursos: row.querySelector('.chk-bloqueo-recursos')?.checked ? 1 : 0,
+            bloqueo_talleres: row.querySelector('.chk-bloqueo-talleres')?.checked ? 1 : 0
         };
         
         try {
