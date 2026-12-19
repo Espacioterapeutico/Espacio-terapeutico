@@ -13730,42 +13730,42 @@
 
     <!-- Modal Configuración Express de Mi Perfil -->
     <div id="quick-profile-modal" class="modal hide">
-        <div class="modal-content" style="max-width: 560px; border-radius: 16px; border: none; box-shadow: 0 16px 40px rgba(0,0,0,0.18);">
-            <div class="modal-header" style="background: linear-gradient(135deg, #702e5e, #984b80); color: white; border-radius: 16px 16px 0 0; padding: 1.1rem 1.4rem; display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0; font-family: var(--font-title); font-size: 1.12rem;">👤 Configuración Express de Mi Perfil</h3>
-                <button type="button" class="btn-close-modal" onclick="closeModal('quick-profile-modal')" style="color: white; opacity: 0.9; background: none; border: none; font-size: 1.25rem; cursor: pointer;">✕</button>
+        <div class="modal-content" style="max-width: 560px; max-height: 90vh; overflow: hidden; display: flex; flex-direction: column; border-radius: 20px; border: none; box-shadow: 0 20px 45px rgba(0,0,0,0.2);">
+            <div class="modal-header" style="background: linear-gradient(135deg, #702e5e, #984b80); color: #ffffff; border-radius: 20px 20px 0 0; padding: 1.05rem 1.4rem; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0;">
+                <h3 style="margin: 0; font-family: var(--font-title); font-size: 1.12rem; color: #ffffff !important;">Configuración Express de Mi Perfil</h3>
+                <button type="button" class="btn-close-modal" onclick="closeModal('quick-profile-modal')" style="color: #ffffff; opacity: 0.9; background: none; border: none; font-size: 1.25rem; cursor: pointer;">✕</button>
             </div>
-            <form id="quick-profile-form" onsubmit="saveQuickProfileSettings(event)">
-                <div class="modal-body" style="padding: 1.25rem 1.4rem; max-height: 75vh; overflow-y: auto; display: flex; flex-direction: column; gap: 0.9rem;">
+            <form id="quick-profile-form" onsubmit="saveQuickProfileSettings(event)" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
+                <div class="modal-body" style="padding: 1.25rem 1.4rem; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 0.95rem;">
                     <!-- Foto de perfil -->
-                    <div style="display: flex; align-items: center; gap: 1rem; background: #faf5ff; border: 1.5px solid #e9d5ff; border-radius: 12px; padding: 0.75rem 1rem;">
+                    <div style="display: flex; align-items: center; gap: 1rem; background: #faf5ff; border: 1.5px solid #e9d5ff; border-radius: 16px; padding: 0.8rem 1rem;">
                         <img id="qp-foto-preview" src="/static/logo.png" alt="Foto de perfil" style="width: 68px; height: 68px; border-radius: 50%; object-fit: cover; border: 2.5px solid #702e5e; background: #ffffff; flex-shrink: 0;">
                         <div style="flex: 1;">
-                            <div style="font-weight: 800; font-size: 0.86rem; color: #581c87; margin-bottom: 0.35rem;">Foto de Perfil Profesional</div>
-                            <label style="display: inline-block; background: #702e5e; color: #ffffff; padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">
-                                📷 Cambiar Foto
+                            <div style="font-weight: 800; font-size: 0.88rem; color: #581c87; margin-bottom: 0.35rem;">Foto de Perfil Profesional</div>
+                            <label style="display: inline-block; background: #702e5e; color: #ffffff; padding: 0.38rem 0.85rem; border-radius: 10px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">
+                                Cambiar Foto
                                 <input type="file" id="qp-foto-input" accept="image/*" onchange="handleQuickProfilePhotoChange(this)" style="display: none;">
                             </label>
                         </div>
                     </div>
 
                     <!-- Nombre y Apellido -->
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem;">
                         <div>
-                            <label for="qp-nombres" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">Nombre(s) *</label>
-                            <input type="text" id="qp-nombres" class="form-control" required placeholder="Tu nombre">
+                            <label for="qp-nombres" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.3rem;">Nombre(s) *</label>
+                            <input type="text" id="qp-nombres" required placeholder="Tu nombre" style="width: 100%; box-sizing: border-box; padding: 0.58rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; font-size: 0.88rem; color: #1e293b; font-family: inherit;">
                         </div>
                         <div>
-                            <label for="qp-apellidos" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">Apellido(s) *</label>
-                            <input type="text" id="qp-apellidos" class="form-control" required placeholder="Tu apellido">
+                            <label for="qp-apellidos" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.3rem;">Apellido(s) *</label>
+                            <input type="text" id="qp-apellidos" required placeholder="Tu apellido" style="width: 100%; box-sizing: border-box; padding: 0.58rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; font-size: 0.88rem; color: #1e293b; font-family: inherit;">
                         </div>
                     </div>
 
                     <!-- Especialidad y Prefijo -->
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.8rem;">
                         <div>
-                            <label for="qp-especialidad" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">🩺 Especialidad *</label>
-                            <select id="qp-especialidad" class="form-control" onchange="onQuickProfEspecialidadChange(this.value)">
+                            <label for="qp-especialidad" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.3rem;">Especialidad *</label>
+                            <select id="qp-especialidad" onchange="onQuickProfEspecialidadChange(this.value)" style="width: 100%; box-sizing: border-box; padding: 0.58rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; font-size: 0.88rem; color: #1e293b; font-family: inherit;">
                                 <option value="Psicología">Psicología</option>
                                 <option value="Psiquiatría">Medicina / Psiquiatría</option>
                                 <option value="Psicopedagogía">Psicopedagogía</option>
@@ -13780,65 +13780,65 @@
                             </select>
                         </div>
                         <div>
-                            <label for="qp-prefijo" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">Prefijo (Psic., Dr., T.O., Lic.)</label>
-                            <input type="text" id="qp-prefijo" class="form-control" placeholder="Ej: Psic., Dr., Psicoped.">
+                            <label for="qp-prefijo" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.3rem;">Prefijo (Psic., Dr., T.O., Lic.)</label>
+                            <input type="text" id="qp-prefijo" placeholder="Ej: Psic., Dr., Psicoped." style="width: 100%; box-sizing: border-box; padding: 0.58rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; font-size: 0.88rem; color: #1e293b; font-family: inherit;">
                         </div>
                     </div>
 
                     <!-- Título y Ubicación -->
                     <div>
-                        <label for="qp-nomenclatura" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">Título / Nomenclatura Profesional</label>
-                        <input type="text" id="qp-nomenclatura" class="form-control" placeholder="Ej: Licenciado en Psicología">
+                        <label for="qp-nomenclatura" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.3rem;">Título / Nomenclatura Profesional</label>
+                        <input type="text" id="qp-nomenclatura" placeholder="Ej: Licenciado en Psicología" style="width: 100%; box-sizing: border-box; padding: 0.58rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; font-size: 0.88rem; color: #1e293b; font-family: inherit;">
                     </div>
                     <div>
-                        <label for="qp-pais" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">📍 País / Ubicación Principal</label>
-                        <input type="text" id="qp-pais" class="form-control" placeholder="Ej: Venezuela, España, Colombia, Chile...">
+                        <label for="qp-pais" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.3rem;">País / Ubicación Principal</label>
+                        <input type="text" id="qp-pais" placeholder="Ej: Venezuela, España, Colombia, Chile..." style="width: 100%; box-sizing: border-box; padding: 0.58rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; font-size: 0.88rem; color: #1e293b; font-family: inherit;">
                     </div>
 
                     <!-- Población que atiendo -->
-                    <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 0.75rem 0.9rem;">
-                        <label style="font-weight: 800; font-size: 0.83rem; color: #1e293b; display: block; margin-bottom: 0.45rem;">👥 Población que atiendo</label>
-                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 0.4rem;">
-                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Niños"> Niños</label>
-                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Adolescentes"> Adolescentes</label>
-                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Adultos"> Adultos</label>
-                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Adultos Mayores"> Adultos Mayores</label>
-                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Parejas"> Parejas</label>
-                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Familias"> Familias</label>
+                    <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 0.85rem 1rem;">
+                        <label style="font-weight: 800; font-size: 0.83rem; color: #1e293b; display: block; margin-bottom: 0.5rem;">Población que atiendo</label>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 0.45rem;">
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.83rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Niños"> Niños</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.83rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Adolescentes"> Adolescentes</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.83rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Adultos"> Adultos</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.83rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Adultos Mayores"> Adultos Mayores</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.83rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Parejas"> Parejas</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.83rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Familias"> Familias</label>
                         </div>
                     </div>
 
                     <!-- Estado de Conexiones y Accesos Rápidos -->
-                    <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 0.75rem 0.9rem; display: flex; flex-direction: column; gap: 0.55rem;">
+                    <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 0.85rem 1rem; display: flex; flex-direction: column; gap: 0.6rem;">
                         <div style="font-weight: 800; font-size: 0.82rem; color: #1e293b;">Conexiones (haz clic para ir directo)</div>
                         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.55rem;">
-                            <button type="button" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('whatsapp'); }, 60);" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.75rem; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #ffffff; cursor: pointer; text-align: left;">
+                            <button type="button" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('whatsapp'); }, 60);" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; cursor: pointer; text-align: left;">
                                 <span style="display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; font-size: 0.82rem; color: #1e293b;">
                                     <svg viewBox="0 0 24 24" fill="#25D366" style="width: 18px; height: 18px; flex-shrink: 0;"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.8 14.02c-.24.68-1.41 1.3-1.95 1.38-.5.07-1.13.1-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.8-4.18-4.94-4.37-.15-.19-1.18-1.57-1.18-3 0-1.43.75-2.13 1.01-2.42.27-.29.58-.36.78-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.83 2.01.9 2.16.07.15.12.32.02.51-.1.19-.15.31-.29.48-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.76 1.26 1.64 2.04 1.13 1 2.08 1.32 2.37 1.46.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.65-.15.27.1 1.7.8 1.99.95.29.15.48.22.56.34.07.12.07.7-.17 1.38z"/></svg>
                                     WhatsApp
                                 </span>
-                                <span id="qp-wa-status-pill" style="font-size: 0.72rem; font-weight: 800; padding: 0.15rem 0.5rem; border-radius: 999px; background: #f1f5f9; color: #64748b;">Verificando...</span>
+                                <span id="qp-wa-status-pill" style="font-size: 0.72rem; font-weight: 800; padding: 0.18rem 0.55rem; border-radius: 999px; background: #f1f5f9; color: #64748b;">Verificando...</span>
                             </button>
 
-                            <button type="button" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('google'); }, 60);" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.55rem 0.75rem; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #ffffff; cursor: pointer; text-align: left;">
+                            <button type="button" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('google'); }, 60);" style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.6rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; background: #ffffff; cursor: pointer; text-align: left;">
                                 <span style="display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700; font-size: 0.82rem; color: #1e293b;">
                                     <svg viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 18px; height: 18px; flex-shrink: 0;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                                     Google Calendar
                                 </span>
-                                <span id="qp-gcal-status-pill" style="font-size: 0.72rem; font-weight: 800; padding: 0.15rem 0.5rem; border-radius: 999px; background: #f1f5f9; color: #64748b;">Verificando...</span>
+                                <span id="qp-gcal-status-pill" style="font-size: 0.72rem; font-weight: 800; padding: 0.18rem 0.55rem; border-radius: 999px; background: #f1f5f9; color: #64748b;">Verificando...</span>
                             </button>
                         </div>
 
                         <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; padding-top: 0.15rem;">
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('horarios'); }, 60);" style="font-size: 0.78rem; font-weight: 700; border-radius: 8px;">Horarios</button>
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('pagos'); }, 60);" style="font-size: 0.78rem; font-weight: 700; border-radius: 8px;">Cobros</button>
-                            <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('perfil'); }, 60);" style="font-size: 0.78rem; font-weight: 600; border-radius: 8px;">Perfil completo</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('horarios'); }, 60);" style="font-size: 0.78rem; font-weight: 700; border-radius: 10px;">Horarios</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('pagos'); }, 60);" style="font-size: 0.78rem; font-weight: 700; border-radius: 10px;">Cobros</button>
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('perfil'); }, 60);" style="font-size: 0.78rem; font-weight: 600; border-radius: 10px;">Perfil completo</button>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.65rem; border-top: 1px solid #e2e8f0; padding: 0.9rem 1.4rem; background: #f8fafc; border-radius: 0 0 16px 16px;">
-                    <button type="button" class="btn btn-secondary" onclick="closeModal('quick-profile-modal')" style="border-radius: 8px; font-weight: 600;">Cancelar</button>
-                    <button type="submit" id="qp-save-btn" class="btn btn-primary" style="border-radius: 8px; font-weight: 700; background: #702e5e; border: none; padding: 0.55rem 1.2rem;">💾 Guardar Cambios</button>
+                <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.65rem; border-top: 1px solid #e2e8f0; padding: 0.9rem 1.4rem; background: #f8fafc; border-radius: 0 0 20px 20px; flex-shrink: 0;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('quick-profile-modal')" style="border-radius: 10px; font-weight: 600;">Cancelar</button>
+                    <button type="submit" id="qp-save-btn" class="btn btn-primary" style="border-radius: 10px; font-weight: 700; background: #702e5e; border: none; padding: 0.55rem 1.25rem;">Guardar Cambios</button>
                 </div>
             </form>
         </div>
