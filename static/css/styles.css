@@ -4654,6 +4654,142 @@ body.is-patient .main-content {
     #view-settings[data-mobile-level="detail"] .pacientes-settings-subtabs {
         display: none !important;
     }
+
+    /* =====================================================================
+       TABLAS RESPONSIVE TIPO TARJETA EN MÓVIL (Historias, Tests, Examen Mental)
+       ===================================================================== */
+    .mobile-card-table-card {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+
+    .mobile-card-table-wrap {
+        overflow-x: visible !important;
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+    }
+
+    table.mobile-card-table {
+        width: 100% !important;
+        min-width: 0 !important;
+        border-collapse: separate !important;
+        display: block !important;
+    }
+
+    table.mobile-card-table thead {
+        display: none !important;
+    }
+
+    table.mobile-card-table tbody {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 0.75rem !important;
+        width: 100% !important;
+    }
+
+    table.mobile-card-table tbody tr {
+        display: flex !important;
+        flex-direction: column !important;
+        background: #ffffff !important;
+        border: 1.5px solid #e2e8f0 !important;
+        border-radius: 14px !important;
+        padding: 0.85rem 0.95rem !important;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
+        gap: 0.42rem !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+    }
+
+    table.mobile-card-table tbody td {
+        display: flex !important;
+        justify-content: space-between !important;
+        align-items: flex-start !important;
+        gap: 0.65rem !important;
+        padding: 0.15rem 0 !important;
+        border: none !important;
+        min-width: 0 !important;
+        width: 100% !important;
+        white-space: normal !important;
+        word-break: break-word !important;
+        text-align: right !important;
+        font-size: 0.84rem !important;
+        box-sizing: border-box !important;
+    }
+
+    table.mobile-card-table tbody td::before {
+        content: attr(data-label);
+        font-weight: 700;
+        font-size: 0.75rem;
+        color: #64748b;
+        text-align: left;
+        flex-shrink: 0;
+        text-transform: uppercase;
+        letter-spacing: 0.02em;
+        padding-top: 2px;
+    }
+
+    table.mobile-card-table tbody td[colspan] {
+        display: block !important;
+        text-align: center !important;
+    }
+
+    table.mobile-card-table tbody td[colspan]::before {
+        display: none !important;
+    }
+
+    table.mobile-card-table tbody td.mc-title-cell {
+        order: -1;
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        text-align: left !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+        padding-bottom: 0.5rem !important;
+        margin-bottom: 0.15rem !important;
+        font-size: 0.95rem !important;
+        gap: 0.25rem !important;
+    }
+
+    table.mobile-card-table tbody td.mc-title-cell::before {
+        display: none !important;
+    }
+
+    table.mobile-card-table tbody td.mc-actions-cell {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        text-align: left !important;
+        border-top: 1px dashed #e2e8f0 !important;
+        padding-top: 0.6rem !important;
+        margin-top: 0.25rem !important;
+        display: flex !important;
+    }
+
+    table.mobile-card-table tbody td.mc-actions-cell::before {
+        display: none !important;
+    }
+
+    table.mobile-card-table tbody td.mc-actions-cell,
+    table.mobile-card-table tbody td.mc-actions-cell > div {
+        display: flex !important;
+        flex-direction: row !important;
+        flex-wrap: wrap !important;
+        gap: 0.4rem !important;
+        justify-content: flex-start !important;
+        align-items: center !important;
+    }
+
+    table.mobile-card-table tbody td.mc-actions-cell button,
+    table.mobile-card-table tbody td.mc-actions-cell a {
+        flex: 1 1 auto !important;
+        justify-content: center !important;
+        margin-left: 0 !important;
+        text-align: center !important;
+        font-size: 0.78rem !important;
+        padding: 0.42rem 0.65rem !important;
+    }
 }
 
 

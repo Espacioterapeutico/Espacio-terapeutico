@@ -7208,12 +7208,12 @@ function renderPatientsTable(list) {
         const badgeTag = renderPatientTagBadge(p.etiqueta, p.id, `${p.nombres || ''} ${p.apellidos || ''}`.trim());
 
         tr.innerHTML = `
-            <td><strong>${p.cedula || 'N/A'}</strong></td>
-            <td><strong>${p.nombres || ''} ${p.apellidos || ''}</strong> ${badgeTag} ${badgeOrigen} ${badgeEstado} ${badgeApp}</td>
-            <td>${p.edad || 'N/A'}</td>
-            <td>${p.genero || 'N/A'}</td>
-            <td>${loc}</td>
-            <td class="actions-cell">
+            <td data-label="Cédula"><strong>${p.cedula || 'N/A'}</strong></td>
+            <td data-label="Consultante" class="mc-title-cell"><strong>${p.nombres || ''} ${p.apellidos || ''}</strong> ${badgeTag} ${badgeOrigen} ${badgeEstado} ${badgeApp}</td>
+            <td data-label="Edad">${p.edad || 'N/A'}</td>
+            <td data-label="Género">${p.genero || 'N/A'}</td>
+            <td data-label="Residencia">${loc}</td>
+            <td data-label="Acciones" class="actions-cell mc-actions-cell">
                 <button class="btn btn-sm" style="background: #fdf4ff; color: #702e5e; border: 1px solid #f0abfc; font-weight: 700;" onclick="openPatientTestsModal(${p.id}, '${(p.nombres || '').replace(/'/g, "\\'")} ${(p.apellidos || '').replace(/'/g, "\\'")}')">📋 Tests</button>
                 <button class="btn btn-sm" style="background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; font-weight: 700;" onclick="adminResetPatientCredentials(${p.id})">🔑 Reset Clave</button>
                 <button class="btn btn-secondary btn-sm" onclick="openSummaryModal(${p.id})">Ficha Resumen</button>
@@ -35360,12 +35360,12 @@ async function loadExamenMentalHistory() {
             
             html += `
             <tr style="border-bottom: 1px solid var(--border-color); font-size: 0.9rem;">
-                <td style="padding: 0.85rem 1rem; font-weight: 700; color: var(--primary-color);">${fFmt}</td>
-                <td style="padding: 0.85rem 1rem; font-weight: 600; color: var(--text-dark);">${pNombre}</td>
-                <td style="padding: 0.85rem 1rem; color: #64748b;">${item.pac_cedula || 'N/A'}</td>
-                <td style="padding: 0.85rem 1rem;"><span style="background: #f1f5f9; padding: 0.25rem 0.6rem; border-radius: 12px; font-weight: 600; font-size: 0.8rem; color: #475569;">${item.medio_evaluacion || 'Presencial'}</span></td>
-                <td style="padding: 0.85rem 1rem; color: #94a3b8; font-size: 0.82rem;">${item.fecha_registro ? item.fecha_registro.split('.')[0] : ''}</td>
-                <td style="padding: 0.85rem 1rem; text-align: center;">
+                <td data-label="Fecha Eval." style="padding: 0.85rem 1rem; font-weight: 700; color: var(--primary-color);">${fFmt}</td>
+                <td data-label="Consultante" class="mc-title-cell" style="padding: 0.85rem 1rem; font-weight: 600; color: var(--text-dark);">${pNombre}</td>
+                <td data-label="Cédula" style="padding: 0.85rem 1rem; color: #64748b;">${item.pac_cedula || 'N/A'}</td>
+                <td data-label="Medio" style="padding: 0.85rem 1rem;"><span style="background: #f1f5f9; padding: 0.25rem 0.6rem; border-radius: 12px; font-weight: 600; font-size: 0.8rem; color: #475569;">${item.medio_evaluacion || 'Presencial'}</span></td>
+                <td data-label="Registro" style="padding: 0.85rem 1rem; color: #94a3b8; font-size: 0.82rem;">${item.fecha_registro ? item.fecha_registro.split('.')[0] : ''}</td>
+                <td data-label="Acciones" class="mc-actions-cell" style="padding: 0.85rem 1rem; text-align: center;">
                     <button type="button" onclick="viewExamenMentalDetail(${item.id})" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.82rem; font-weight: 600;">👁️ Ver</button>
                     <button type="button" onclick="downloadFileSilently('/api/examen-mental/${item.id}/export/pdf')" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.82rem; font-weight: 600; margin-left: 0.35rem;">📄 PDF</button>
                     <button type="button" onclick="downloadFileSilently('/api/examen-mental/${item.id}/export/word')" class="btn btn-secondary" style="padding: 0.35rem 0.75rem; font-size: 0.82rem; font-weight: 600; margin-left: 0.35rem;">📝 Word</button>
@@ -38376,8 +38376,8 @@ async function loadAllAppliedTestsHistory() {
         }
 
         let html = `
-            <div style="overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; background: white; border-radius: 16px; border: 1.5px solid #e2e8f0; box-shadow: 0 4px 15px rgba(0,0,0,0.03);">
-                <table style="width: 100%; min-width: 720px; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
+            <div class="mobile-card-table-wrap" style="overflow-x: auto; -webkit-overflow-scrolling: touch; width: 100%; background: white; border-radius: 16px; border: 1.5px solid #e2e8f0; box-shadow: 0 4px 15px rgba(0,0,0,0.03);">
+                <table class="mobile-card-table" style="width: 100%; min-width: 720px; border-collapse: collapse; text-align: left; font-size: 0.88rem;">
                     <thead>
                         <tr style="background: #f8fafc; border-bottom: 2px solid #e2e8f0; color: #475569; font-weight: 800; font-size: 0.75rem; text-transform: uppercase; white-space: nowrap;">
                             <th style="padding: 14px 16px; white-space: nowrap; width: 130px;">Fecha</th>
@@ -38406,18 +38406,18 @@ async function loadAllAppliedTestsHistory() {
 
             html += `
                 <tr style="border-bottom: 1px solid #f1f5f9; transition: background 0.15s;" onmouseover="this.style.background='#faf5ff'" onmouseout="this.style.background='white'">
-                    <td style="padding: 14px 16px; font-weight: 700; color: #64748b; font-size: 0.82rem; white-space: nowrap;">${dateStr}</td>
-                    <td style="padding: 14px 16px; font-weight: 800; color: #0f172a; min-width: 140px;">
+                    <td data-label="Fecha" style="padding: 14px 16px; font-weight: 700; color: #64748b; font-size: 0.82rem; white-space: nowrap;">${dateStr}</td>
+                    <td data-label="Consultante" class="mc-title-cell" style="padding: 14px 16px; font-weight: 800; color: #0f172a; min-width: 140px;">
                         <div>${patientName}</div>
                         ${ciStr ? `<div style="font-size: 0.78rem; color: #64748b; font-weight: 600; margin-top: 2px;">${ciStr}</div>` : ''}
                     </td>
-                    <td style="padding: 14px 16px; min-width: 200px;">
+                    <td data-label="Evaluación" style="padding: 14px 16px; min-width: 200px;">
                         <div style="font-weight: 800; color: #702e5e;">${t.test_siglas || t.test_code}</div>
                         ${t.test_nombre ? `<div style="font-size: 0.8rem; color: #475569; font-weight: 600; margin-top: 2px; line-height: 1.35;">${t.test_nombre}</div>` : ''}
                     </td>
-                    <td style="padding: 14px 16px; font-weight: 700; color: #475569; font-size: 0.82rem; white-space: nowrap;">${modoBadge}</td>
-                    <td style="padding: 14px 16px; white-space: nowrap;">${statusBadge}</td>
-                    <td style="padding: 14px 16px; text-align: center; white-space: nowrap;">
+                    <td data-label="Modo" style="padding: 14px 16px; font-weight: 700; color: #475569; font-size: 0.82rem; white-space: nowrap;">${modoBadge}</td>
+                    <td data-label="Estado" style="padding: 14px 16px; white-space: nowrap;">${statusBadge}</td>
+                    <td data-label="Acciones" class="mc-actions-cell" style="padding: 14px 16px; text-align: center; white-space: nowrap;">
                         <div style="display: flex; gap: 6px; justify-content: center; align-items: center;">
                             ${testUrl ? `
                                 <a href="${testUrl}" target="_blank" title="Abrir Evaluación en nueva pestaña" style="display: inline-flex; align-items: center; gap: 4px; background: #702e5e; color: white; border: none; padding: 6px 12px; border-radius: 8px; font-size: 0.8rem; font-weight: 800; text-decoration: none; box-shadow: 0 2px 6px rgba(112,46,94,0.25);">
