@@ -4350,15 +4350,22 @@
                         </button>
                     </div>
 
+                    <!-- Backdrop y cabecera de ventana emergente móvil (solo visible en ≤768px) -->
+                    <div id="settings-mobile-modal-backdrop" class="settings-mobile-modal-backdrop" onclick="settingsMobileBack()"></div>
+                    <div id="settings-mobile-modal-header" class="settings-mobile-modal-header">
+                        <span id="settings-mobile-modal-title" class="settings-mobile-modal-title"></span>
+                        <button type="button" class="settings-mobile-modal-close" onclick="settingsMobileBack()" aria-label="Cerrar">✕</button>
+                    </div>
+
                     <!-- Menú de Sub-módulos (7 Pestañas Principales de Ajustes) -->
                     <div class="sub-nav-tabs settings-main-tabs">
-                        <button type="button" id="set-grp-perfil" class="btn btn-sm btn-primary" onclick="onSettingsGroupClick('perfil', 'identificacion')">Mi perfil</button>
-                        <button type="button" id="set-grp-horarios" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('horarios', 'horarios')">Horarios</button>
-                        <button type="button" id="set-grp-pacientes" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('pacientes', 'preentrevista')">Pacientes</button>
-                        <button type="button" id="set-grp-conexiones" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('conexiones', 'whatsapp')">Conexiones</button>
-                        <button type="button" id="set-grp-equipo" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('equipo', 'equipo')">Equipo</button>
-                        <button type="button" id="set-grp-cuenta" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('cuenta', 'suscripcion')">Cuenta</button>
-                        <button type="button" id="set-grp-soporte" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('soporte', 'soporte')">Soporte</button>
+                        <button type="button" id="set-grp-perfil" class="btn btn-sm btn-primary" onclick="onSettingsGroupClick('perfil', 'identificacion')"><span class="settings-btn-text"><span class="settings-btn-title">Mi perfil</span><span class="settings-btn-desc">Foto, bio, servicios, contacto y tema</span></span></button>
+                        <button type="button" id="set-grp-horarios" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('horarios', 'horarios')"><span class="settings-btn-text"><span class="settings-btn-title">Horarios</span><span class="settings-btn-desc">Días laborales, bloqueos y reglas</span></span></button>
+                        <button type="button" id="set-grp-pacientes" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('pacientes', 'preentrevista')"><span class="settings-btn-text"><span class="settings-btn-title">Pacientes</span><span class="settings-btn-desc">Pre-entrevista, consentimientos, nóminas y enlaces</span></span></button>
+                        <button type="button" id="set-grp-conexiones" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('conexiones', 'whatsapp')"><span class="settings-btn-text"><span class="settings-btn-title">Conexiones</span><span class="settings-btn-desc">WhatsApp, Google Calendar y avisos</span></span></button>
+                        <button type="button" id="set-grp-equipo" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('equipo', 'equipo')"><span class="settings-btn-text"><span class="settings-btn-title">Equipo</span><span class="settings-btn-desc">Psicólogos y miembros de tu consulta</span></span></button>
+                        <button type="button" id="set-grp-cuenta" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('cuenta', 'suscripcion')"><span class="settings-btn-text"><span class="settings-btn-title">Cuenta</span><span class="settings-btn-desc">Plan activo, contraseña y respaldos</span></span></button>
+                        <button type="button" id="set-grp-soporte" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('soporte', 'soporte')"><span class="settings-btn-text"><span class="settings-btn-title">Soporte</span><span class="settings-btn-desc">Ayuda y contacto técnico</span></span></button>
                     </div>
 
                     <!-- Sub-pestañas contextuales según el grupo seleccionado (PC) -->
@@ -5957,7 +5964,7 @@
                                             Horarios y bloques
                                         </button>
                                         <button type="button" id="btn-mode-horarios-periodos" class="horarios-mode-btn" onclick="switchHorariosMode('periodos')">
-                                            🗓️ Horarios por Periodo
+                                            Horarios por Periodo
                                         </button>
                                         <button type="button" id="btn-mode-horarios-bloqueos" class="horarios-mode-btn" onclick="switchHorariosMode('bloqueos')">
                                             Bloqueo de Espacios
@@ -7120,13 +7127,13 @@
                         </button>
                     </div>
 
-                    <!-- BOTONES PESTAÑAS PRINCIPALES: APLICAR TEST vs HISTORIAL -->
-                    <div style="display: flex; gap: 0.5rem; margin-bottom: 1.5rem; background: #e2e8f0; padding: 4px; border-radius: 12px; width: fit-content;">
-                        <button type="button" id="tab-btn-apply-test" onclick="switchTestsTab('apply')" style="background: white; color: #702e5e; font-weight: 800; font-size: 0.9rem; padding: 0.6rem 1.4rem; border-radius: 9px; border: none; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.08); transition: all 0.2s;">
-                            Aplicar Evaluación
+                    <!-- BOTONES PESTAÑAS PRINCIPALES: APLICAR TEST vs HISTORIAL (MISMO DISEÑO QUE EXAMEN MENTAL) -->
+                    <div class="sub-nav-pills mb-3" style="display: flex; gap: 0.4rem; background: rgba(0,0,0,0.03); padding: 4px; border-radius: 10px; width: 100%; max-width: 480px; box-sizing: border-box;">
+                        <button type="button" id="tab-btn-apply-test" onclick="switchTestsTab('apply')" class="btn-pill-sub active" style="flex: 1 1 0%; min-width: 0; padding: 0.45rem 0.5rem; font-weight: 700; font-size: 0.78rem; border-radius: 8px; border: none; background: var(--primary-color); color: #ffffff; cursor: pointer; transition: all 0.25s ease; box-shadow: 0 4px 12px rgba(169, 89, 147, 0.25); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                            📝 Aplicar Test
                         </button>
-                        <button type="button" id="tab-btn-history-test" onclick="switchTestsTab('history')" style="background: transparent; color: #64748b; font-weight: 800; font-size: 0.9rem; padding: 0.6rem 1.4rem; border-radius: 9px; border: none; cursor: pointer; transition: all 0.2s;">
-                            Historial de Tests Aplicados
+                        <button type="button" id="tab-btn-history-test" onclick="switchTestsTab('history')" class="btn-pill-sub" style="flex: 1 1 0%; min-width: 0; padding: 0.45rem 0.5rem; font-weight: 600; font-size: 0.78rem; border-radius: 8px; border: 1.5px solid var(--border-color); background: #ffffff; color: var(--text-dark); cursor: pointer; transition: all 0.25s ease; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                            📚 Historial
                         </button>
                     </div>
 

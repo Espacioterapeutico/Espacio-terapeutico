@@ -27165,47 +27165,47 @@ function getSettingsMobileGroupItems(group) {
 
     if (group === 'perfil') {
         return [
-            { label: '🪪 Identificación', action: () => { switchSettingsTab('identificacion', { mobileDetailLabel: 'Identificación' }); } },
-            { label: '👤 Conóceme', action: () => { switchSettingsTab('conoceme', { mobileDetailLabel: 'Conóceme' }); } },
-            { label: '🌐 Servicios', action: () => { switchSettingsTab('servicios', { mobileDetailLabel: 'Servicios' }); } },
-            { label: '❓ FAQ y Blog', action: () => { switchSettingsTab('faq', { mobileDetailLabel: 'FAQ y Blog' }); } },
-            { label: '📲 Contacto', action: () => { switchSettingsTab('contacto', { mobileDetailLabel: 'Contacto' }); } },
-            { label: '🎨 Apariencia', action: () => { switchSettingsTab('apariencia', { mobileDetailLabel: 'Apariencia' }); } }
+            { label: 'Identificación', desc: 'Foto profesional, nombre y especialidad', action: () => { switchSettingsTab('identificacion', { mobileDetailLabel: 'Identificación' }); } },
+            { label: 'Conóceme', desc: 'Tu presentación, enfoque y formación', action: () => { switchSettingsTab('conoceme', { mobileDetailLabel: 'Conóceme' }); } },
+            { label: 'Servicios', desc: 'Modalidades, tarifas y tipos de consulta', action: () => { switchSettingsTab('servicios', { mobileDetailLabel: 'Servicios' }); } },
+            { label: 'FAQ y Blog', desc: 'Preguntas frecuentes y artículos públicos', action: () => { switchSettingsTab('faq', { mobileDetailLabel: 'FAQ y Blog' }); } },
+            { label: 'Contacto', desc: 'Teléfono, redes y ubicación de consulta', action: () => { switchSettingsTab('contacto', { mobileDetailLabel: 'Contacto' }); } },
+            { label: 'Apariencia', desc: 'Colores y tema visual de tu app', action: () => { switchSettingsTab('apariencia', { mobileDetailLabel: 'Apariencia' }); } }
         ];
     }
 
     if (group === 'horarios') {
         const items = [
-            { label: 'Horarios y bloques', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horarios y bloques' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('dias'); } },
-            { label: '🗓️ Horarios por Periodo', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horarios por Periodo' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('periodos'); } },
-            { label: 'Bloqueo de Espacios', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Bloqueo de Espacios' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('bloqueos'); } },
-            { label: 'Reglas de agenda', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Reglas de agenda' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('config'); } },
-            { label: 'Fuera de Jornada', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Fuera de Jornada' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('fuera_jornada'); } }
+            { label: 'Horarios y bloques', desc: 'Días y horas disponibles para citas', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horarios y bloques' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('dias'); } },
+            { label: 'Horarios por Periodo', desc: 'Horarios temporales o vacaciones', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horarios por Periodo' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('periodos'); } },
+            { label: 'Bloqueo de Espacios', desc: 'Bloquear días u horas puntuales', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Bloqueo de Espacios' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('bloqueos'); } },
+            { label: 'Reglas de agenda', desc: 'Duración, anticipación y límites', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Reglas de agenda' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('config'); } },
+            { label: 'Fuera de Jornada', desc: 'Solicitudes fuera de tu horario habitual', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Fuera de Jornada' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('fuera_jornada'); } }
         ];
         const equipoBar = document.getElementById('horarios-subtabs-bar');
         if (equipoBar && !equipoBar.classList.contains('hide')) {
-            items.push({ label: '👥 Horario del Equipo', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horario del Equipo' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('equipo'); } });
+            items.push({ label: 'Horario del Equipo', desc: 'Disponibilidad de los miembros del equipo', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horario del Equipo' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('equipo'); } });
         }
         return items;
     }
 
     if (group === 'pacientes') {
         return [
-            { label: '📝 Pre-entrevista', action: () => { switchSettingsTab('preentrevista', { mobileDetailLabel: 'Pre-entrevista' }); } },
-            { label: '📜 Consentimiento Informado', action: () => { switchSettingsTab('consentimientos', { mobileDetailLabel: 'Consentimiento Informado' }); } },
-            { label: '📊 Nóminas (Excel)', action: () => { switchSettingsTab('nominas', { mobileDetailLabel: 'Nóminas (Excel)' }); } },
-            { label: '🔗 Enlaces', action: () => { switchSettingsTab('enlaces', { mobileDetailLabel: 'Enlaces' }); } },
-            { label: '📄 Términos', action: () => { switchSettingsTab('terminos', { mobileDetailLabel: 'Términos' }); } }
+            { label: 'Pre-entrevista', desc: 'Formulario y preguntas iniciales', action: () => { switchSettingsTab('preentrevista', { mobileDetailLabel: 'Pre-entrevista' }); } },
+            { label: 'Consentimiento Informado', desc: 'Documentos firmados por pacientes', action: () => { switchSettingsTab('consentimientos', { mobileDetailLabel: 'Consentimiento Informado' }); } },
+            { label: 'Nóminas (Excel)', desc: 'Exportación masiva de pacientes', action: () => { switchSettingsTab('nominas', { mobileDetailLabel: 'Nóminas (Excel)' }); } },
+            { label: 'Enlaces', desc: 'Links de registro, agenda y pre-entrevista', action: () => { switchSettingsTab('enlaces', { mobileDetailLabel: 'Enlaces' }); } },
+            { label: 'Términos', desc: 'Encuadre terapéutico y condiciones', action: () => { switchSettingsTab('terminos', { mobileDetailLabel: 'Términos' }); } }
         ];
     }
 
     if (group === 'conexiones') {
         const items = [
-            { label: 'WhatsApp', action: () => { switchSettingsTab('whatsapp', { mobileDetailLabel: 'WhatsApp' }); } },
-            { label: 'Google Calendar', action: () => { switchSettingsTab('google', { mobileDetailLabel: 'Google Calendar' }); } }
+            { label: 'WhatsApp', desc: 'Vinculación QR, plantillas y confirmaciones', action: () => { switchSettingsTab('whatsapp', { mobileDetailLabel: 'WhatsApp' }); } },
+            { label: 'Google Calendar', desc: 'Sincronización automática de citas', action: () => { switchSettingsTab('google', { mobileDetailLabel: 'Google Calendar' }); } }
         ];
         if (isSuperadmin) {
-            items.push({ label: 'Notificaciones', action: () => { switchSettingsTab('firebase', { mobileDetailLabel: 'Notificaciones' }); } });
+            items.push({ label: 'Notificaciones', desc: 'Configuración de avisos push', action: () => { switchSettingsTab('firebase', { mobileDetailLabel: 'Notificaciones' }); } });
         }
         return items;
     }
@@ -27213,10 +27213,10 @@ function getSettingsMobileGroupItems(group) {
     if (group === 'cuenta') {
         const items = [];
         if (!isDemoGoogle) {
-            items.push({ label: 'Suscripción', action: () => { switchSettingsTab('suscripcion', { mobileDetailLabel: 'Suscripción' }); } });
+            items.push({ label: 'Suscripción', desc: 'Plan activo, vigencia y renovación', action: () => { switchSettingsTab('suscripcion', { mobileDetailLabel: 'Suscripción' }); } });
         }
-        items.push({ label: 'Contraseña', action: () => { switchSettingsTab('password', { mobileDetailLabel: 'Contraseña' }); } });
-        items.push({ label: 'Respaldo', action: () => { switchSettingsTab('backup', { mobileDetailLabel: 'Respaldo' }); } });
+        items.push({ label: 'Contraseña', desc: 'Cambiar tu clave de acceso', action: () => { switchSettingsTab('password', { mobileDetailLabel: 'Contraseña' }); } });
+        items.push({ label: 'Respaldo', desc: 'Copias de seguridad y restauración', action: () => { switchSettingsTab('backup', { mobileDetailLabel: 'Respaldo' }); } });
         return items;
     }
 
@@ -27231,6 +27231,7 @@ function resetSettingsMobileToRoot() {
     _settingsMobileState.groupLabel = '';
     _settingsMobileState.detailLabel = '';
     view.setAttribute('data-mobile-level', 'root');
+    view.setAttribute('data-mobile-from', 'root');
     _scrollSettingsTop();
 }
 window.resetSettingsMobileToRoot = resetSettingsMobileToRoot;
@@ -27250,7 +27251,19 @@ function openSettingsMobileGroup(group) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'settings-mobile-sub-item';
-        btn.textContent = item.label;
+        const textWrap = document.createElement('span');
+        textWrap.className = 'settings-btn-text';
+        const titleEl = document.createElement('span');
+        titleEl.className = 'settings-btn-title';
+        titleEl.textContent = item.label;
+        textWrap.appendChild(titleEl);
+        if (item.desc) {
+            const descEl = document.createElement('span');
+            descEl.className = 'settings-btn-desc';
+            descEl.textContent = item.desc;
+            textWrap.appendChild(descEl);
+        }
+        btn.appendChild(textWrap);
         btn.addEventListener('click', item.action);
         sublist.appendChild(btn);
     });
@@ -27263,6 +27276,7 @@ function openSettingsMobileGroup(group) {
     if (backLabel) backLabel.textContent = 'Ajustes';
     if (navTitle) navTitle.textContent = groupLabel;
     view.setAttribute('data-mobile-level', 'group');
+    view.setAttribute('data-mobile-from', 'group');
     _scrollSettingsTop();
 }
 
@@ -27270,6 +27284,7 @@ function openSettingsMobileDetail(group, tabName, customLabel) {
     const view = document.getElementById('view-settings');
     const backLabel = document.getElementById('settings-mobile-back-label');
     const navTitle = document.getElementById('settings-mobile-nav-title');
+    const modalTitle = document.getElementById('settings-mobile-modal-title');
     if (!view) return;
 
     const groupLabel = SETTINGS_GROUP_LABELS[group] || 'Ajustes';
@@ -27281,10 +27296,11 @@ function openSettingsMobileDetail(group, tabName, customLabel) {
     _settingsMobileState.groupLabel = groupLabel;
     _settingsMobileState.detailLabel = detailLabel;
 
-    if (backLabel) backLabel.textContent = hasSublist ? groupLabel : 'Ajustes';
-    if (navTitle) navTitle.textContent = detailLabel;
+    if (backLabel) backLabel.textContent = 'Ajustes';
+    if (navTitle) navTitle.textContent = groupLabel;
+    if (modalTitle) modalTitle.textContent = detailLabel;
+    view.setAttribute('data-mobile-from', hasSublist ? 'group' : 'root');
     view.setAttribute('data-mobile-level', 'detail');
-    _scrollSettingsTop();
 }
 
 function onSettingsGroupClick(group, defaultTab) {
@@ -37786,13 +37802,41 @@ function switchTestsTab(tab) {
     const contentHistory = document.getElementById('tests-tab-content-history');
 
     if (tab === 'apply') {
-        if (btnApply) { btnApply.style.background = '#ffffff'; btnApply.style.color = '#702e5e'; btnApply.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)'; }
-        if (btnHistory) { btnHistory.style.background = 'transparent'; btnHistory.style.color = '#64748b'; btnHistory.style.boxShadow = 'none'; }
+        if (btnApply) {
+            btnApply.classList.add('active');
+            btnApply.style.background = 'var(--primary-color)';
+            btnApply.style.color = '#ffffff';
+            btnApply.style.border = 'none';
+            btnApply.style.fontWeight = '700';
+            btnApply.style.boxShadow = '0 4px 12px rgba(169, 89, 147, 0.25)';
+        }
+        if (btnHistory) {
+            btnHistory.classList.remove('active');
+            btnHistory.style.background = '#ffffff';
+            btnHistory.style.color = 'var(--text-dark)';
+            btnHistory.style.border = '1.5px solid var(--border-color)';
+            btnHistory.style.fontWeight = '600';
+            btnHistory.style.boxShadow = 'none';
+        }
         if (contentApply) { contentApply.classList.remove('hide'); contentApply.style.display = 'block'; }
         if (contentHistory) { contentHistory.classList.add('hide'); contentHistory.style.display = 'none'; }
     } else {
-        if (btnHistory) { btnHistory.style.background = '#ffffff'; btnHistory.style.color = '#702e5e'; btnHistory.style.boxShadow = '0 2px 8px rgba(0,0,0,0.08)'; }
-        if (btnApply) { btnApply.style.background = 'transparent'; btnApply.style.color = '#64748b'; btnApply.style.boxShadow = 'none'; }
+        if (btnHistory) {
+            btnHistory.classList.add('active');
+            btnHistory.style.background = 'var(--primary-color)';
+            btnHistory.style.color = '#ffffff';
+            btnHistory.style.border = 'none';
+            btnHistory.style.fontWeight = '700';
+            btnHistory.style.boxShadow = '0 4px 12px rgba(169, 89, 147, 0.25)';
+        }
+        if (btnApply) {
+            btnApply.classList.remove('active');
+            btnApply.style.background = '#ffffff';
+            btnApply.style.color = 'var(--text-dark)';
+            btnApply.style.border = '1.5px solid var(--border-color)';
+            btnApply.style.fontWeight = '600';
+            btnApply.style.boxShadow = 'none';
+        }
         if (contentHistory) { contentHistory.classList.remove('hide'); contentHistory.style.display = 'block'; }
         if (contentApply) { contentApply.classList.add('hide'); contentApply.style.display = 'none'; }
         loadAllAppliedTestsHistory();

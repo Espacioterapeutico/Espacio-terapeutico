@@ -4192,7 +4192,10 @@ body.is-patient .main-content {
 
 /* Ocultar elementos exclusivos de móvil en escritorio */
 .settings-mobile-nav-bar,
-.settings-mobile-sublist {
+.settings-mobile-sublist,
+.settings-mobile-modal-backdrop,
+.settings-mobile-modal-header,
+.settings-btn-desc {
     display: none !important;
 }
 
@@ -4428,19 +4431,50 @@ body.is-patient .main-content {
         text-overflow: ellipsis;
     }
 
+    /* Textos con título + descripción breve en móvil */
+    #view-settings .settings-btn-text {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.16rem;
+        min-width: 0;
+        flex: 1;
+    }
+
+    #view-settings .settings-btn-title {
+        font-size: 0.94rem;
+        font-weight: 700;
+        color: var(--text-dark, #1e293b);
+        line-height: 1.25;
+    }
+
+    #view-settings .settings-btn-desc {
+        display: block !important;
+        font-size: 0.77rem;
+        font-weight: 500;
+        color: #64748b;
+        line-height: 1.3;
+        white-space: normal;
+        text-align: left;
+    }
+
     /* Nivel 1 (root): lista principal de ajustes */
     #view-settings[data-mobile-level="root"] .settings-mobile-nav-bar,
     #view-settings[data-mobile-level="root"] .settings-mobile-sublist,
+    #view-settings[data-mobile-level="root"] .settings-mobile-modal-backdrop,
+    #view-settings[data-mobile-level="root"] .settings-mobile-modal-header,
     #view-settings[data-mobile-level="root"] .settings-tab-content {
         display: none !important;
     }
 
-    #view-settings[data-mobile-level="root"] .settings-main-header {
+    #view-settings[data-mobile-level="root"] .settings-main-header,
+    #view-settings[data-mobile-level="detail"][data-mobile-from="root"] .settings-main-header {
         display: flex !important;
         margin-bottom: 1rem;
     }
 
-    #view-settings[data-mobile-level="root"] .settings-main-tabs {
+    #view-settings[data-mobile-level="root"] .settings-main-tabs,
+    #view-settings[data-mobile-level="detail"][data-mobile-from="root"] .settings-main-tabs {
         display: flex !important;
         flex-direction: column !important;
         align-items: stretch !important;
@@ -4451,16 +4485,17 @@ body.is-patient .main-content {
         margin-bottom: 1rem !important;
     }
 
-    #view-settings[data-mobile-level="root"] .settings-main-tabs > button {
+    #view-settings[data-mobile-level="root"] .settings-main-tabs > button,
+    #view-settings[data-mobile-level="detail"][data-mobile-from="root"] .settings-main-tabs > button {
         width: 100% !important;
         flex: none !important;
         display: flex !important;
         align-items: center !important;
         justify-content: space-between !important;
         text-align: left !important;
-        padding: 0.92rem 1.15rem !important;
+        padding: 0.85rem 1.05rem !important;
         border-radius: 12px !important;
-        font-size: 0.95rem !important;
+        font-size: 0.94rem !important;
         font-weight: 700 !important;
         text-transform: none !important;
         letter-spacing: 0 !important;
@@ -4470,22 +4505,28 @@ body.is-patient .main-content {
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
     }
 
-    #view-settings[data-mobile-level="root"] .settings-main-tabs > button::after {
+    #view-settings[data-mobile-level="root"] .settings-main-tabs > button::after,
+    #view-settings[data-mobile-level="detail"][data-mobile-from="root"] .settings-main-tabs > button::after {
         content: '›';
         font-size: 1.35rem;
         line-height: 1;
         color: #94a3b8;
         font-weight: 600;
+        flex-shrink: 0;
+        margin-left: 0.6rem;
     }
 
     /* Nivel 2 (group): sublista vertical uniforme de opciones del grupo */
     #view-settings[data-mobile-level="group"] .settings-main-header,
     #view-settings[data-mobile-level="group"] .settings-main-tabs,
+    #view-settings[data-mobile-level="group"] .settings-mobile-modal-backdrop,
+    #view-settings[data-mobile-level="group"] .settings-mobile-modal-header,
     #view-settings[data-mobile-level="group"] .settings-tab-content {
         display: none !important;
     }
 
-    #view-settings[data-mobile-level="group"] .settings-mobile-sublist {
+    #view-settings[data-mobile-level="group"] .settings-mobile-sublist,
+    #view-settings[data-mobile-level="detail"][data-mobile-from="group"] .settings-mobile-sublist {
         display: flex !important;
         flex-direction: column;
         gap: 0.55rem;
@@ -4499,7 +4540,7 @@ body.is-patient .main-content {
         align-items: center;
         justify-content: space-between;
         text-align: left;
-        padding: 0.92rem 1.15rem;
+        padding: 0.85rem 1.05rem;
         border-radius: 12px;
         font-size: 0.93rem;
         font-weight: 700;
@@ -4523,14 +4564,89 @@ body.is-patient .main-content {
         color: #94a3b8;
         font-weight: 600;
         flex-shrink: 0;
-        margin-left: 0.5rem;
+        margin-left: 0.6rem;
     }
 
-    /* Nivel 3 (detail): editor limpio a pantalla completa sin pestañas arriba */
-    #view-settings[data-mobile-level="detail"] .settings-main-header,
-    #view-settings[data-mobile-level="detail"] .settings-main-tabs,
-    #view-settings[data-mobile-level="detail"] .settings-mobile-sublist {
+    /* Nivel 3 (detail): ventana emergente (modal amplio) sobre la lista */
+    #view-settings[data-mobile-level="detail"][data-mobile-from="group"] .settings-main-header,
+    #view-settings[data-mobile-level="detail"][data-mobile-from="group"] .settings-main-tabs {
         display: none !important;
+    }
+
+    #view-settings[data-mobile-level="detail"][data-mobile-from="root"] .settings-mobile-nav-bar,
+    #view-settings[data-mobile-level="detail"][data-mobile-from="root"] .settings-mobile-sublist {
+        display: none !important;
+    }
+
+    #view-settings[data-mobile-level="detail"] .settings-mobile-modal-backdrop {
+        display: block !important;
+        position: fixed;
+        inset: 0;
+        z-index: 950;
+        background: rgba(15, 23, 42, 0.56);
+        backdrop-filter: blur(2px);
+    }
+
+    #view-settings[data-mobile-level="detail"] .settings-mobile-modal-header {
+        display: flex !important;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        position: fixed;
+        top: 3.5vh;
+        left: 2.5%;
+        right: 2.5%;
+        height: 54px;
+        z-index: 965;
+        padding: 0 1rem;
+        background: var(--card-bg, #ffffff);
+        border-bottom: 1.5px solid var(--border-color, #e2e8f0);
+        border-radius: 16px 16px 0 0;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+        box-sizing: border-box;
+    }
+
+    #view-settings .settings-mobile-modal-title {
+        font-size: 0.98rem;
+        font-weight: 800;
+        color: var(--primary-color, #702e5e);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    #view-settings .settings-mobile-modal-close {
+        appearance: none;
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        border: 1.5px solid var(--border-color, #cbd5e1);
+        background: #f8fafc;
+        color: #475569;
+        font-size: 1rem;
+        font-weight: 800;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        flex-shrink: 0;
+    }
+
+    #view-settings[data-mobile-level="detail"] .settings-tab-content:not(.hide) {
+        display: block !important;
+        position: fixed;
+        top: calc(3.5vh + 54px);
+        left: 2.5%;
+        right: 2.5%;
+        bottom: 3.5vh;
+        z-index: 960;
+        background: var(--bg-main, #f8fafc);
+        border-radius: 0 0 16px 16px;
+        padding: 0.85rem;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        box-shadow: 0 22px 50px rgba(0, 0, 0, 0.28);
+        box-sizing: border-box;
     }
 
     #view-settings[data-mobile-level="detail"] .horarios-mode-switcher,
