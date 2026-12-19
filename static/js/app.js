@@ -26427,7 +26427,7 @@ async function loadOnboardingGoogleStatus() {
     try {
         const res = await fetch('/api/google/status');
         const d = await res.json();
-        if (d && d.connected) {
+        if (d && (d.configured || d.connected)) {
             box.textContent = '✅ Google Calendar Conectado';
             box.style.background = '#ecfdf5';
             box.style.color = '#065f46';
@@ -32637,7 +32637,7 @@ async function loadQuickProfileConnectionStatus() {
     fetch('/api/google/status')
         .then(r => r.ok ? r.json() : null)
         .then(d => {
-            const ok = !!(d && d.connected);
+            const ok = !!(d && (d.configured || d.connected));
             setPill(gcPill, ok, 'Conectado', 'Desconectado');
         })
         .catch(() => setPill(gcPill, false, 'Conectado', 'Desconectado'));
