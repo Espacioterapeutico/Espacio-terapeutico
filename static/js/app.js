@@ -32600,6 +32600,20 @@ async function openQuickProfileSettings() {
 }
 window.openQuickProfileSettings = openQuickProfileSettings;
 
+function goFromQuickProfileTo(settingsTab) {
+    if (typeof closeModal === 'function') closeModal('quick-profile-modal');
+    if (typeof switchView === 'function') {
+        switchView('settings');
+    } else {
+        const navBtn = document.querySelector('[data-view="settings"]');
+        if (navBtn) navBtn.click();
+    }
+    setTimeout(() => {
+        if (typeof switchSettingsTab === 'function') switchSettingsTab(settingsTab);
+    }, 80);
+}
+window.goFromQuickProfileTo = goFromQuickProfileTo;
+
 async function loadQuickProfileConnectionStatus() {
     const waPill = document.getElementById('qp-wa-status-pill');
     const gcPill = document.getElementById('qp-gcal-status-pill');
