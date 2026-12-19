@@ -22665,6 +22665,28 @@ let _lastExpressCreatedPsych = null;
 
 function onSaProfesionChange(val) {
     const note = document.getElementById('sa-psic-prof-plan-note');
+    const lblFed = document.getElementById('sa-psic-lbl-federacion');
+    const inpFed = document.getElementById('sa-psic-federacion');
+    const lblEst = document.getElementById('sa-psic-lbl-estudios');
+
+    const credMap = {
+        'Psicología': ['Número de Federación / Colegio', 'Ej. FPV 12345', 'Universidad / Título en Psicología'],
+        'Neuropsicología': ['Número de Federación / Colegio', 'Ej. FPV / Registro', 'Universidad / Especialización'],
+        'Psiquiatría': ['Colegio Médico / MPPS / Matrícula', 'Ej. CM / MPPS', 'Universidad / Especialidad Médica'],
+        'Psicopedagogía': ['Matrícula / Registro Profesional', 'Opcional', 'Universidad / Estudios en Psicopedagogía'],
+        'Educación Especial': ['Registro / Credencial Docente', 'Opcional', 'Institución / Mención Educación Especial'],
+        'Terapia Ocupacional': ['Registro Sanitario / Matrícula', 'Opcional', 'Universidad / Estudios en T.O.'],
+        'Fonoaudiología / Terapia de Lenguaje': ['Registro Sanitario / Matrícula', 'Opcional', 'Universidad / Estudios'],
+        'Musicoterapia': ['Certificación / Registro (opcional)', 'Opcional', 'Formación en Musicoterapia'],
+        'Arteterapia': ['Certificación / Registro (opcional)', 'Opcional', 'Formación en Arteterapia'],
+        'Terapia Familiar y de Pareja': ['Colegio / Certificación (opcional)', 'Opcional', 'Universidad / Postgrado'],
+        'Otra': ['Credencial / Registro (opcional)', 'Opcional', 'Universidad / Formación']
+    };
+    const [fedLbl, fedPh, estLbl] = credMap[val] || credMap['Otra'];
+    if (lblFed) lblFed.textContent = fedLbl;
+    if (inpFed) inpFed.placeholder = fedPh;
+    if (lblEst) lblEst.textContent = estLbl;
+
     if (!note) return;
     const sinTests = ['Terapia Ocupacional', 'Fonoaudiología / Terapia de Lenguaje', 'Musicoterapia', 'Arteterapia', 'Educación Especial', 'Otra'];
     if (sinTests.includes(val)) {

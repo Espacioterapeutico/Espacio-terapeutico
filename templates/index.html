@@ -11945,22 +11945,22 @@
                     </div>
 
                     <details style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 0.75rem 1rem; margin-bottom: 1rem;">
-                        <summary style="cursor: pointer; font-weight: 700; font-size: 0.88rem; color: #475569;">
-                            📄 Datos opcionales (Cédula, Título y Federación — solo para Directorio Público)
+                        <summary id="sa-psic-opt-summary" style="cursor: pointer; font-weight: 700; font-size: 0.88rem; color: #475569;">
+                            Datos opcionales (Cédula, Título y Credencial — solo para Directorio Público)
                         </summary>
                         <div style="margin-top: 1rem;">
-                            <div class="form-row mb-3" style="display: flex; gap: 1rem; flex-wrap: wrap;">
-                                <div class="form-group" style="flex: 1; min-width: 180px;">
-                                    <label for="sa-psic-estudios">Universidad / Estudios</label>
-                                    <input type="text" id="sa-psic-estudios" placeholder="Opcional" style="width: 100%; padding: 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                            <div class="mb-3" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 0.85rem; align-items: end;">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label id="sa-psic-lbl-estudios" for="sa-psic-estudios">Universidad / Estudios</label>
+                                    <input type="text" id="sa-psic-estudios" placeholder="Opcional" style="width: 100%; box-sizing: border-box; padding: 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
                                 </div>
-                                <div class="form-group" style="flex: 1; min-width: 180px;">
+                                <div class="form-group" style="margin-bottom: 0;">
                                     <label for="sa-psic-cedula">Cédula / Documento</label>
-                                    <input type="text" id="sa-psic-cedula" placeholder="Opcional" style="width: 100%; padding: 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                                    <input type="text" id="sa-psic-cedula" placeholder="Opcional" style="width: 100%; box-sizing: border-box; padding: 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
                                 </div>
-                                <div class="form-group" style="flex: 1; min-width: 180px;">
-                                    <label for="sa-psic-federacion">Número de Federación/Colegio</label>
-                                    <input type="text" id="sa-psic-federacion" placeholder="Opcional" style="width: 100%; padding: 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
+                                <div class="form-group" style="margin-bottom: 0;">
+                                    <label id="sa-psic-lbl-federacion" for="sa-psic-federacion">Número de Federación / Colegio</label>
+                                    <input type="text" id="sa-psic-federacion" placeholder="Ej. FPV / Colegio" style="width: 100%; box-sizing: border-box; padding: 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color);">
                                 </div>
                             </div>
                             <div class="form-row" style="display: flex; gap: 1rem; flex-wrap: wrap;">
