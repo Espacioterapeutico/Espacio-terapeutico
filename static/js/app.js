@@ -25723,6 +25723,65 @@ async function ensurePreentrevistaConfigLoaded(forceRefresh = false) {
     return _preentrevistaConfigState;
 }
 
+async function copyQuickProfileLink(type, btnEl) {
+    const originalText = btnEl ? btnEl.textContent : '';
+    try {
+        let url = '';
+        if (type === 'preentrevista') {
+            if (typeof ensurePreentrevistaConfigLoaded === 'function') {
+                await ensurePreentrevistaConfigLoaded(false);
+            }
+            url = (typeof _preentrevistaFixedUrl !== 'undefined' && _preentrevistaFixedUrl)
+                || document.getElementById('pe-cfg-fixed-url')?.value
+                || '';
+        } else {
+            const ageEl = document.getElementById('link-agenda-rapida');
+            if (ageEl && ageEl.value && ageEl.value.startsWith('http')) {
+                url = ageEl.value;
+            } else {
+                const baseUrl = `${window.location.protocol}//${window.location.host}`;
+                const res = await fetch('/api/admin/profile-slug');
+                if (res.ok) {
+                    const data = await res.json();
+                    const slug = data.slug || (data.username ? `psic.${data.username.toLowerCase().replace(/[^a-z0-9]/g, '')}` : '');
+                    url = data.fast_booking_url
+                        ? (data.fast_booking_url.startsWith('http') ? data.fast_booking_url : `${baseUrl}${data.fast_booking_url}`)
+                        : (slug ? `${baseUrl}/agendar/${slug}` : '');
+                    if (ageEl && url) ageEl.value = url;
+                }
+            }
+        }
+
+        if (!url) {
+            if (typeof showToast === 'function') showToast('No se pudo obtener el enlace.', 'error');
+            return;
+        }
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(url);
+        } else {
+            const tmp = document.createElement('textarea');
+            tmp.value = url;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            document.body.removeChild(tmp);
+        }
+
+        if (btnEl) {
+            btnEl.textContent = '✓ Copiado';
+            setTimeout(() => { btnEl.textContent = originalText; }, 1800);
+        }
+        if (typeof showToast === 'function') {
+            showToast(type === 'preentrevista' ? '📋 Enlace de Pre-entrevista copiado.' : '📋 Enlace de Auto-agenda copiado.', 'success');
+        }
+    } catch (err) {
+        console.error('Error copiando enlace rápido:', err);
+        if (typeof showToast === 'function') showToast('Error al copiar el enlace.', 'error');
+    }
+}
+window.copyQuickProfileLink = copyQuickProfileLink;
+
 async function copyFixedPreentrevistaLink() {
     await ensurePreentrevistaConfigLoaded(false);
     const url = _preentrevistaFixedUrl || document.getElementById('pe-cfg-fixed-url')?.value || '';
