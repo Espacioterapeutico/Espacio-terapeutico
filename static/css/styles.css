@@ -4757,6 +4757,19 @@ body.is-patient .main-content {
         display: none !important;
     }
 
+    table.mobile-card-table tbody td.mc-title-cell .mc-badges-row {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        align-items: center !important;
+        gap: 0.35rem !important;
+        margin-top: 0.25rem !important;
+        width: 100% !important;
+    }
+
+    table.mobile-card-table tbody td.mc-title-cell .mc-badges-row > * {
+        margin-left: 0 !important;
+    }
+
     table.mobile-card-table tbody td.mc-actions-cell {
         flex-direction: column !important;
         align-items: stretch !important;

@@ -7209,7 +7209,7 @@ function renderPatientsTable(list) {
 
         tr.innerHTML = `
             <td data-label="Cédula"><strong>${p.cedula || 'N/A'}</strong></td>
-            <td data-label="Consultante" class="mc-title-cell"><strong>${p.nombres || ''} ${p.apellidos || ''}</strong> ${badgeTag} ${badgeOrigen} ${badgeEstado} ${badgeApp}</td>
+            <td data-label="Consultante" class="mc-title-cell"><strong>${p.nombres || ''} ${p.apellidos || ''}</strong><span class="mc-badges-row">${badgeTag} ${badgeOrigen} ${badgeEstado} ${badgeApp}</span></td>
             <td data-label="Edad">${p.edad || 'N/A'}</td>
             <td data-label="Género">${p.genero || 'N/A'}</td>
             <td data-label="Residencia">${loc}</td>
