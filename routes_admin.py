@@ -1990,7 +1990,32 @@ def superadmin_create_psychologist():
         
     password_hash = generate_password_hash(password)
 
-    # Mapeo oficial de permisos según paquete seleccionado
+    especialidad_profesional = (data.get('especialidad_profesional') or 'Psicología').strip() or 'Psicología'
+    _prof_defaults = {
+        'Psicología': ('Psic.', 'Licenciado/a en Psicología'),
+        'Psiquiatría': ('Dr.', 'Médico Psiquiatra'),
+        'Neuropsicología': ('Neuropsic.', 'Neuropsicólogo/a'),
+        'Psicopedagogía': ('Psicoped.', 'Psicopedagogo/a'),
+        'Educación Especial': ('Doc.', 'Docente en Educación Especial'),
+        'Terapia Ocupacional': ('T.O.', 'Terapeuta Ocupacional'),
+        'Fonoaudiología / Terapia de Lenguaje': ('Lic.', 'Fonoaudiólogo/a · Terapeuta de Lenguaje'),
+        'Musicoterapia': ('M.T.', 'Musicoterapeuta'),
+        'Arteterapia': ('Lic.', 'Arteterapeuta'),
+        'Terapia Familiar y de Pareja': ('Lic.', 'Terapeuta Familiar y de Pareja'),
+        'Otra': ('Lic.', 'Especialista en Salud y Bienestar')
+    }
+    prefijo_profesional, nomenclatura_default = _prof_defaults.get(especialidad_profesional, ('Lic.', especialidad_profesional))
+
+    # Asegurar columnas de especialidad/prefijo
+    for _ec, _ed in [('especialidad_profesional', "TEXT DEFAULT 'Psicología'"), ('prefijo_profesional', "TEXT DEFAULT 'Psic.'"), ('nomenclatura', "TEXT DEFAULT 'Psicólogo Clínico'")]:
+        try:
+            cursor.execute("PRAGMA table_info(usuarios)")
+            if _ec not in [r[1] for r in cursor.fetchall()]:
+                cursor.execute(f"ALTER TABLE usuarios ADD COLUMN {_ec} {_ed}")
+        except Exception:
+            pass
+
+    # Mapeo oficial de permisos según paquete + profesión seleccionada
     # Básico: Agenda, Autoagenda, Confirmaciones WhatsApp y Finanzas
     # Estándar: Básico + Registro, Evoluciones, Pizarra, Herramientas
     # Profesional Full: Todo + Examen Mental, Tests, Recursos Terapéuticos y Talleres/Grupos
@@ -2019,6 +2044,13 @@ def superadmin_create_psychologist():
             'bloqueo_examen_mental': 1, 'bloqueo_tests': 1, 'bloqueo_recursos': 1, 'bloqueo_talleres': 1,
         }
         plan_label = 'Plan Estándar'
+
+    # Ajuste automático de módulos clínicos según la profesión
+    if especialidad_profesional in ('Terapia Ocupacional', 'Fonoaudiología / Terapia de Lenguaje', 'Musicoterapia', 'Arteterapia', 'Educación Especial', 'Otra'):
+        locks['bloqueo_examen_mental'] = 1
+        locks['bloqueo_tests'] = 1
+    elif especialidad_profesional == 'Psicopedagogía':
+        locks['bloqueo_examen_mental'] = 1
     
     try:
         import datetime
@@ -2041,6 +2073,7 @@ def superadmin_create_psychologist():
             INSERT INTO usuarios (
                 username, password_hash, nombres, apellidos, email, email_publico,
                 cedula, estudios, federacion, foto_titulo, foto_documento,
+                especialidad_profesional, prefijo_profesional, nomenclatura,
                 role, activo, primer_inicio, mostrar_en_directorio,
                 fecha_registro, fecha_expiracion_prueba, suscripcion_paga, slug,
                 bloqueo_agenda, bloqueo_confirmaciones, bloqueo_finanzas, bloqueo_mensajes,
@@ -2051,6 +2084,7 @@ def superadmin_create_psychologist():
             VALUES (
                 ?, ?, ?, ?, ?, ?,
                 ?, ?, ?, ?, ?,
+                ?, ?, ?,
                 'psicologo', 1, 1, ?,
                 ?, ?, 0, ?,
                 ?, ?, ?, ?,
@@ -2061,6 +2095,7 @@ def superadmin_create_psychologist():
         """, (
             username, password_hash, nombres, apellidos, email, email,
             cedula, estudios, federacion, foto_titulo, foto_documento,
+            especialidad_profesional, prefijo_profesional, nomenclatura_default,
             mostrar_dir,
             now_str, expiry_str, clean_slug,
             locks['bloqueo_agenda'], locks['bloqueo_confirmaciones'], locks['bloqueo_finanzas'], locks['bloqueo_mensajes'],

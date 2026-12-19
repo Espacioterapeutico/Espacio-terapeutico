@@ -22663,6 +22663,20 @@ async function readFileAsBase64(fileInput) {
 
 let _lastExpressCreatedPsych = null;
 
+function onSaProfesionChange(val) {
+    const note = document.getElementById('sa-psic-prof-plan-note');
+    if (!note) return;
+    const sinTests = ['Terapia Ocupacional', 'Fonoaudiología / Terapia de Lenguaje', 'Musicoterapia', 'Arteterapia', 'Educación Especial', 'Otra'];
+    if (sinTests.includes(val)) {
+        note.innerHTML = `<strong>${val}:</strong> se configurará automáticamente sin Examen Mental ni Tests Psicométricos (mantiene Agenda, Expedientes, Evoluciones, Finanzas, Recursos y Talleres según plan).`;
+    } else if (val === 'Psicopedagogía') {
+        note.innerHTML = `<strong>Psicopedagogía:</strong> se configurará sin Examen Mental, manteniendo Tests (neurodesarrollo/aprendizaje), Recursos, Expedientes y Agenda según plan.`;
+    } else {
+        note.innerHTML = `<strong>${val}:</strong> acceso clínico completo según el plan seleccionado (siempre editable desde Permisos).`;
+    }
+}
+window.onSaProfesionChange = onSaProfesionChange;
+
 function openCreatePsychologistModal() {
     const modal = document.getElementById('modal-create-psychologist');
     if (modal) {
@@ -22751,12 +22765,14 @@ async function submitCreatePsychologist(e) {
         ? await readFileAsBase64(fotoDocInput)
         : '';
     
+    const especialidad_profesional = document.getElementById('sa-psic-especialidad')?.value || 'Psicología';
     try {
         const res = await fetch('/api/superadmin/create-psychologist', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 nombres, apellidos, username, password, email, plan, dias_prueba,
+                especialidad_profesional,
                 estudios, cedula, federacion, foto_titulo, foto_documento
             })
         });
@@ -22776,7 +22792,7 @@ async function submitCreatePsychologist(e) {
             const footer = document.getElementById('sa-psic-footer-actions');
             if (okDetails) {
                 okDetails.innerHTML =
-                    `<strong>Psicólogo:</strong> ${nombres} ${apellidos}<br>` +
+                    `<strong>Profesional:</strong> ${nombres} ${apellidos} (${especialidad_profesional})<br>` +
                     `<strong>Usuario:</strong> <code>${username}</code> &nbsp;|&nbsp; <strong>Clave:</strong> <code>${password}</code><br>` +
                     `<strong>Paquete:</strong> ${data.plan_label || plan} &nbsp;|&nbsp; <strong>Vence:</strong> ${data.fecha_expiracion || ''} (${data.dias_prueba || dias_prueba} días)<br>` +
                     `<strong>Guía de configuración inicial:</strong> Activada (primer inicio = 1)`;
