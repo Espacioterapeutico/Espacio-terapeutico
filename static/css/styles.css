@@ -4186,5 +4186,360 @@ body.is-patient .main-content {
     }
 }
 
+/* =========================================================================
+   AJUSTES: JERARQUÍA DE PESTAÑAS EN PC Y NAVEGACIÓN POR NIVELES EN MÓVIL
+   ========================================================================= */
+
+/* Ocultar elementos exclusivos de móvil en escritorio */
+.settings-mobile-nav-bar,
+.settings-mobile-sublist {
+    display: none !important;
+}
+
+/* PC: Pestañas principales centradas, más grandes y en MAYÚSCULAS */
+#view-settings .settings-main-tabs {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    border-bottom: 1.5px solid var(--border-color, #e2e8f0);
+    padding-bottom: 0.9rem;
+    margin-bottom: 1rem;
+}
+
+#view-settings .settings-main-tabs > button {
+    text-transform: uppercase;
+    letter-spacing: 0.045em;
+    font-weight: 800;
+    font-size: 0.92rem;
+    padding: 0.68rem 1.3rem;
+    border-radius: 12px;
+    border: 1.5px solid var(--border-color, #cbd5e1);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+#view-settings .settings-main-tabs > button.btn-secondary {
+    background: var(--card-bg, #ffffff);
+    color: var(--text-dark, #1e293b);
+}
+
+#view-settings .settings-main-tabs > button.btn-secondary:hover {
+    border-color: var(--primary-color, #702e5e);
+    color: var(--primary-color, #702e5e);
+}
+
+#view-settings .settings-main-tabs > button.btn-primary {
+    border-color: transparent;
+    box-shadow: 0 4px 12px rgba(112, 46, 94, 0.24);
+}
+
+/* PC: Subpestañas nivel 2 (estilo uniforme tipo Horarios, más pequeñas que las principales) */
+#view-settings .settings-sub-bar {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto 1.25rem auto;
+}
+
+#view-settings .settings-sub-bar > button {
+    flex: 1 1 0;
+    min-width: 145px;
+    max-width: 240px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    border-radius: 10px;
+    padding: 0.5rem 0.85rem;
+    font-weight: 700;
+    font-size: 0.82rem;
+    text-transform: none;
+    border: 1.5px solid var(--border-color, #cbd5e1);
+    background: var(--card-bg, #ffffff);
+    color: var(--text-secondary, #475569);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+#view-settings .settings-sub-bar > button:hover {
+    border-color: var(--primary-color, #702e5e);
+    color: var(--primary-color, #702e5e);
+    background: var(--card-bg, #ffffff);
+}
+
+#view-settings .settings-sub-bar > button.btn-primary {
+    background: var(--primary-color, #702e5e) !important;
+    color: #ffffff !important;
+    border-color: var(--primary-color, #702e5e) !important;
+    box-shadow: 0 2px 8px rgba(112, 46, 94, 0.26) !important;
+}
+
+#view-settings .settings-sub-bar > button.hide {
+    display: none !important;
+}
+
+/* PC: Subpestañas internas unificadas (Horarios, Mi perfil, Formularios y nóminas) */
+#view-settings .horarios-mode-btn {
+    font-size: 0.82rem;
+    padding: 0.52rem 0.8rem;
+}
+
+#view-settings .prof-editor-subtabs-nav {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    width: 100%;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    padding-bottom: 0.85rem;
+    border-bottom: 1.5px solid var(--border-color, #e2e8f0);
+    margin-bottom: 0.75rem;
+}
+
+#view-settings .prof-editor-tab-btn {
+    flex: 1 1 0;
+    min-width: 125px;
+    justify-content: center;
+    text-align: center;
+    border-radius: 10px;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.81rem;
+    font-weight: 700;
+    border: 1.5px solid var(--border-color, #cbd5e1);
+    background: var(--card-bg, #ffffff);
+    color: var(--text-secondary, #475569);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+#view-settings .prof-editor-tab-btn:hover {
+    border-color: var(--primary-color, #702e5e);
+    color: var(--primary-color, #702e5e);
+    background: var(--card-bg, #ffffff);
+}
+
+#view-settings .prof-editor-tab-btn.active {
+    background: var(--primary-color, #702e5e) !important;
+    color: #ffffff !important;
+    border-color: var(--primary-color, #702e5e) !important;
+    box-shadow: 0 2px 8px rgba(112, 46, 94, 0.26) !important;
+}
+
+#view-settings .pacientes-settings-subtabs {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    width: 100%;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1.5px solid var(--border-color, #e2e8f0);
+}
+
+#view-settings .pacientes-settings-subtabs > button {
+    flex: 1 1 0;
+    min-width: 145px;
+    max-width: 260px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    border-radius: 10px;
+    padding: 0.5rem 0.85rem;
+    font-weight: 700;
+    font-size: 0.82rem;
+    border: 1.5px solid var(--border-color, #cbd5e1);
+    background: var(--card-bg, #ffffff);
+    color: var(--text-secondary, #475569);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+#view-settings .pacientes-settings-subtabs > button:hover {
+    border-color: var(--primary-color, #702e5e);
+    color: var(--primary-color, #702e5e);
+    background: var(--card-bg, #ffffff);
+}
+
+#view-settings .pacientes-settings-subtabs > button.btn-primary {
+    background: var(--primary-color, #702e5e) !important;
+    color: #ffffff !important;
+    border-color: var(--primary-color, #702e5e) !important;
+    box-shadow: 0 2px 8px rgba(112, 46, 94, 0.26) !important;
+}
+
+/* MÓVIL (≤768px): Menú vertical uniforme + vista dedicada al hacer clic */
+@media (max-width: 768px) {
+    #view-settings .settings-sub-bar {
+        display: none !important;
+    }
+
+    /* Barra superior con botón Volver y título del ajuste */
+    #view-settings .settings-mobile-nav-bar {
+        position: sticky;
+        top: 0;
+        z-index: 25;
+        display: flex !important;
+        align-items: center;
+        gap: 0.65rem;
+        background: var(--bg-main, #f1f5f9);
+        padding: 0.55rem 0.2rem 0.75rem 0.2rem;
+        margin-bottom: 0.75rem;
+        border-bottom: 1.5px solid var(--border-color, #e2e8f0);
+    }
+
+    #view-settings .settings-mobile-back-btn {
+        appearance: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.42rem 0.85rem;
+        border-radius: 999px;
+        border: 1.5px solid var(--border-color, #cbd5e1);
+        background: var(--card-bg, #ffffff);
+        color: var(--primary-color, #702e5e);
+        font-weight: 700;
+        font-size: 0.84rem;
+        cursor: pointer;
+        flex-shrink: 0;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    #view-settings .settings-mobile-back-arrow {
+        font-size: 1rem;
+        line-height: 1;
+    }
+
+    #view-settings .settings-mobile-nav-title {
+        font-size: 1rem;
+        font-weight: 800;
+        color: var(--text-dark, #1e293b);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Nivel 1 (root): lista principal de ajustes */
+    #view-settings[data-mobile-level="root"] .settings-mobile-nav-bar,
+    #view-settings[data-mobile-level="root"] .settings-mobile-sublist,
+    #view-settings[data-mobile-level="root"] .settings-tab-content {
+        display: none !important;
+    }
+
+    #view-settings[data-mobile-level="root"] .settings-main-header {
+        display: flex !important;
+        margin-bottom: 1rem;
+    }
+
+    #view-settings[data-mobile-level="root"] .settings-main-tabs {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        justify-content: flex-start !important;
+        gap: 0.55rem !important;
+        border-bottom: none !important;
+        padding-bottom: 0 !important;
+        margin-bottom: 1rem !important;
+    }
+
+    #view-settings[data-mobile-level="root"] .settings-main-tabs > button {
+        width: 100% !important;
+        flex: none !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        text-align: left !important;
+        padding: 0.92rem 1.15rem !important;
+        border-radius: 12px !important;
+        font-size: 0.95rem !important;
+        font-weight: 700 !important;
+        text-transform: none !important;
+        letter-spacing: 0 !important;
+        background: var(--card-bg, #ffffff) !important;
+        color: var(--text-dark, #1e293b) !important;
+        border: 1.5px solid var(--border-color, #cbd5e1) !important;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+    }
+
+    #view-settings[data-mobile-level="root"] .settings-main-tabs > button::after {
+        content: '›';
+        font-size: 1.35rem;
+        line-height: 1;
+        color: #94a3b8;
+        font-weight: 600;
+    }
+
+    /* Nivel 2 (group): sublista vertical uniforme de opciones del grupo */
+    #view-settings[data-mobile-level="group"] .settings-main-header,
+    #view-settings[data-mobile-level="group"] .settings-main-tabs,
+    #view-settings[data-mobile-level="group"] .settings-tab-content {
+        display: none !important;
+    }
+
+    #view-settings[data-mobile-level="group"] .settings-mobile-sublist {
+        display: flex !important;
+        flex-direction: column;
+        gap: 0.55rem;
+        width: 100%;
+        margin-bottom: 1.25rem;
+    }
+
+    #view-settings .settings-mobile-sub-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        text-align: left;
+        padding: 0.92rem 1.15rem;
+        border-radius: 12px;
+        font-size: 0.93rem;
+        font-weight: 700;
+        background: var(--card-bg, #ffffff);
+        color: var(--text-dark, #1e293b);
+        border: 1.5px solid var(--border-color, #cbd5e1);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    #view-settings .settings-mobile-sub-item:active {
+        border-color: var(--primary-color, #702e5e);
+        background: #faf5f9;
+    }
+
+    #view-settings .settings-mobile-sub-item::after {
+        content: '›';
+        font-size: 1.35rem;
+        line-height: 1;
+        color: #94a3b8;
+        font-weight: 600;
+        flex-shrink: 0;
+        margin-left: 0.5rem;
+    }
+
+    /* Nivel 3 (detail): editor limpio a pantalla completa sin pestañas arriba */
+    #view-settings[data-mobile-level="detail"] .settings-main-header,
+    #view-settings[data-mobile-level="detail"] .settings-main-tabs,
+    #view-settings[data-mobile-level="detail"] .settings-mobile-sublist {
+        display: none !important;
+    }
+
+    #view-settings[data-mobile-level="detail"] .horarios-mode-switcher,
+    #view-settings[data-mobile-level="detail"] .prof-editor-subtabs-nav,
+    #view-settings[data-mobile-level="detail"] .pacientes-settings-subtabs {
+        display: none !important;
+    }
+}
+
+
 
 

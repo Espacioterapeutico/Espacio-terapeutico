@@ -4360,46 +4360,58 @@
                 </section>
 
                 <!-- 6. VISTA CONFIGURACIÓN Y COPIAS DE SEGURIDAD -->
-                <section id="view-settings" class="app-view hide">
-                    <div class="view-header-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+                <section id="view-settings" class="app-view hide" data-mobile-level="root">
+                    <!-- Barra superior móvil (solo visible en ≤768px en nivel submenú o editor) -->
+                    <div id="settings-mobile-nav-bar" class="settings-mobile-nav-bar">
+                        <button type="button" id="settings-mobile-back-btn" class="settings-mobile-back-btn" onclick="settingsMobileBack()">
+                            <span class="settings-mobile-back-arrow">←</span>
+                            <span id="settings-mobile-back-label">Ajustes</span>
+                        </button>
+                        <span id="settings-mobile-nav-title" class="settings-mobile-nav-title"></span>
+                    </div>
+
+                    <div class="view-header-row settings-main-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
                         <h2 style="margin: 0;">Ajustes</h2>
                         <button type="button" class="btn btn-sm btn-primary" onclick="openOnboardingWizard(1)" style="font-weight: 700; padding: 0.45rem 0.95rem; border-radius: 999px; display: inline-flex; align-items: center; gap: 0.4rem;">
                             🚀 Asistente de Configuración
                         </button>
                     </div>
 
-                    <!-- Menú de Sub-módulos (7 Pestañas Limpias de Ajustes) -->
-                    <div class="sub-nav-tabs" style="display: flex; gap: 0.45rem; border-bottom: 1.5px solid var(--border-color); padding-bottom: 0.7rem; margin-bottom: 0.85rem; flex-wrap: wrap;">
-                        <button type="button" id="set-grp-perfil" class="btn btn-sm btn-primary" onclick="switchSettingsTab('perfil')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Mi perfil</button>
-                        <button type="button" id="set-grp-horarios" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('horarios')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Horarios</button>
-                        <button type="button" id="set-grp-pacientes" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('preentrevista')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Pacientes</button>
-                        <button type="button" id="set-grp-conexiones" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('whatsapp')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Conexiones</button>
-                        <button type="button" id="set-grp-equipo" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('equipo')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Equipo</button>
-                        <button type="button" id="set-grp-cuenta" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('suscripcion')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Cuenta</button>
-                        <button type="button" id="set-grp-soporte" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('soporte')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Soporte</button>
+                    <!-- Menú de Sub-módulos (7 Pestañas Principales de Ajustes) -->
+                    <div class="sub-nav-tabs settings-main-tabs">
+                        <button type="button" id="set-grp-perfil" class="btn btn-sm btn-primary" onclick="onSettingsGroupClick('perfil', 'perfil')">Mi perfil</button>
+                        <button type="button" id="set-grp-horarios" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('horarios', 'horarios')">Horarios</button>
+                        <button type="button" id="set-grp-pacientes" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('pacientes', 'preentrevista')">Pacientes</button>
+                        <button type="button" id="set-grp-conexiones" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('conexiones', 'whatsapp')">Conexiones</button>
+                        <button type="button" id="set-grp-equipo" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('equipo', 'equipo')">Equipo</button>
+                        <button type="button" id="set-grp-cuenta" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('cuenta', 'suscripcion')">Cuenta</button>
+                        <button type="button" id="set-grp-soporte" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('soporte', 'soporte')">Soporte</button>
                     </div>
 
-                    <!-- Sub-pestañas contextuales según el grupo seleccionado -->
-                    <div id="settings-sub-bar" style="display: flex; gap: 0.4rem; margin-bottom: 1.25rem; flex-wrap: wrap; align-items: center;">
+                    <!-- Sub-pestañas contextuales según el grupo seleccionado (PC) -->
+                    <div id="settings-sub-bar" class="settings-sub-bar">
                         <!-- Grupo Mi perfil -->
-                        <button type="button" id="set-tab-perfil" data-settings-group="perfil" class="btn btn-sm btn-primary" onclick="switchSettingsTab('perfil')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Perfil público</button>
-                        <button type="button" id="set-tab-apariencia" data-settings-group="perfil" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('apariencia')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Apariencia</button>
+                        <button type="button" id="set-tab-perfil" data-settings-group="perfil" class="btn btn-sm btn-primary" onclick="switchSettingsTab('perfil')">Perfil público</button>
+                        <button type="button" id="set-tab-apariencia" data-settings-group="perfil" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('apariencia')">Apariencia</button>
 
                         <!-- Grupo Pacientes -->
-                        <button type="button" id="set-tab-preentrevista" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('preentrevista')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Formularios y nóminas</button>
-                        <button type="button" id="set-tab-enlaces" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('enlaces')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Enlaces</button>
-                        <button type="button" id="set-tab-terminos" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('terminos')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Términos</button>
+                        <button type="button" id="set-tab-preentrevista" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('preentrevista')">Formularios y nóminas</button>
+                        <button type="button" id="set-tab-enlaces" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('enlaces')">Enlaces</button>
+                        <button type="button" id="set-tab-terminos" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('terminos')">Términos</button>
 
                         <!-- Grupo Conexiones -->
-                        <button type="button" id="set-tab-whatsapp" data-settings-group="conexiones" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('whatsapp')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">WhatsApp</button>
-                        <button type="button" id="set-tab-google" data-settings-group="conexiones" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('google')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Google Calendar</button>
-                        <button type="button" id="set-tab-firebase" data-settings-group="conexiones" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('firebase')" style="display: none !important; font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Notificaciones</button>
+                        <button type="button" id="set-tab-whatsapp" data-settings-group="conexiones" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('whatsapp')">WhatsApp</button>
+                        <button type="button" id="set-tab-google" data-settings-group="conexiones" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('google')">Google Calendar</button>
+                        <button type="button" id="set-tab-firebase" data-settings-group="conexiones" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('firebase')" style="display: none !important;">Notificaciones</button>
 
                         <!-- Grupo Cuenta -->
-                        <button type="button" id="set-tab-suscripcion" data-settings-group="cuenta" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('suscripcion')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Suscripción</button>
-                        <button type="button" id="set-tab-password" data-settings-group="cuenta" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('password')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Contraseña</button>
-                        <button type="button" id="set-tab-backup" data-settings-group="cuenta" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('backup')" style="font-weight: 600; padding: 0.36rem 0.85rem; border-radius: 999px; font-size: 0.82rem; cursor: pointer;">Respaldo</button>
+                        <button type="button" id="set-tab-suscripcion" data-settings-group="cuenta" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('suscripcion')">Suscripción</button>
+                        <button type="button" id="set-tab-password" data-settings-group="cuenta" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('password')">Contraseña</button>
+                        <button type="button" id="set-tab-backup" data-settings-group="cuenta" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('backup')">Respaldo</button>
                     </div>
+
+                    <!-- Lista vertical de sub-opciones (solo móvil) -->
+                    <div id="settings-mobile-sublist" class="settings-mobile-sublist"></div>
 
                     <!-- Contenedor: Mi Suscripción & Plan -->
                     <div id="set-card-suscripcion" class="settings-tab-content hide">
@@ -5898,7 +5910,7 @@
                         <!-- Horarios de Atención -->
                         <div class="card">
                             <div class="card-header" style="display: flex; flex-direction: column; gap: 0.75rem;">
-                                <h3>Horarios de Atención (Disponibilidad PWA)</h3>
+                                <h3>Horarios de atención</h3>
                                 <div id="horarios-subtabs-bar" class="hide" style="display: flex; gap: 0.5rem; margin-top: 0.25rem;">
                                     <button type="button" id="subtab-btn-horario-personal" class="btn btn-sm btn-primary" onclick="switchHorariosSubtab('personal')" style="font-weight: 700;">👤 Horario Personal</button>
                                     <button type="button" id="subtab-btn-horario-equipo" class="btn btn-sm btn-secondary" onclick="switchHorariosSubtab('equipo')" style="font-weight: 700;">👥 Horario del Equipo</button>
@@ -6705,10 +6717,10 @@
                     <!-- Pacientes (Pre-entrevista, Consentimiento Informado y Nóminas Excel) Tab Content -->
                     <div id="set-card-preentrevista" class="settings-tab-content hide">
                         <!-- Sub-pestañas de Pacientes en Ajustes -->
-                        <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 1rem; padding-bottom: 0.6rem; border-bottom: 1.5px solid var(--border-color);">
-                            <button type="button" id="pac-set-btn-preentrevista" class="btn btn-sm btn-primary" onclick="switchPacientesSettingsSubTab('preentrevista')" style="font-weight: 700; border-radius: 8px; padding: 0.45rem 0.95rem; font-size: 0.84rem;">📝 Pre-entrevista</button>
-                            <button type="button" id="pac-set-btn-consentimientos" class="btn btn-sm btn-secondary" onclick="switchPacientesSettingsSubTab('consentimientos')" style="font-weight: 700; border-radius: 8px; padding: 0.45rem 0.95rem; font-size: 0.84rem;">📜 Consentimiento Informado</button>
-                            <button type="button" id="pac-set-btn-nominas" class="btn btn-sm btn-secondary" onclick="switchPacientesSettingsSubTab('nominas')" style="font-weight: 700; border-radius: 8px; padding: 0.45rem 0.95rem; font-size: 0.84rem;">📊 Nóminas (Excel)</button>
+                        <div class="pacientes-settings-subtabs">
+                            <button type="button" id="pac-set-btn-preentrevista" class="btn btn-sm btn-primary" onclick="switchPacientesSettingsSubTab('preentrevista')">📝 Pre-entrevista</button>
+                            <button type="button" id="pac-set-btn-consentimientos" class="btn btn-sm btn-secondary" onclick="switchPacientesSettingsSubTab('consentimientos')">📜 Consentimiento Informado</button>
+                            <button type="button" id="pac-set-btn-nominas" class="btn btn-sm btn-secondary" onclick="switchPacientesSettingsSubTab('nominas')">📊 Nóminas (Excel)</button>
                         </div>
 
                         <div id="pac-set-pane-preentrevista">

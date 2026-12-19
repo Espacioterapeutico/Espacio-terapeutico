@@ -2177,9 +2177,11 @@ function switchView(viewId, fromPopState = false) {
         loadPatientLinks();
         if (typeof switchSettingsTab === 'function') {
             const activeSetTab = document.querySelector('.settings-tab-content:not(.hide)');
-            if (!activeSetTab) {
-                switchSettingsTab('perfil');
-            }
+            const currentTabId = activeSetTab && activeSetTab.id ? activeSetTab.id.replace('set-card-', '') : 'perfil';
+            switchSettingsTab(currentTabId || 'perfil', { skipMobileNav: true });
+        }
+        if (typeof resetSettingsMobileToRoot === 'function' && window.innerWidth <= 768) {
+            resetSettingsMobileToRoot();
         }
     } else if (viewId === 'pizarra-visual') {
         loadPizarraPatients();
@@ -26598,7 +26600,7 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => { checkAndLaunchOnboardingWizard(); }, 1200);
 });
 
-function switchSettingsTab(tabName) {
+function switchSettingsTab(tabName, opts = {}) {
     const cleanRole = ((window.currentUser && (window.currentUser.role || window.currentUser.rol)) || sessionStorage.getItem('user_role') || sessionStorage.getItem('role') || '').toLowerCase();
     const cleanUser = ((window.currentUser && window.currentUser.username) || sessionStorage.getItem('username') || '').toLowerCase();
     const cleanId = parseInt((window.currentUser && window.currentUser.id) || sessionStorage.getItem('user_id') || 0);
@@ -26766,8 +26768,209 @@ function switchSettingsTab(tabName) {
             loadAdminTerms();
         }
     }
+
+    if (window.innerWidth <= 768 && !(opts && opts.skipMobileNav)) {
+        openSettingsMobileDetail(activeGroup, tabName, opts && opts.mobileDetailLabel);
+    }
 }
 window.switchSettingsTab = switchSettingsTab;
+
+const SETTINGS_GROUP_LABELS = {
+    perfil: 'Mi perfil',
+    horarios: 'Horarios',
+    pacientes: 'Pacientes',
+    conexiones: 'Conexiones',
+    equipo: 'Equipo',
+    cuenta: 'Cuenta',
+    soporte: 'Soporte'
+};
+
+const SETTINGS_TAB_LABELS = {
+    perfil: 'Perfil público',
+    apariencia: 'Apariencia',
+    horarios: 'Horarios de atención',
+    preentrevista: 'Formularios y nóminas',
+    enlaces: 'Enlaces',
+    terminos: 'Términos',
+    whatsapp: 'WhatsApp',
+    google: 'Google Calendar',
+    firebase: 'Notificaciones',
+    equipo: 'Equipo',
+    suscripcion: 'Suscripción',
+    password: 'Contraseña',
+    backup: 'Respaldo',
+    soporte: 'Soporte'
+};
+
+const _settingsMobileState = {
+    level: 'root',
+    group: null,
+    groupLabel: '',
+    detailLabel: ''
+};
+
+function _scrollSettingsTop() {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    const mainContentEl = document.querySelector('.main-content');
+    if (mainContentEl) mainContentEl.scrollTop = 0;
+}
+
+function getSettingsMobileGroupItems(group) {
+    const cleanRole = ((window.currentUser && (window.currentUser.role || window.currentUser.rol)) || sessionStorage.getItem('user_role') || sessionStorage.getItem('role') || '').toLowerCase();
+    const cleanUser = ((window.currentUser && window.currentUser.username) || sessionStorage.getItem('username') || '').toLowerCase();
+    const cleanId = parseInt((window.currentUser && window.currentUser.id) || sessionStorage.getItem('user_id') || 0);
+    const isSuperadmin = (cleanRole === 'superadmin') || (cleanUser === 'pamoraro') || (cleanId === 1);
+    const isDemoGoogle = (cleanUser === 'demo_google');
+
+    if (group === 'perfil') {
+        return [
+            { label: '🪪 Identificación', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Identificación' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('identificacion'); } },
+            { label: '👤 Conóceme', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Conóceme' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('conoceme'); } },
+            { label: '🌐 Servicios', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Servicios' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('servicios'); } },
+            { label: '❓ Preguntas Frecuentes & Blog', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Preguntas Frecuentes & Blog' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('faq'); } },
+            { label: '📲 Contacto', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Contacto' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('contacto'); } },
+            { label: '🎨 Apariencia', action: () => { switchSettingsTab('apariencia', { mobileDetailLabel: 'Apariencia' }); } }
+        ];
+    }
+
+    if (group === 'horarios') {
+        const items = [
+            { label: 'Asignar Horarios y Bloques', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Asignar Horarios y Bloques' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('dias'); } },
+            { label: '🗓️ Horarios por Periodo', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horarios por Periodo' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('periodos'); } },
+            { label: 'Bloqueo de Espacios', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Bloqueo de Espacios' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('bloqueos'); } },
+            { label: 'Configuración y Reglas de Agenda', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Configuración y Reglas' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('config'); } },
+            { label: 'Fuera de Jornada', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Fuera de Jornada' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('fuera_jornada'); } }
+        ];
+        const equipoBar = document.getElementById('horarios-subtabs-bar');
+        if (equipoBar && !equipoBar.classList.contains('hide')) {
+            items.push({ label: '👥 Horario del Equipo', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horario del Equipo' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('equipo'); } });
+        }
+        return items;
+    }
+
+    if (group === 'pacientes') {
+        return [
+            { label: '📝 Pre-entrevista', action: () => { switchSettingsTab('preentrevista', { mobileDetailLabel: 'Pre-entrevista' }); if (typeof switchPacientesSettingsSubTab === 'function') switchPacientesSettingsSubTab('preentrevista'); } },
+            { label: '📜 Consentimiento Informado', action: () => { switchSettingsTab('preentrevista', { mobileDetailLabel: 'Consentimiento Informado' }); if (typeof switchPacientesSettingsSubTab === 'function') switchPacientesSettingsSubTab('consentimientos'); } },
+            { label: '📊 Nóminas (Excel)', action: () => { switchSettingsTab('preentrevista', { mobileDetailLabel: 'Nóminas (Excel)' }); if (typeof switchPacientesSettingsSubTab === 'function') switchPacientesSettingsSubTab('nominas'); } },
+            { label: '🔗 Enlaces', action: () => { switchSettingsTab('enlaces', { mobileDetailLabel: 'Enlaces' }); } },
+            { label: '📄 Términos', action: () => { switchSettingsTab('terminos', { mobileDetailLabel: 'Términos' }); } }
+        ];
+    }
+
+    if (group === 'conexiones') {
+        const items = [
+            { label: 'WhatsApp', action: () => { switchSettingsTab('whatsapp', { mobileDetailLabel: 'WhatsApp' }); } },
+            { label: 'Google Calendar', action: () => { switchSettingsTab('google', { mobileDetailLabel: 'Google Calendar' }); } }
+        ];
+        if (isSuperadmin) {
+            items.push({ label: 'Notificaciones', action: () => { switchSettingsTab('firebase', { mobileDetailLabel: 'Notificaciones' }); } });
+        }
+        return items;
+    }
+
+    if (group === 'cuenta') {
+        const items = [];
+        if (!isDemoGoogle) {
+            items.push({ label: 'Suscripción', action: () => { switchSettingsTab('suscripcion', { mobileDetailLabel: 'Suscripción' }); } });
+        }
+        items.push({ label: 'Contraseña', action: () => { switchSettingsTab('password', { mobileDetailLabel: 'Contraseña' }); } });
+        items.push({ label: 'Respaldo', action: () => { switchSettingsTab('backup', { mobileDetailLabel: 'Respaldo' }); } });
+        return items;
+    }
+
+    return [];
+}
+
+function resetSettingsMobileToRoot() {
+    const view = document.getElementById('view-settings');
+    if (!view) return;
+    _settingsMobileState.level = 'root';
+    _settingsMobileState.group = null;
+    _settingsMobileState.groupLabel = '';
+    _settingsMobileState.detailLabel = '';
+    view.setAttribute('data-mobile-level', 'root');
+    _scrollSettingsTop();
+}
+window.resetSettingsMobileToRoot = resetSettingsMobileToRoot;
+
+function openSettingsMobileGroup(group) {
+    const view = document.getElementById('view-settings');
+    const sublist = document.getElementById('settings-mobile-sublist');
+    const backLabel = document.getElementById('settings-mobile-back-label');
+    const navTitle = document.getElementById('settings-mobile-nav-title');
+    if (!view || !sublist) return;
+
+    const items = getSettingsMobileGroupItems(group);
+    const groupLabel = SETTINGS_GROUP_LABELS[group] || group;
+
+    sublist.innerHTML = '';
+    items.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'settings-mobile-sub-item';
+        btn.textContent = item.label;
+        btn.addEventListener('click', item.action);
+        sublist.appendChild(btn);
+    });
+
+    _settingsMobileState.level = 'group';
+    _settingsMobileState.group = group;
+    _settingsMobileState.groupLabel = groupLabel;
+    _settingsMobileState.detailLabel = '';
+
+    if (backLabel) backLabel.textContent = 'Ajustes';
+    if (navTitle) navTitle.textContent = groupLabel;
+    view.setAttribute('data-mobile-level', 'group');
+    _scrollSettingsTop();
+}
+
+function openSettingsMobileDetail(group, tabName, customLabel) {
+    const view = document.getElementById('view-settings');
+    const backLabel = document.getElementById('settings-mobile-back-label');
+    const navTitle = document.getElementById('settings-mobile-nav-title');
+    if (!view) return;
+
+    const groupLabel = SETTINGS_GROUP_LABELS[group] || 'Ajustes';
+    const hasSublist = getSettingsMobileGroupItems(group).length > 0;
+    const detailLabel = customLabel || SETTINGS_TAB_LABELS[tabName] || groupLabel;
+
+    _settingsMobileState.level = 'detail';
+    _settingsMobileState.group = group;
+    _settingsMobileState.groupLabel = groupLabel;
+    _settingsMobileState.detailLabel = detailLabel;
+
+    if (backLabel) backLabel.textContent = hasSublist ? groupLabel : 'Ajustes';
+    if (navTitle) navTitle.textContent = detailLabel;
+    view.setAttribute('data-mobile-level', 'detail');
+    _scrollSettingsTop();
+}
+
+function onSettingsGroupClick(group, defaultTab) {
+    if (window.innerWidth <= 768) {
+        const items = getSettingsMobileGroupItems(group);
+        if (items.length > 0) {
+            openSettingsMobileGroup(group);
+            return;
+        }
+        switchSettingsTab(defaultTab, { mobileDetailLabel: SETTINGS_GROUP_LABELS[group] || defaultTab });
+        return;
+    }
+    switchSettingsTab(defaultTab);
+}
+window.onSettingsGroupClick = onSettingsGroupClick;
+
+function settingsMobileBack() {
+    if (_settingsMobileState.level === 'detail' && _settingsMobileState.group) {
+        const items = getSettingsMobileGroupItems(_settingsMobileState.group);
+        if (items.length > 0) {
+            openSettingsMobileGroup(_settingsMobileState.group);
+            return;
+        }
+    }
+    resetSettingsMobileToRoot();
+}
+window.settingsMobileBack = settingsMobileBack;
 
 // ==========================================
 // MÓDULO DE SUSCRIPCIÓN Y PAGOS DE LA PLATAFORMA
