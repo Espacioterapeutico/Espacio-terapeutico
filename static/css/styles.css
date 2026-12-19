@@ -4818,6 +4818,128 @@ body.is-patient .main-content {
         font-size: 0.78rem !important;
         padding: 0 0.65rem !important;
     }
+
+    /* =========================================================================
+       MODAL DE HERRAMIENTAS / RECURSOS TERAPÉUTICOS EN MÓVIL (FULL-SCREEN CLEAN)
+       ========================================================================= */
+    #modal-recurso-pizarra {
+        padding: 0 !important;
+        align-items: stretch !important;
+        justify-content: stretch !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-box {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 100dvh !important;
+        max-height: 100dvh !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        border: none !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-header {
+        padding: 0.65rem 0.85rem 0.55rem !important;
+        gap: 0.5rem !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-title-wrap {
+        width: 100% !important;
+        align-items: flex-start !important;
+        gap: 0.55rem !important;
+    }
+
+    #modal-recurso-pizarra #pizarra-rec-icon {
+        font-size: 1.35rem !important;
+        margin-top: 2px !important;
+    }
+
+    #modal-recurso-pizarra #pizarra-rec-title {
+        font-size: 0.98rem !important;
+        max-width: 100% !important;
+        white-space: normal !important;
+        line-height: 1.25 !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-title-row {
+        gap: 0.35rem !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-meta-row {
+        margin-top: 0.3rem !important;
+        gap: 0.35rem !important;
+    }
+
+    #modal-recurso-pizarra .recurso-hide-mobile {
+        display: none !important;
+    }
+
+    #modal-recurso-pizarra .recurso-mobile-close-btn {
+        display: inline-flex !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-actions {
+        width: 100% !important;
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 2px !important;
+        gap: 0.35rem !important;
+        scrollbar-width: none;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-actions::-webkit-scrollbar {
+        display: none;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-actions > button {
+        flex: 0 0 auto !important;
+        font-size: 0.74rem !important;
+        padding: 0.38rem 0.65rem !important;
+        height: 32px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+    }
+
+    #modal-recurso-pizarra #recurso-pizarra-scroll-body {
+        padding: 0.75rem !important;
+    }
+
+    #modal-recurso-pizarra #recurso-pizarra-dynamic-content,
+    #modal-recurso-pizarra #recurso-pizarra-dynamic-content * {
+        box-sizing: border-box;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-footer {
+        padding: 0.6rem 0.85rem !important;
+        gap: 0.5rem !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-autosave-hint {
+        display: none !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-footer-btns {
+        width: 100% !important;
+        display: flex !important;
+        gap: 0.5rem !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-footer-btns > button:first-child {
+        flex: 0 0 auto !important;
+        height: 40px !important;
+        padding: 0 1rem !important;
+    }
+
+    #modal-recurso-pizarra .recurso-modal-footer-btns > button:last-child {
+        flex: 1 1 auto !important;
+        height: 40px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
 }
 
 

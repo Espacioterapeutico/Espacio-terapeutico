@@ -13632,14 +13632,14 @@
 
     <!-- 2. MODAL PIZARRA INTERACTIVA COLABORATIVA (FULLSCREEN RESPONSIVO) -->
     <div id="modal-recurso-pizarra" class="modal hide" role="dialog" onclick="if(event.target === this) closeRecursoPizarra()" style="z-index: 3800; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(5px);">
-        <div class="modal-content" style="max-width: 1100px; width: 95%; max-height: 94vh; overflow: hidden; border-radius: 20px; padding: 0; background: #ffffff; box-shadow: 0 25px 60px rgba(0,0,0,0.3); border: 1.5px solid #cbd5e1; display: flex; flex-direction: column; margin: 1.5rem auto;">
+        <div class="modal-content recurso-modal-box" style="max-width: 1100px; width: 95%; max-height: 94vh; overflow: hidden; border-radius: 20px; padding: 0; background: #ffffff; box-shadow: 0 25px 60px rgba(0,0,0,0.3); border: 1.5px solid #cbd5e1; display: flex; flex-direction: column; margin: 1.5rem auto;">
             
             <!-- ENCABEZADO DE LA PIZARRA -->
-            <div style="padding: 1rem 1.35rem; background: #fdfafc; border-bottom: 1.5px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.65rem;">
-                <div style="display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex: 1;">
-                    <span id="pizarra-rec-icon" style="font-size: 1.6rem; line-height: 1;">⚖️</span>
-                    <div style="min-width: 0;">
-                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+            <div class="recurso-modal-header" style="padding: 1rem 1.35rem; background: #fdfafc; border-bottom: 1.5px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.65rem;">
+                <div class="recurso-modal-title-wrap" style="display: flex; align-items: center; gap: 0.75rem; min-width: 0; flex: 1;">
+                    <span id="pizarra-rec-icon" style="font-size: 1.6rem; line-height: 1; flex-shrink: 0;">⚖️</span>
+                    <div style="min-width: 0; flex: 1;">
+                        <div class="recurso-modal-title-row" style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
                             <h3 id="pizarra-rec-title" style="margin: 0; font-size: 1.15rem; font-weight: 800; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 450px;">
                                 Pros y Contras
                             </h3>
@@ -13647,34 +13647,35 @@
                                 Consultante: ...
                             </span>
                         </div>
-                        <div style="display: flex; align-items: center; gap: 0.75rem; margin-top: 3px; font-size: 0.76rem; color: #64748b; flex-wrap: wrap;">
+                        <div class="recurso-modal-meta-row" style="display: flex; align-items: center; gap: 0.75rem; margin-top: 3px; font-size: 0.76rem; color: #64748b; flex-wrap: wrap;">
                             <span id="pizarra-save-status-badge" style="font-weight: 700; color: #16a34a; background: #dcfce7; padding: 0.15rem 0.5rem; border-radius: 10px; display: inline-flex; align-items: center; gap: 3px;">
                                 ✓ Sincronizado
                             </span>
-                            <span id="pizarra-last-edited-text">Última edición: Hoy</span>
-                            <span style="color: #9333ea; font-weight: 600;">• Modo colaborativo activo</span>
+                            <span id="pizarra-last-edited-text" class="recurso-hide-mobile">Última edición: Hoy</span>
+                            <span class="recurso-hide-mobile" style="color: #9333ea; font-weight: 600;">• Modo colaborativo activo</span>
                         </div>
                     </div>
+                    <button type="button" class="recurso-mobile-close-btn" onclick="closeRecursoPizarra()" aria-label="Cerrar" style="display: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; background: #e2e8f0; color: #334155; border: none; font-weight: 800; font-size: 0.95rem; cursor: pointer; flex-shrink: 0;">✕</button>
                 </div>
 
                 <!-- ACCIONES RÁPIDAS DEL ENCABEZADO -->
-                <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="exportRecursoWord()" title="Descargar documento Word (.docx) editable" style="font-weight: 600; font-size: 0.78rem; padding: 0.35rem 0.7rem; border-radius: 6px; background: white; border: 1.5px solid #cbd5e1; display: inline-flex; align-items: center; gap: 4px;">
+                <div class="recurso-modal-actions" style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="exportRecursoWord()" title="Descargar documento Word (.docx) editable" style="font-weight: 600; font-size: 0.78rem; padding: 0.35rem 0.7rem; border-radius: 6px; background: white; border: 1.5px solid #cbd5e1; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
                         📥 Descargar Word
                     </button>
-                    <button type="button" id="btn-copy-pizarra-link" class="btn btn-sm" onclick="copyRecursoDirectLink()" title="Copiar enlace interactivo de la pizarra al portapapeles" style="font-weight: 700; font-size: 0.78rem; padding: 0.35rem 0.75rem; border-radius: 6px; background: #eff6ff; color: #1d4ed8; border: 1.5px solid #bfdbfe; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;">
+                    <button type="button" id="btn-copy-pizarra-link" class="btn btn-sm" onclick="copyRecursoDirectLink()" title="Copiar enlace interactivo de la pizarra al portapapeles" style="font-weight: 700; font-size: 0.78rem; padding: 0.35rem 0.75rem; border-radius: 6px; background: #eff6ff; color: #1d4ed8; border: 1.5px solid #bfdbfe; display: inline-flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap;">
                         📋 Copiar Link
                     </button>
-                    <button type="button" id="btn-pizarra-share-wa" class="btn btn-sm" onclick="shareRecursoWhatsApp()" title="Enviar enlace o mensaje por WhatsApp" style="font-weight: 600; font-size: 0.78rem; padding: 0.35rem 0.7rem; border-radius: 6px; background: #dcfce7; color: #15803d; border: 1px solid #86efac; display: inline-flex; align-items: center; gap: 4px;">
+                    <button type="button" id="btn-pizarra-share-wa" class="btn btn-sm" onclick="shareRecursoWhatsApp()" title="Enviar enlace o mensaje por WhatsApp" style="font-weight: 600; font-size: 0.78rem; padding: 0.35rem 0.7rem; border-radius: 6px; background: #dcfce7; color: #15803d; border: 1px solid #86efac; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
                         📲 WhatsApp
                     </button>
-                    <button type="button" id="btn-save-recurso-version" class="btn btn-sm" onclick="saveCurrentRecursoVersion()" title="Guardar esta versión en el historial" style="font-weight: 700; font-size: 0.78rem; padding: 0.35rem 0.85rem; border-radius: 6px; background: #702e5e; color: #ffffff; border: none; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; box-shadow: 0 2px 6px rgba(112,46,94,0.25);">
+                    <button type="button" id="btn-save-recurso-version" class="btn btn-sm" onclick="saveCurrentRecursoVersion()" title="Guardar esta versión en el historial" style="font-weight: 700; font-size: 0.78rem; padding: 0.35rem 0.85rem; border-radius: 6px; background: #702e5e; color: #ffffff; border: none; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; box-shadow: 0 2px 6px rgba(112,46,94,0.25); white-space: nowrap;">
                         💾 Guardar Versión
                     </button>
-                    <button type="button" class="btn btn-sm btn-secondary" onclick="openRecursoHistorialModal()" title="Ver historial de ediciones" style="font-weight: 600; font-size: 0.78rem; padding: 0.35rem 0.7rem; border-radius: 6px; background: white; border: 1.5px solid #cbd5e1;">
+                    <button type="button" class="btn btn-sm btn-secondary" onclick="openRecursoHistorialModal()" title="Ver historial de ediciones" style="font-weight: 600; font-size: 0.78rem; padding: 0.35rem 0.7rem; border-radius: 6px; background: white; border: 1.5px solid #cbd5e1; white-space: nowrap;">
                         🕒 Historial
                     </button>
-                    <button type="button" class="btn btn-sm" onclick="closeRecursoPizarra()" style="font-size: 0.85rem; background: #e2e8f0; color: #334155; border: none; padding: 0.35rem 0.65rem; border-radius: 6px; cursor: pointer; font-weight: 700;">
+                    <button type="button" class="btn btn-sm recurso-hide-mobile" onclick="closeRecursoPizarra()" style="font-size: 0.85rem; background: #e2e8f0; color: #334155; border: none; padding: 0.35rem 0.65rem; border-radius: 6px; cursor: pointer; font-weight: 700; white-space: nowrap;">
                         ✕ Cerrar
                     </button>
                 </div>
@@ -13689,12 +13690,12 @@
             </div>
 
             <!-- PIE DE LA PIZARRA (ESTADO DE GUARDADO Y BOTONES) -->
-            <div style="padding: 0.75rem 1.35rem; background: #ffffff; border-top: 1.5px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
-                <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: #64748b;">
-                    <span style="display: inline-block; width: 8px; height: 8px; background: #22c55e; border-radius: 50%;"></span>
+            <div class="recurso-modal-footer" style="padding: 0.75rem 1.35rem; background: #ffffff; border-top: 1.5px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                <div class="recurso-modal-autosave-hint" style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: #64748b;">
+                    <span style="display: inline-block; width: 8px; height: 8px; background: #22c55e; border-radius: 50%; flex-shrink: 0;"></span>
                     <span>Autoguardado inteligente activado (los cambios se respaldan automáticamente al escribir).</span>
                 </div>
-                <div style="display: flex; gap: 0.5rem; align-items: center;">
+                <div class="recurso-modal-footer-btns" style="display: flex; gap: 0.5rem; align-items: center;">
                     <button type="button" class="btn btn-sm btn-secondary" onclick="closeRecursoPizarra()" style="font-weight: 600; padding: 0.4rem 0.9rem; border-radius: 6px;">
                         Salir
                     </button>
