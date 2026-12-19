@@ -231,6 +231,8 @@ def login():
                 'username': username,
                 'nombres': u_dict.get('nombres') or '',
                 'apellidos': u_dict.get('apellidos') or '',
+                'prefijo_profesional': u_dict.get('prefijo_profesional') or 'Psic.',
+                'especialidad_profesional': u_dict.get('especialidad_profesional') or 'Psicología',
                 'role': user['role'],
                 'activo': user['activo'],
                 'aviso_pago': u_dict.get('aviso_pago', 0),
@@ -309,6 +311,8 @@ def check_session():
             'username': session.get('username'),
             'nombres': r_dict.get('nombres') or '',
             'apellidos': r_dict.get('apellidos') or '',
+            'prefijo_profesional': r_dict.get('prefijo_profesional') or 'Psic.',
+            'especialidad_profesional': r_dict.get('especialidad_profesional') or 'Psicología',
             'role': r_dict.get('role', 'psicologo'),
             'activo': r_dict.get('activo', 1),
             'aviso_pago': r_dict.get('aviso_pago', 0),
@@ -825,6 +829,16 @@ def admin_profile_public():
                     cursor.execute(f"ALTER TABLE usuarios ADD COLUMN {col_to_check} INTEGER DEFAULT 0")
                 except Exception:
                     pass
+        if 'especialidad_profesional' not in existing_cols:
+            try:
+                cursor.execute("ALTER TABLE usuarios ADD COLUMN especialidad_profesional TEXT DEFAULT 'Psicología'")
+            except Exception:
+                pass
+        if 'prefijo_profesional' not in existing_cols:
+            try:
+                cursor.execute("ALTER TABLE usuarios ADD COLUMN prefijo_profesional TEXT DEFAULT 'Psic.'")
+            except Exception:
+                pass
         db.commit()
     except Exception:
         pass
@@ -833,7 +847,8 @@ def admin_profile_public():
     if request.method == 'GET':
         cursor.execute("""
             SELECT id, nombres, apellidos, username, slug, estudios, foto_titulo,
-                   nomenclatura, descripcion_biografia, modalidades_json, whatsapp_publico, email_publico, redes_sociales_json,
+                   nomenclatura, especialidad_profesional, prefijo_profesional,
+                   descripcion_biografia, modalidades_json, whatsapp_publico, email_publico, redes_sociales_json,
                    especialidades, poblaciones_json, pais_ubicacion, paleta_colores, blog_json, faq_json, foto_forma
             FROM usuarios WHERE id = ?
         """, (user_id,))
@@ -894,6 +909,10 @@ def admin_profile_public():
         clean_slug = slug.replace('psic.', '') if slug.startswith('psic.') else slug
 
         return jsonify({
+            'nombres': u['nombres'] or '',
+            'apellidos': u['apellidos'] or '',
+            'especialidad_profesional': u['especialidad_profesional'] or 'Psicología',
+            'prefijo_profesional': u['prefijo_profesional'] or 'Psic.',
             'slug': slug,
             'clean_slug': clean_slug,
             'full_profile_url': f"/psic.{clean_slug}",
@@ -918,6 +937,10 @@ def admin_profile_public():
         })
     else:
         data = request.json or {}
+        nombres_in = (data.get('nombres') or '').strip()
+        apellidos_in = (data.get('apellidos') or '').strip()
+        especialidad_prof = (data.get('especialidad_profesional') or '').strip() or 'Psicología'
+        prefijo_prof = (data.get('prefijo_profesional') or '').strip() or 'Psic.'
         nomenclatura = data.get('nomenclatura', '').strip()
         descripcion = data.get('descripcion_biografia', '').strip()
         especialidades = data.get('especialidades', '').strip()
@@ -955,6 +978,10 @@ def admin_profile_public():
         try:
             cursor.execute("""
                 UPDATE usuarios SET 
+                    nombres = CASE WHEN ? != '' THEN ? ELSE nombres END,
+                    apellidos = CASE WHEN ? != '' THEN ? ELSE apellidos END,
+                    especialidad_profesional = ?,
+                    prefijo_profesional = ?,
                     nomenclatura = ?,
                     descripcion_biografia = ?,
                     especialidades = ?,
@@ -971,9 +998,9 @@ def admin_profile_public():
                     slug = CASE WHEN ? IS NOT NULL AND ? != '' THEN ? ELSE slug END,
                     foto_titulo = CASE WHEN ? != '' THEN ? ELSE foto_titulo END
                 WHERE id = ?
-            """, (nomenclatura, descripcion, especialidades, pais_ubicacion, json.dumps(poblaciones), json.dumps(mods_data), whatsapp, email, json.dumps(redes), paleta_colores, foto_forma, json.dumps(blog_posts), json.dumps(faqs), new_slug_to_save, new_slug_to_save, new_slug_to_save, foto, foto, user_id))
+            """, (nombres_in, nombres_in, apellidos_in, apellidos_in, especialidad_prof, prefijo_prof, nomenclatura, descripcion, especialidades, pais_ubicacion, json.dumps(poblaciones), json.dumps(mods_data), whatsapp, email, json.dumps(redes), paleta_colores, foto_forma, json.dumps(blog_posts), json.dumps(faqs), new_slug_to_save, new_slug_to_save, new_slug_to_save, foto, foto, user_id))
             db.commit()
-            return jsonify({'success': 'Perfil público actualizado con éxito.', 'slug': new_slug_to_save})
+            return jsonify({'success': 'Perfil público actualizado con éxito.', 'slug': new_slug_to_save, 'prefijo_profesional': prefijo_prof, 'especialidad_profesional': especialidad_prof})
         except Exception as e:
             return jsonify({'error': f'Error al actualizar perfil: {str(e)}'}), 500
 
@@ -3052,7 +3079,9 @@ def ensure_usuarios_columns(db):
             'email_publico': 'TEXT',
             'paleta_colores': 'TEXT',
             'blog_json': 'TEXT',
-            'faq_json': 'TEXT'
+            'faq_json': 'TEXT',
+            'especialidad_profesional': "TEXT DEFAULT 'Psicología'",
+            'prefijo_profesional': "TEXT DEFAULT 'Psic.'"
         }
         for col_name, col_type in needed_columns.items():
             if col_name not in columns:
@@ -3076,7 +3105,8 @@ def get_public_landing_content():
     # 2. Directorio de psicólogos activos (excluye cuenta de sistema 'admin')
     cursor.execute("""
         SELECT id, nombres, apellidos, username, slug, estudios, foto_titulo, foto_documento,
-               nomenclatura, descripcion_biografia, modalidades_json, whatsapp_publico, email_publico, redes_sociales_json
+               nomenclatura, especialidad_profesional, prefijo_profesional,
+               descripcion_biografia, modalidades_json, whatsapp_publico, email_publico, redes_sociales_json
         FROM usuarios 
         WHERE (COALESCE(activo, 1) = 1) 
           AND (COALESCE(mostrar_en_directorio, 1) = 1) 
@@ -3091,11 +3121,14 @@ def get_public_landing_content():
         slug = generate_default_slug_for_user(t)
         modalidades = json.loads(t['modalidades_json']) if t['modalidades_json'] else ["Online", "Presencial"]
         redes = json.loads(t['redes_sociales_json']) if t['redes_sociales_json'] else {}
+        _pref = (t['prefijo_profesional'] or 'Psic.').strip()
         therapists.append({
             'id': t['id'],
-            'nombres': t['nombres'] or 'Psicólogo',
+            'nombres': t['nombres'] or 'Especialista',
             'apellidos': t['apellidos'] or '',
-            'nombre_completo': f"Psic. {t['nombres'] or ''} {t['apellidos'] or ''}".strip(),
+            'prefijo_profesional': _pref,
+            'especialidad_profesional': t['especialidad_profesional'] or 'Psicología',
+            'nombre_completo': f"{_pref} {t['nombres'] or ''} {t['apellidos'] or ''}".strip(),
             'slug': slug,
             'nomenclatura': t['nomenclatura'] or t['estudios'] or 'Psicólogo Clínico',
             'descripcion': t['descripcion_biografia'] or '',
@@ -3188,11 +3221,14 @@ def serialize_public_therapist_dict(psych):
     except Exception:
         pass
     
+    _pref_pub = (psych.get('prefijo_profesional') or 'Psic.').strip()
     return {
         'id': psych.get('id'),
         'nombres': psych.get('nombres') or '',
         'apellidos': psych.get('apellidos') or '',
-        'nombre_completo': f"Psic. {psych.get('nombres') or ''} {psych.get('apellidos') or ''}".strip(),
+        'prefijo_profesional': _pref_pub,
+        'especialidad_profesional': psych.get('especialidad_profesional') or 'Psicología',
+        'nombre_completo': f"{_pref_pub} {psych.get('nombres') or ''} {psych.get('apellidos') or ''}".strip(),
         'slug': clean_slug,
         'nomenclatura': psych.get('nomenclatura') or psych.get('estudios') or 'Psicólogo Clínico',
         'descripcion_biografia': psych.get('descripcion_biografia') or '',

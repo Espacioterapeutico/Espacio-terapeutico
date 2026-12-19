@@ -1058,6 +1058,10 @@ def init_db():
             cursor.execute("ALTER TABLE usuarios ADD COLUMN terminos_condiciones TEXT")
         if 'nomenclatura' not in cols_usr:
             cursor.execute("ALTER TABLE usuarios ADD COLUMN nomenclatura TEXT DEFAULT 'Psicólogo Clínico'")
+        if 'especialidad_profesional' not in cols_usr:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN especialidad_profesional TEXT DEFAULT 'Psicología'")
+        if 'prefijo_profesional' not in cols_usr:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN prefijo_profesional TEXT DEFAULT 'Psic.'")
         if 'descripcion_biografia' not in cols_usr:
             cursor.execute("ALTER TABLE usuarios ADD COLUMN descripcion_biografia TEXT DEFAULT ''")
         if 'modalidades_json' not in cols_usr:
@@ -4621,7 +4625,8 @@ def index(slug=None):
         try:
             psych = get_psychologist_by_id_or_slug(cursor, identifier)
             if psych:
-                nom_comp = f"Psic. {psych.get('nombres') or ''} {psych.get('apellidos') or ''}".strip()
+                _pref = (psych.get('prefijo_profesional') or 'Psic.').strip()
+                nom_comp = f"{_pref} {psych.get('nombres') or ''} {psych.get('apellidos') or ''}".strip()
                 if active_profile_subtab == 'servicios':
                     og_title = f"Servicios y Enfoque Clínico | {nom_comp}"
                     og_description = f"Descubre los servicios de psicoterapia online y presencial ofrecidos por {nom_comp}."

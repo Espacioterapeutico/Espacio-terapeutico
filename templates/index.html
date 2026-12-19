@@ -2752,6 +2752,13 @@
                     </div>
                 </a>
 
+                <button type="button" id="header-edit-profile-btn" onclick="openQuickProfileSettings()" title="Editar Mi Perfil y Especialidad" aria-label="Editar Mi Perfil" style="background: none; border: none; cursor: pointer; color: var(--text-muted); padding: 0.45rem; margin-right: 0.15rem; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; transition: background 0.15s, color 0.15s;" onmouseover="this.style.background='rgba(112,46,94,0.08)';this.style.color='var(--primary-color)';" onmouseout="this.style.background='none';this.style.color='var(--text-muted)';">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 21px; height: 21px;">
+                        <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                        <circle cx="12" cy="7" r="4"></circle>
+                    </svg>
+                </button>
+
                 <div class="notifications-container" style="position: relative; margin-right: 0.5rem;">
                     <button class="notifications-bell-btn" onclick="toggleNotificationsDropdown()" style="background: none; border: none; cursor: pointer; color: var(--text-muted); position: relative; padding: 0.5rem; display: flex; align-items: center; justify-content: center; transition: color 0.2s;">
                         <svg class="bell-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 22px; height: 22px;">
@@ -4824,15 +4831,59 @@
                                         </div>
                                     </div>
 
-                                    <div class="form-group">
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem;">
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label for="prof-nombres" style="font-weight: 700;">👤 Nombre(s)</label>
+                                            <input type="text" id="prof-nombres" class="form-control" placeholder="Tu nombre">
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label for="prof-apellidos" style="font-weight: 700;">Apellido(s)</label>
+                                            <input type="text" id="prof-apellidos" class="form-control" placeholder="Tu apellido">
+                                        </div>
+                                    </div>
+
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.85rem; margin-top: 0.75rem;">
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label for="prof-especialidad-prof" style="font-weight: 700;">🩺 Especialidad / Área Profesional *</label>
+                                            <select id="prof-especialidad-prof" class="form-control" onchange="onProfEspecialidadChange(this.value)">
+                                                <option value="Psicología">Psicología</option>
+                                                <option value="Psiquiatría">Medicina / Psiquiatría</option>
+                                                <option value="Psicopedagogía">Psicopedagogía</option>
+                                                <option value="Educación Especial">Docente en Educación Especial</option>
+                                                <option value="Terapia Ocupacional">Terapia Ocupacional</option>
+                                                <option value="Fonoaudiología / Terapia de Lenguaje">Fonoaudiología / Terapia de Lenguaje</option>
+                                                <option value="Neuropsicología">Neuropsicología</option>
+                                                <option value="Musicoterapia">Musicoterapia</option>
+                                                <option value="Arteterapia">Arteterapia</option>
+                                                <option value="Terapia Familiar y de Pareja">Terapia Familiar y de Pareja</option>
+                                                <option value="Otra">Otra especialidad en salud / terapia</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group" style="margin-bottom: 0;">
+                                            <label for="prof-prefijo" style="font-weight: 700;">Prefijo Profesional (ej. Psic., Dr., Lic., T.O.)</label>
+                                            <input type="text" id="prof-prefijo" class="form-control" placeholder="Ej: Psic., Dr., Dra., Psicoped., T.O., Lic.">
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group" style="margin-top: 0.75rem;">
                                         <label for="prof-nomenclatura" style="font-weight: 700;">Título / Nomenclatura Profesional *</label>
-                                        <input type="text" id="prof-nomenclatura" class="form-control" placeholder="Ej: Psicólogo Clínico - Especialista en Ansiedad y Parejas">
+                                        <input type="text" id="prof-nomenclatura" class="form-control" placeholder="Ej: Licenciado en Psicología · Especialista en Ansiedad y Parejas">
                                     </div>
 
                                     <div class="form-group">
                                         <label for="prof-pais" style="font-weight: 700;">📍 País / Ubicación Principal</label>
                                         <input type="text" id="prof-pais" class="form-control" placeholder="Ej: Venezuela 🇻🇪, Argentina 🇦🇷, España 🇪🇸, Chile 🇨🇱, México 🇲🇽">
                                         <small style="color: #64748b; font-size: 0.82rem;">Indica tu país de residencia o sede de consulta.</small>
+                                    </div>
+
+                                    <div style="display: flex; flex-wrap: wrap; gap: 0.65rem; align-items: center; justify-content: space-between; background: #faf5ff; border: 1.5px solid #e9d5ff; border-radius: 12px; padding: 0.75rem 1rem; margin-bottom: 0.35rem;">
+                                        <div style="font-size: 0.83rem; color: #581c87; font-weight: 600;">
+                                            ⏰ ¿Deseas ajustar tus <strong>horarios de atención</strong> o <strong>población que atiendes</strong>?
+                                        </div>
+                                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                            <button type="button" class="btn btn-secondary btn-sm" onclick="switchProfileEditorSubtab('conoceme')" style="font-size: 0.78rem; font-weight: 700; border-radius: 8px;">👥 Población que atiendo</button>
+                                            <button type="button" class="btn btn-primary btn-sm" onclick="switchSettingsTab('horarios')" style="font-size: 0.78rem; font-weight: 700; border-radius: 8px;">⏰ Mis Horarios</button>
+                                        </div>
                                     </div>
 
                                     <!-- PALETA DE COLORES DEL PERFIL PÚBLICO -->

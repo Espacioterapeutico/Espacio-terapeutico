@@ -3850,7 +3850,10 @@ function showAppLayout(username, role, activo, bloqueos, userId, avisoPago, prim
     const isPureSuperadmin = (cleanRole === 'superadmin') && (cleanUser !== 'pamoraro') && (cleanId !== 1);
     const isSuperadminUser = isPureSuperadmin || (cleanUser === 'pamoraro') || (cleanId === 1);
 
-    const formattedTitle = fullPersonName.toLowerCase().startsWith('psic') ? fullPersonName : `Psic. ${fullPersonName}`;
+    const savedPrefijo = (sessionStorage.getItem('prefijo_profesional') || localStorage.getItem('prefijo_profesional') || 'Psic.').trim() || 'Psic.';
+    const lowerName = fullPersonName.toLowerCase();
+    const hasPrefix = lowerName.startsWith('psic') || lowerName.startsWith('dr.') || lowerName.startsWith('dra.') || lowerName.startsWith('lic.') || lowerName.startsWith('t.o.') || lowerName.startsWith('doc.') || lowerName.startsWith(savedPrefijo.toLowerCase());
+    const formattedTitle = hasPrefix ? fullPersonName : `${savedPrefijo} ${fullPersonName}`;
     if (nameEl) nameEl.textContent = isPureSuperadmin ? fullPersonName : (isSuperadminUser ? `Admin: ${formattedTitle}` : formattedTitle);
     if (roleEl) roleEl.textContent = isSuperadminUser ? `Superadministrador` : `Terapeuta`;
 
@@ -32442,10 +32445,81 @@ function openPublicBlogPostModal(idx) {
 }
 window.openPublicBlogPostModal = openPublicBlogPostModal;
 
+function openQuickProfileSettings() {
+    if (typeof navigateTo === 'function') {
+        navigateTo('settings');
+    } else {
+        const navBtn = document.querySelector('[data-view="settings"]');
+        if (navBtn) navBtn.click();
+    }
+    setTimeout(() => {
+        if (typeof switchSettingsTab === 'function') switchSettingsTab('perfil');
+        if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('identificacion');
+        if (typeof loadPublicProfileSettings === 'function') loadPublicProfileSettings();
+    }, 60);
+}
+window.openQuickProfileSettings = openQuickProfileSettings;
+
+const PROF_ESPECIALIDAD_DEFAULTS = {
+    'Psicología': { prefijo: 'Psic.', titulo: 'Licenciado/a en Psicología' },
+    'Psiquiatría': { prefijo: 'Dr.', titulo: 'Médico Psiquiatra' },
+    'Psicopedagogía': { prefijo: 'Psicoped.', titulo: 'Psicopedagogo/a' },
+    'Educación Especial': { prefijo: 'Doc.', titulo: 'Docente en Educación Especial' },
+    'Terapia Ocupacional': { prefijo: 'T.O.', titulo: 'Terapeuta Ocupacional' },
+    'Fonoaudiología / Terapia de Lenguaje': { prefijo: 'Lic.', titulo: 'Fonoaudiólogo/a · Terapeuta de Lenguaje' },
+    'Neuropsicología': { prefijo: 'Neuropsic.', titulo: 'Neuropsicólogo/a' },
+    'Musicoterapia': { prefijo: 'M.T.', titulo: 'Musicoterapeuta' },
+    'Arteterapia': { prefijo: 'Lic.', titulo: 'Arteterapeuta' },
+    'Terapia Familiar y de Pareja': { prefijo: 'Lic.', titulo: 'Terapeuta Familiar y de Pareja' },
+    'Otra': { prefijo: 'Lic.', titulo: 'Especialista en Salud y Bienestar' }
+};
+
+function onProfEspecialidadChange(val) {
+    const def = PROF_ESPECIALIDAD_DEFAULTS[val] || PROF_ESPECIALIDAD_DEFAULTS['Otra'];
+    const prefEl = document.getElementById('prof-prefijo');
+    const nomEl = document.getElementById('prof-nomenclatura');
+    if (prefEl) prefEl.value = def.prefijo;
+    if (nomEl) {
+        const cur = (nomEl.value || '').trim();
+        const isGeneric = !cur || cur === 'Psicólogo Clínico' || Object.values(PROF_ESPECIALIDAD_DEFAULTS).some(d => d.titulo === cur);
+        if (isGeneric) nomEl.value = def.titulo;
+    }
+}
+window.onProfEspecialidadChange = onProfEspecialidadChange;
+
+function refreshHeaderProfessionalName(nombres, apellidos, prefijo) {
+    const nameEl = document.getElementById('header-user-name') || document.querySelector('.user-name');
+    const avatarEl = document.getElementById('header-user-avatar') || document.querySelector('.user-avatar');
+    const fullPersonName = `${nombres || ''} ${apellidos || ''}`.trim();
+    const pref = (prefijo || 'Psic.').trim() || 'Psic.';
+    if (pref) {
+        sessionStorage.setItem('prefijo_profesional', pref);
+        try { localStorage.setItem('prefijo_profesional', pref); } catch(e) {}
+    }
+    if (!fullPersonName) return;
+    if (avatarEl && typeof getInitials === 'function') {
+        avatarEl.textContent = getInitials(nombres, apellidos, '');
+    }
+    if (nameEl) {
+        const curTxt = nameEl.textContent || '';
+        const isAdminPrefix = curTxt.startsWith('Admin:');
+        const lower = fullPersonName.toLowerCase();
+        const formatted = lower.startsWith(pref.toLowerCase()) ? fullPersonName : `${pref} ${fullPersonName}`;
+        nameEl.textContent = isAdminPrefix ? `Admin: ${formatted}` : formatted;
+    }
+}
+
 function populateProfileUI(data) {
     if (!data) return;
     if (data.foto && document.getElementById('set-perfil-preview-img')) {
         document.getElementById('set-perfil-preview-img').src = data.foto;
+    }
+    if (document.getElementById('prof-nombres')) document.getElementById('prof-nombres').value = data.nombres || '';
+    if (document.getElementById('prof-apellidos')) document.getElementById('prof-apellidos').value = data.apellidos || '';
+    if (document.getElementById('prof-especialidad-prof')) document.getElementById('prof-especialidad-prof').value = data.especialidad_profesional || 'Psicología';
+    if (document.getElementById('prof-prefijo')) document.getElementById('prof-prefijo').value = data.prefijo_profesional || 'Psic.';
+    if (data.nombres || data.prefijo_profesional) {
+        refreshHeaderProfessionalName(data.nombres, data.apellidos, data.prefijo_profesional);
     }
     if (document.getElementById('prof-nomenclatura')) document.getElementById('prof-nomenclatura').value = data.nomenclatura || '';
     if (document.getElementById('prof-biografia')) document.getElementById('prof-biografia').value = data.descripcion_biografia || '';
@@ -32622,6 +32696,10 @@ async function savePublicProfileSettings() {
         .filter(f => f.pregunta && f.respuesta);
 
     const payload = {
+        nombres: document.getElementById('prof-nombres')?.value.trim() || '',
+        apellidos: document.getElementById('prof-apellidos')?.value.trim() || '',
+        especialidad_profesional: document.getElementById('prof-especialidad-prof')?.value || 'Psicología',
+        prefijo_profesional: document.getElementById('prof-prefijo')?.value.trim() || 'Psic.',
         foto: fotoSrc,
         foto_forma: fotoForma,
         nomenclatura: document.getElementById('prof-nomenclatura').value.trim(),
