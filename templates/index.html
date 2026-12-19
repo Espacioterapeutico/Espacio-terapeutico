@@ -3834,6 +3834,11 @@
                             <span id="fin-prepagadas-badge" class="badge" style="background:#10b981; font-size: 0.72rem; padding: 0.15rem 0.45rem; color: white; border-radius: 10px; font-weight: bold; margin-left: 0.35rem;">0</span>
                         </button>
 
+                        <!-- Fila 4: Métodos de Pago (ancho completo limpio) -->
+                        <button type="button" id="fin-tab-metodos" class="btn btn-sm btn-secondary fin-grid-btn" onclick="switchFinanceTab('metodos')" style="grid-column: span 2;">
+                            Métodos de Pago
+                        </button>
+
                         <!-- Fila 4: Exportar CSV + Recordatorio WhatsApp (siempre lado a lado) -->
                         <button type="button" id="fin-btn-exportar-csv" class="btn btn-sm fin-grid-btn fin-btn-action-export" onclick="exportFinanceCSV()">
                             <svg class="btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
@@ -3845,6 +3850,24 @@
                     </div>
 
                     <!-- Contenedores de cada Pestaña -->
+                    <div id="fin-card-metodos" class="finance-tab-content hide">
+                        <div class="card mb-4">
+                            <div class="card-header">
+                                <h3>Métodos de Pago para Consultantes</h3>
+                            </div>
+                            <div class="card-body">
+                                <p class="text-secondary mb-4">Escribe aquí los métodos de pago (Zelle, Pago Móvil, Cuentas Bancarias, Binance, etc.) que tus consultantes podrán ver en su portal al notificar un pago.</p>
+                                <div class="form-group mb-4">
+                                    <label for="set-pagos-instrucciones" style="font-weight: 700;">Instrucciones / Datos de Pago</label>
+                                    <textarea id="set-pagos-instrucciones" rows="6" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.65rem; font-family: inherit; font-size: 0.88rem;" placeholder="Ej. Zelle: correo@email.com&#10;Pago Móvil: Banco Mercantil, Cel: 0424-5555555, Cédula: V-99999"></textarea>
+                                </div>
+                                <button type="button" onclick="savePaymentMethods()" class="btn btn-primary btn-block" style="width:100%;">
+                                    Guardar Métodos de Pago
+                                </button>
+                                <div id="set-pagos-status-msg" class="status-msg hide mt-3"></div>
+                            </div>
+                        </div>
+                    </div>
                     <div id="fin-card-ingresos" class="finance-tab-content">
                         <div class="card mb-4">
                             <div class="card-header">
@@ -4344,11 +4367,10 @@
                         </button>
                     </div>
 
-                    <!-- Menú de Sub-módulos (8 Pestañas Limpias de Ajustes) -->
+                    <!-- Menú de Sub-módulos (7 Pestañas Limpias de Ajustes) -->
                     <div class="sub-nav-tabs" style="display: flex; gap: 0.45rem; border-bottom: 1.5px solid var(--border-color); padding-bottom: 0.7rem; margin-bottom: 0.85rem; flex-wrap: wrap;">
                         <button type="button" id="set-grp-perfil" class="btn btn-sm btn-primary" onclick="switchSettingsTab('perfil')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Mi perfil</button>
                         <button type="button" id="set-grp-horarios" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('horarios')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Horarios</button>
-                        <button type="button" id="set-grp-pagos" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('pagos')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Cobros</button>
                         <button type="button" id="set-grp-pacientes" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('preentrevista')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Pacientes</button>
                         <button type="button" id="set-grp-conexiones" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('whatsapp')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Conexiones</button>
                         <button type="button" id="set-grp-equipo" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('equipo')" style="font-weight: 600; padding: 0.48rem 0.95rem; border-radius: var(--radius-sm); border: none; cursor: pointer;">Equipo</button>
@@ -6532,26 +6554,6 @@
                             </div>
                         </div>
                     </div>
-                    <div id="set-card-pagos" class="settings-tab-content hide">
-                        <!-- Configuración de métodos de pago -->
-                        <div class="card">
-                            <div class="card-header">
-                                <h3>Instrucciones de Pago para Consultantes</h3>
-                            </div>
-                            <div class="card-body">
-                                <p class="text-secondary mb-4">Escribe aquí los métodos de pago (Zelle, Pago Móvil, Cuentas Bancarias, etc.) que tus consultantes podrán ver en su portal al notificar un pago.</p>
-                                <div class="form-group mb-4">
-                                    <label for="set-pagos-instrucciones" style="font-weight: 700;">Instrucciones / Datos de Pago</label>
-                                    <textarea id="set-pagos-instrucciones" rows="6" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.5rem; font-family: inherit; font-size: 0.85rem;" placeholder="Ej. Zelle: paulomora@email.com&#10;Pago Móvil: Banco Mercantil, Cel: 0424-5555555, Cédula: V-99999"></textarea>
-                                </div>
-                                <button type="button" onclick="savePaymentMethods()" class="btn btn-primary btn-block" style="width:100%;">
-                                    Guardar Métodos de Pago
-                                </button>
-                                <div id="set-pagos-status-msg" class="status-msg hide mt-3"></div>
-                            </div>
-                        </div>
-                    </div>
-
                     <!-- FCM / Firebase Tab Content -->
                     <div id="set-card-firebase" class="settings-tab-content hide" style="display: none !important;">
                         <div class="card">

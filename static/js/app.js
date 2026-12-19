@@ -17132,7 +17132,7 @@ function exportFinanceCSV() {
 // --- Navegación de Sub-Pestañas en Módulos ---
 function switchFinanceTab(tabId) {
     window._activeFinanceTab = tabId;
-    const ids = ['ingresos', 'verificaciones', 'cobros', 'honorarios', 'prepagadas'];
+    const ids = ['ingresos', 'verificaciones', 'cobros', 'honorarios', 'prepagadas', 'metodos'];
     ids.forEach(id => {
         const card = document.getElementById(`fin-card-${id}`);
         const tabBtn = document.getElementById(`fin-tab-${id}`);
@@ -17172,6 +17172,8 @@ function switchFinanceTab(tabId) {
         loadPatientRatesTable();
     } else if (tabId === 'prepagadas') {
         loadPrepaidConsultationsTable();
+    } else if (tabId === 'metodos') {
+        if (typeof loadPaymentMethods === 'function') loadPaymentMethods();
     } else {
         loadFinanceData();
     }
@@ -32602,6 +32604,13 @@ window.openQuickProfileSettings = openQuickProfileSettings;
 
 function goFromQuickProfileTo(settingsTab) {
     if (typeof closeModal === 'function') closeModal('quick-profile-modal');
+    if (settingsTab === 'pagos' || settingsTab === 'metodos') {
+        if (typeof switchView === 'function') switchView('finance');
+        setTimeout(() => {
+            if (typeof switchFinanceTab === 'function') switchFinanceTab('metodos');
+        }, 80);
+        return;
+    }
     if (typeof switchView === 'function') {
         switchView('settings');
     } else {
