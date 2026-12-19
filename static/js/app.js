@@ -32506,20 +32506,103 @@ function openPublicBlogPostModal(idx) {
 }
 window.openPublicBlogPostModal = openPublicBlogPostModal;
 
-function openQuickProfileSettings() {
-    if (typeof navigateTo === 'function') {
-        navigateTo('settings');
-    } else {
-        const navBtn = document.querySelector('[data-view="settings"]');
-        if (navBtn) navBtn.click();
+let _quickProfileCache = null;
+
+async function openQuickProfileSettings() {
+    openModal('quick-profile-modal');
+    try {
+        const res = await fetch('/api/admin/profile-public');
+        if (!res.ok) return;
+        const data = await res.json();
+        _quickProfileCache = data;
+        if (document.getElementById('qp-foto-preview')) document.getElementById('qp-foto-preview').src = data.foto || '/static/logo.png';
+        if (document.getElementById('qp-nombres')) document.getElementById('qp-nombres').value = data.nombres || '';
+        if (document.getElementById('qp-apellidos')) document.getElementById('qp-apellidos').value = data.apellidos || '';
+        if (document.getElementById('qp-especialidad')) document.getElementById('qp-especialidad').value = data.especialidad_profesional || 'Psicología';
+        if (document.getElementById('qp-prefijo')) document.getElementById('qp-prefijo').value = data.prefijo_profesional || 'Psic.';
+        if (document.getElementById('qp-nomenclatura')) document.getElementById('qp-nomenclatura').value = data.nomenclatura || '';
+        if (document.getElementById('qp-pais')) document.getElementById('qp-pais').value = data.pais_ubicacion || data.pais || '';
+        const pobs = Array.isArray(data.poblaciones) ? data.poblaciones : ['Adultos', 'Adolescentes'];
+        document.querySelectorAll('.qp-poblacion-chk').forEach(chk => {
+            chk.checked = pobs.includes(chk.value);
+        });
+    } catch (e) {
+        console.error('Error cargando perfil express:', e);
     }
-    setTimeout(() => {
-        if (typeof switchSettingsTab === 'function') switchSettingsTab('perfil');
-        if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('identificacion');
-        if (typeof loadPublicProfileSettings === 'function') loadPublicProfileSettings();
-    }, 60);
 }
 window.openQuickProfileSettings = openQuickProfileSettings;
+
+function onQuickProfEspecialidadChange(val) {
+    const def = PROF_ESPECIALIDAD_DEFAULTS[val] || PROF_ESPECIALIDAD_DEFAULTS['Otra'];
+    const prefEl = document.getElementById('qp-prefijo');
+    const nomEl = document.getElementById('qp-nomenclatura');
+    if (prefEl) prefEl.value = def.prefijo;
+    if (nomEl) {
+        const cur = (nomEl.value || '').trim();
+        const isGeneric = !cur || cur === 'Psicólogo Clínico' || Object.values(PROF_ESPECIALIDAD_DEFAULTS).some(d => d.titulo === cur);
+        if (isGeneric) nomEl.value = def.titulo;
+    }
+}
+window.onQuickProfEspecialidadChange = onQuickProfEspecialidadChange;
+
+function handleQuickProfilePhotoChange(input) {
+    if (!input || !input.files || !input.files[0]) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        const img = document.getElementById('qp-foto-preview');
+        if (img) img.src = ev.target.result;
+    };
+    reader.readAsDataURL(input.files[0]);
+}
+window.handleQuickProfilePhotoChange = handleQuickProfilePhotoChange;
+
+async function saveQuickProfileSettings(e) {
+    if (e) e.preventDefault();
+    const btn = document.getElementById('qp-save-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Guardando...'; }
+
+    const base = _quickProfileCache || {};
+    const poblacionesArr = [];
+    document.querySelectorAll('.qp-poblacion-chk:checked').forEach(chk => poblacionesArr.push(chk.value));
+    const fotoSrc = document.getElementById('qp-foto-preview')?.src || base.foto || '';
+
+    const payload = {
+        ...base,
+        nombres: document.getElementById('qp-nombres')?.value.trim() || base.nombres || '',
+        apellidos: document.getElementById('qp-apellidos')?.value.trim() || base.apellidos || '',
+        especialidad_profesional: document.getElementById('qp-especialidad')?.value || 'Psicología',
+        prefijo_profesional: document.getElementById('qp-prefijo')?.value.trim() || 'Psic.',
+        nomenclatura: document.getElementById('qp-nomenclatura')?.value.trim() || base.nomenclatura || '',
+        pais_ubicacion: document.getElementById('qp-pais')?.value.trim() || '',
+        poblaciones: poblacionesArr.length ? poblacionesArr : ['Adultos'],
+        foto: fotoSrc
+    };
+
+    try {
+        const res = await fetch('/api/admin/profile-public', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error guardando perfil');
+        const currentUserId = sessionStorage.getItem('user_id') || 'anon';
+        sessionStorage.removeItem(`cache_profile_public_${currentUserId}`);
+        sessionStorage.removeItem('cache_profile_public');
+        refreshHeaderProfessionalName(payload.nombres, payload.apellidos, payload.prefijo_profesional);
+        if (typeof loadPublicProfileSettings === 'function') loadPublicProfileSettings();
+        if (typeof checkParejasFeatureVisibility === 'function') checkParejasFeatureVisibility();
+        if (typeof loadMessageTemplates === 'function') loadMessageTemplates();
+        closeModal('quick-profile-modal');
+        if (typeof showToast === 'function') showToast('✅ Perfil actualizado correctamente.', 'success');
+    } catch (err) {
+        if (typeof showToast === 'function') showToast(err.message || 'Error al guardar.', 'error');
+        else alert(err.message || 'Error al guardar.');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '💾 Guardar Cambios'; }
+    }
+}
+window.saveQuickProfileSettings = saveQuickProfileSettings;
 
 const PROF_ESPECIALIDAD_DEFAULTS = {
     'Psicología': { prefijo: 'Psic.', titulo: 'Licenciado/a en Psicología' },

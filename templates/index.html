@@ -13713,6 +13713,100 @@
         </div>
     </div>
 
+    <!-- Modal Configuración Express de Mi Perfil -->
+    <div id="quick-profile-modal" class="modal hide">
+        <div class="modal-content" style="max-width: 560px; border-radius: 16px; border: none; box-shadow: 0 16px 40px rgba(0,0,0,0.18);">
+            <div class="modal-header" style="background: linear-gradient(135deg, #702e5e, #984b80); color: white; border-radius: 16px 16px 0 0; padding: 1.1rem 1.4rem; display: flex; justify-content: space-between; align-items: center;">
+                <h3 style="margin: 0; font-family: var(--font-title); font-size: 1.12rem;">👤 Configuración Express de Mi Perfil</h3>
+                <button type="button" class="btn-close-modal" onclick="closeModal('quick-profile-modal')" style="color: white; opacity: 0.9; background: none; border: none; font-size: 1.25rem; cursor: pointer;">✕</button>
+            </div>
+            <form id="quick-profile-form" onsubmit="saveQuickProfileSettings(event)">
+                <div class="modal-body" style="padding: 1.25rem 1.4rem; max-height: 75vh; overflow-y: auto; display: flex; flex-direction: column; gap: 0.9rem;">
+                    <!-- Foto de perfil -->
+                    <div style="display: flex; align-items: center; gap: 1rem; background: #faf5ff; border: 1.5px solid #e9d5ff; border-radius: 12px; padding: 0.75rem 1rem;">
+                        <img id="qp-foto-preview" src="/static/logo.png" alt="Foto de perfil" style="width: 68px; height: 68px; border-radius: 50%; object-fit: cover; border: 2.5px solid #702e5e; background: #ffffff; flex-shrink: 0;">
+                        <div style="flex: 1;">
+                            <div style="font-weight: 800; font-size: 0.86rem; color: #581c87; margin-bottom: 0.35rem;">Foto de Perfil Profesional</div>
+                            <label style="display: inline-block; background: #702e5e; color: #ffffff; padding: 0.35rem 0.75rem; border-radius: 8px; font-size: 0.78rem; font-weight: 700; cursor: pointer;">
+                                📷 Cambiar Foto
+                                <input type="file" id="qp-foto-input" accept="image/*" onchange="handleQuickProfilePhotoChange(this)" style="display: none;">
+                            </label>
+                        </div>
+                    </div>
+
+                    <!-- Nombre y Apellido -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+                        <div>
+                            <label for="qp-nombres" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">Nombre(s) *</label>
+                            <input type="text" id="qp-nombres" class="form-control" required placeholder="Tu nombre">
+                        </div>
+                        <div>
+                            <label for="qp-apellidos" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">Apellido(s) *</label>
+                            <input type="text" id="qp-apellidos" class="form-control" required placeholder="Tu apellido">
+                        </div>
+                    </div>
+
+                    <!-- Especialidad y Prefijo -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem;">
+                        <div>
+                            <label for="qp-especialidad" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">🩺 Especialidad *</label>
+                            <select id="qp-especialidad" class="form-control" onchange="onQuickProfEspecialidadChange(this.value)">
+                                <option value="Psicología">Psicología</option>
+                                <option value="Psiquiatría">Medicina / Psiquiatría</option>
+                                <option value="Psicopedagogía">Psicopedagogía</option>
+                                <option value="Educación Especial">Docente en Educación Especial</option>
+                                <option value="Terapia Ocupacional">Terapia Ocupacional</option>
+                                <option value="Fonoaudiología / Terapia de Lenguaje">Fonoaudiología / Terapia de Lenguaje</option>
+                                <option value="Neuropsicología">Neuropsicología</option>
+                                <option value="Musicoterapia">Musicoterapia</option>
+                                <option value="Arteterapia">Arteterapia</option>
+                                <option value="Terapia Familiar y de Pareja">Terapia Familiar y de Pareja</option>
+                                <option value="Otra">Otra especialidad en salud / terapia</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label for="qp-prefijo" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">Prefijo (Psic., Dr., T.O., Lic.)</label>
+                            <input type="text" id="qp-prefijo" class="form-control" placeholder="Ej: Psic., Dr., Psicoped.">
+                        </div>
+                    </div>
+
+                    <!-- Título y Ubicación -->
+                    <div>
+                        <label for="qp-nomenclatura" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">Título / Nomenclatura Profesional</label>
+                        <input type="text" id="qp-nomenclatura" class="form-control" placeholder="Ej: Licenciado en Psicología">
+                    </div>
+                    <div>
+                        <label for="qp-pais" style="font-weight: 700; font-size: 0.82rem; color: #334155; display: block; margin-bottom: 0.25rem;">📍 País / Ubicación Principal</label>
+                        <input type="text" id="qp-pais" class="form-control" placeholder="Ej: Venezuela, España, Colombia, Chile...">
+                    </div>
+
+                    <!-- Población que atiendo -->
+                    <div style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 0.75rem 0.9rem;">
+                        <label style="font-weight: 800; font-size: 0.83rem; color: #1e293b; display: block; margin-bottom: 0.45rem;">👥 Población que atiendo</label>
+                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 0.4rem;">
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Niños"> Niños</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Adolescentes"> Adolescentes</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Adultos"> Adultos</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Adultos Mayores"> Adultos Mayores</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Parejas"> Parejas</label>
+                            <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; cursor: pointer;"><input type="checkbox" class="qp-poblacion-chk" value="Familias"> Familias</label>
+                        </div>
+                    </div>
+
+                    <!-- Acceso rápido a Horarios y Perfil Completo -->
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; align-items: center; padding-top: 0.2rem;">
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('horarios'); }, 60);" style="font-size: 0.8rem; font-weight: 700; border-radius: 8px;">⏰ Configurar Mis Horarios</button>
+                        <button type="button" class="btn btn-secondary btn-sm" onclick="closeModal('quick-profile-modal'); if(typeof navigateTo==='function') navigateTo('settings'); setTimeout(()=>{ if(typeof switchSettingsTab==='function') switchSettingsTab('perfil'); }, 60);" style="font-size: 0.8rem; font-weight: 600; border-radius: 8px;">🌐 Ver Perfil Público Completo</button>
+                    </div>
+                </div>
+                <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 0.65rem; border-top: 1px solid #e2e8f0; padding: 0.9rem 1.4rem; background: #f8fafc; border-radius: 0 0 16px 16px;">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('quick-profile-modal')" style="border-radius: 8px; font-weight: 600;">Cancelar</button>
+                    <button type="submit" id="qp-save-btn" class="btn btn-primary" style="border-radius: 8px; font-weight: 700; background: #702e5e; border: none; padding: 0.55rem 1.2rem;">💾 Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Modal Registro Rápido -->
     <div id="quick-add-patient-modal" class="modal hide">
         <div class="modal-content" style="max-width: 500px; border-radius: 12px; border: none; box-shadow: 0 10px 25px rgba(0,0,0,0.1);">
