@@ -2515,6 +2515,20 @@ def auto_cancel_unconfirmed_sessions(db):
                         END
                     WHERE id = ?
                 """, (appt_id,))
+                try:
+                    now_notif = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                    n_title = "⛔ Cita Cancelada Automáticamente"
+                    n_msg = f"La cita de {pac_nombre} ({fecha_cita} a las {hora_cita}) fue cancelada automáticamente por falta de confirmación."
+                    cursor.execute("""
+                        INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
+                        VALUES (?, 'cita_cancelada', ?, ?, ?, 0, ?)
+                    """, (target_psic, n_title, n_msg, now_notif, f"agenda?fecha={fecha_cita}"))
+                    try:
+                        send_webpush_notification(user_id=target_psic, title=n_title, body=n_msg, url="/#agenda")
+                    except Exception:
+                        pass
+                except Exception as _nc_ex:
+                    print("Aviso al crear notificación de cancelación automática:", _nc_ex)
                 
                 # Verificar SI ya estaba en el log ANTES de insertar para no bloquear el WhatsApp
                 cursor.execute("SELECT id FROM citas_canceladas_log WHERE agenda_id = ?", (appt_id,))

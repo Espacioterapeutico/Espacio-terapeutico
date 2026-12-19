@@ -500,8 +500,8 @@ def log_patient_mood_tracker():
             notif_msg = f"El consultante {pac_nombre} registró sus emociones del día ({emociones_str}, intensidad {intensidad}/5)."
             cursor.execute("""
                 INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
-                VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, '/#therapist-tools')
-            """, (psic_id, notif_title, notif_msg, now_str))
+                VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, ?)
+            """, (psic_id, notif_title, notif_msg, now_str, f"herramienta:{patient_id}:mood_tracker"))
             db.commit()
             try:
                 import threading
@@ -589,8 +589,8 @@ def log_patient_sleep():
             notif_msg = f"El consultante {pac_nombre} completó su registro diario de higiene del sueño para el {fecha}."
             cursor.execute("""
                 INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
-                VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, '/#therapist-tools')
-            """, (psic_id, notif_title, notif_msg, now_str))
+                VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, ?)
+            """, (psic_id, notif_title, notif_msg, now_str, f"herramienta:{patient_id}:sueno"))
             db.commit()
             try:
                 import threading
@@ -652,8 +652,8 @@ def log_patient_anxiety():
             notif_msg = f"El consultante {pac_nombre} registró su nivel de ansiedad ({nivel_ansiedad}/10) para el {fecha}."
             cursor.execute("""
                 INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
-                VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, '/#therapist-tools')
-            """, (psic_id, notif_title, notif_msg, now_str))
+                VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, ?)
+            """, (psic_id, notif_title, notif_msg, now_str, f"herramienta:{patient_id}:ansiedad"))
             db.commit()
             try:
                 import threading
@@ -725,8 +725,8 @@ def log_patient_sobriety():
             notif_msg = f"El consultante {pac_nombre} realizó su check-in: {status_text}."
             cursor.execute("""
                 INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
-                VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, '/#therapist-tools')
-            """, (psic_id, notif_title, notif_msg, now_str))
+                VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, ?)
+            """, (psic_id, notif_title, notif_msg, now_str, f"herramienta:{patient_id}:adicciones"))
             db.commit()
             try:
                 import threading
@@ -1890,8 +1890,8 @@ def save_public_tool_submission():
         
         cursor.execute("""
             INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
-            VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, '/#therapist-tools')
-        """, (psic_id, notif_title, notif_msg, now_str))
+            VALUES (?, 'herramienta_terapeutica', ?, ?, ?, 0, ?)
+        """, (psic_id, notif_title, notif_msg, now_str, f"herramienta:{patient_id}:{tool_type}"))
         db.commit()
         
         try:

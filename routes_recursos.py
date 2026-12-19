@@ -365,6 +365,19 @@ def ensure_recursos_tables(cursor):
                 FOREIGN KEY (recurso_id) REFERENCES paciente_recursos(id) ON DELETE CASCADE
             )
         """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS recurso_adjuntos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                recurso_id INTEGER NOT NULL,
+                filename TEXT NOT NULL,
+                original_name TEXT NOT NULL,
+                file_size INTEGER DEFAULT 0,
+                mime_type TEXT DEFAULT '',
+                subido_por TEXT DEFAULT 'psicologo',
+                fecha_subida DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (recurso_id) REFERENCES paciente_recursos(id) ON DELETE CASCADE
+            )
+        """)
         # Índice para búsquedas rápidas por paciente
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_recursos_paciente ON paciente_recursos(paciente_id, estado)")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_recursos_psicologo ON paciente_recursos(psicologo_id)")
@@ -1201,12 +1214,20 @@ def api_update_pizarra_compartida(token):
     cursor = db.cursor()
     ensure_recursos_tables(cursor)
 
-    cursor.execute("SELECT id FROM paciente_recursos WHERE token_compartido = ?", (token,))
+    cursor.execute("""
+        SELECT pr.id, pr.psicologo_id, pr.paciente_id, pr.titulo, p.nombres, p.apellidos
+        FROM paciente_recursos pr
+        LEFT JOIN pacientes p ON pr.paciente_id = p.id
+        WHERE pr.token_compartido = ?
+    """, (token,))
     row = cursor.fetchone()
     if not row:
         return jsonify({'error': 'Pizarra no encontrada.'}), 404
 
     recurso_id = row['id']
+    psic_id = row['psicologo_id'] or 1
+    pac_nombre = f"{row['nombres'] or ''} {row['apellidos'] or ''}".strip() or 'Consultante'
+    rec_titulo = row['titulo'] or 'Recurso Terapéutico'
     now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
 
     cursor.execute("""
@@ -1227,6 +1248,44 @@ def api_update_pizarra_compartida(token):
             INSERT INTO paciente_recursos_historial (recurso_id, contenido_json, editado_por)
             VALUES (?, ?, 'paciente')
         """, (recurso_id, json.dumps(nuevo_contenido, ensure_ascii=False)))
+
+    # Notificar al terapeuta cuando el consultante actualiza su recurso (con antispam de 10 min)
+    try:
+        link_rec = f"recurso:{recurso_id}"
+        cursor.execute("""
+            SELECT id, fecha FROM notificaciones
+            WHERE user_id = ? AND link = ? AND leida = 0
+            ORDER BY id DESC LIMIT 1
+        """, (psic_id, link_rec))
+        existing_n = cursor.fetchone()
+        should_insert = True
+        if existing_n and not crear_version:
+            try:
+                prev_dt = datetime.strptime(existing_n['fecha'], '%Y-%m-%d %H:%M:%S')
+                if (datetime.now() - prev_dt).total_seconds() < 600:
+                    cursor.execute("UPDATE notificaciones SET fecha = ? WHERE id = ?", (now_str, existing_n['id']))
+                    should_insert = False
+            except Exception:
+                pass
+        if should_insert:
+            n_title = "🧩 Recurso Terapéutico Actualizado"
+            n_msg = f"{pac_nombre} actualizó su recurso \"{rec_titulo}\"."
+            cursor.execute("""
+                INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
+                VALUES (?, 'recurso_terapeutico', ?, ?, ?, 0, ?)
+            """, (psic_id, n_title, n_msg, now_str, link_rec))
+            try:
+                import threading
+                from app import send_webpush_notification
+                threading.Thread(
+                    target=send_webpush_notification,
+                    kwargs=dict(user_id=psic_id, title=n_title, body=n_msg, url="/#recursos"),
+                    daemon=True
+                ).start()
+            except Exception:
+                pass
+    except Exception as _nr_ex:
+        print("Aviso al notificar actualización de recurso:", _nr_ex)
 
     db.commit()
 
@@ -1735,3 +1794,154 @@ def _generate_word_file(recurso_id):
         download_name=filename,
         mimetype="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
+
+
+# =========================================================================
+# ADJUNTOS DE ARCHIVOS Y LIBROS EN LA PIZARRA TERAPÉUTICA
+# =========================================================================
+def _get_recursos_uploads_dir():
+    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static', 'uploads', 'recursos_adjuntos')
+    os.makedirs(base, exist_ok=True)
+    return base
+
+
+@recursos_bp.route('/api/recursos/pizarra/<int:recurso_id>/adjuntos', methods=['GET', 'POST'])
+@login_required
+def api_recurso_adjuntos(recurso_id):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_recursos_tables(cursor)
+    user_id = session.get('user_id')
+    role = (session.get('role') or '').lower()
+
+    cursor.execute("SELECT id, psicologo_id FROM paciente_recursos WHERE id = ?", (recurso_id,))
+    rec = cursor.fetchone()
+    if not rec:
+        return jsonify({'error': 'Recurso no encontrado.'}), 404
+    if role not in ('superadmin', 'admin') and rec['psicologo_id'] != user_id:
+        return jsonify({'error': 'No autorizado.'}), 403
+
+    if request.method == 'GET':
+        cursor.execute("""
+            SELECT id, original_name, file_size, mime_type, subido_por, fecha_subida
+            FROM recurso_adjuntos
+            WHERE recurso_id = ?
+            ORDER BY id DESC
+        """, (recurso_id,))
+        rows = [dict(r) for r in cursor.fetchall()]
+        return jsonify({'adjuntos': rows})
+
+    if 'file' not in request.files:
+        return jsonify({'error': 'No se recibió ningún archivo.'}), 400
+    f = request.files['file']
+    if not f or not f.filename:
+        return jsonify({'error': 'Archivo inválido.'}), 400
+
+    from werkzeug.utils import secure_filename
+    orig_name = f.filename.strip()
+    safe_base = secure_filename(orig_name) or 'archivo'
+    stored_name = f"{recurso_id}_{uuid.uuid4().hex[:10]}_{safe_base}"
+    dest_path = os.path.join(_get_recursos_uploads_dir(), stored_name)
+    f.save(dest_path)
+    size_bytes = os.path.getsize(dest_path)
+    if size_bytes > 25 * 1024 * 1024:
+        try:
+            os.remove(dest_path)
+        except Exception:
+            pass
+        return jsonify({'error': 'El archivo excede el límite de 25 MB.'}), 400
+
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    cursor.execute("""
+        INSERT INTO recurso_adjuntos (recurso_id, filename, original_name, file_size, mime_type, subido_por, fecha_subida)
+        VALUES (?, ?, ?, ?, ?, 'psicologo', ?)
+    """, (recurso_id, stored_name, orig_name, size_bytes, f.mimetype or '', now_str))
+    db.commit()
+    return jsonify({
+        'success': True,
+        'adjunto': {
+            'id': cursor.lastrowid,
+            'original_name': orig_name,
+            'file_size': size_bytes,
+            'mime_type': f.mimetype or '',
+            'subido_por': 'psicologo',
+            'fecha_subida': now_str
+        }
+    })
+
+
+@recursos_bp.route('/api/recursos/pizarra/<int:recurso_id>/adjuntos/<int:adj_id>', methods=['DELETE'])
+@login_required
+def api_delete_recurso_adjunto(recurso_id, adj_id):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_recursos_tables(cursor)
+    user_id = session.get('user_id')
+    role = (session.get('role') or '').lower()
+
+    cursor.execute("""
+        SELECT a.id, a.filename, r.psicologo_id
+        FROM recurso_adjuntos a
+        JOIN paciente_recursos r ON a.recurso_id = r.id
+        WHERE a.id = ? AND a.recurso_id = ?
+    """, (adj_id, recurso_id))
+    row = cursor.fetchone()
+    if not row:
+        return jsonify({'error': 'Adjunto no encontrado.'}), 404
+    if role not in ('superadmin', 'admin') and row['psicologo_id'] != user_id:
+        return jsonify({'error': 'No autorizado.'}), 403
+
+    try:
+        fpath = os.path.join(_get_recursos_uploads_dir(), row['filename'])
+        if os.path.exists(fpath):
+            os.remove(fpath)
+    except Exception:
+        pass
+    cursor.execute("DELETE FROM recurso_adjuntos WHERE id = ?", (adj_id,))
+    db.commit()
+    return jsonify({'success': True})
+
+
+@recursos_bp.route('/api/recursos/compartido/<token>/adjuntos', methods=['GET'])
+def api_recurso_compartido_adjuntos(token):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_recursos_tables(cursor)
+    cursor.execute("SELECT id FROM paciente_recursos WHERE token_compartido = ?", (token,))
+    rec = cursor.fetchone()
+    if not rec:
+        return jsonify({'adjuntos': []}), 404
+    cursor.execute("""
+        SELECT id, original_name, file_size, mime_type, subido_por, fecha_subida
+        FROM recurso_adjuntos
+        WHERE recurso_id = ?
+        ORDER BY id DESC
+    """, (rec['id'],))
+    return jsonify({'adjuntos': [dict(r) for r in cursor.fetchall()]})
+
+
+@recursos_bp.route('/api/recursos/adjuntos/descargar/<int:adj_id>', methods=['GET'])
+def api_descargar_recurso_adjunto(adj_id):
+    db = get_db()
+    cursor = db.cursor()
+    ensure_recursos_tables(cursor)
+    cursor.execute("""
+        SELECT a.filename, a.original_name, a.mime_type, r.psicologo_id, r.token_compartido
+        FROM recurso_adjuntos a
+        JOIN paciente_recursos r ON a.recurso_id = r.id
+        WHERE a.id = ?
+    """, (adj_id,))
+    row = cursor.fetchone()
+    if not row:
+        return "Archivo no encontrado", 404
+
+    token_q = (request.args.get('token') or '').strip()
+    is_auth_user = bool(session.get('user_id'))
+    is_valid_token = bool(token_q and row['token_compartido'] and token_q == row['token_compartido'])
+    if not is_auth_user and not is_valid_token:
+        return "No autorizado", 403
+
+    fpath = os.path.join(_get_recursos_uploads_dir(), row['filename'])
+    if not os.path.exists(fpath):
+        return "Archivo no disponible en disco", 404
+    return send_file(fpath, as_attachment=True, download_name=row['original_name'], mimetype=row['mime_type'] or None)

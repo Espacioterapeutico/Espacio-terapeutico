@@ -15873,7 +15873,7 @@ async function loadNotifications() {
                 `;
                 
                 item.onclick = () => {
-                    markNotificationAsRead(n.id, n.link);
+                    markNotificationAsRead(n.id, n.link, n.mensaje || '');
                 };
                 
                 list.appendChild(item);
@@ -15915,7 +15915,7 @@ async function loadNotifications() {
     }
 }
 
-async function markNotificationAsRead(id, link) {
+async function markNotificationAsRead(id, link, notifMensaje = '') {
     try {
         await fetch('/api/admin/notifications/mark-read', {
             method: 'POST',
@@ -15929,8 +15929,42 @@ async function markNotificationAsRead(id, link) {
         loadNotifications();
         
         if (link) {
-            let cleanLink = link.replace(/^\/?#/, '');
-            if (cleanLink === 'equipo' || cleanLink === 'ajustes') {
+            let cleanLink = String(link).replace(/^\/?#/, '').trim();
+            if (cleanLink.startsWith('herramienta:')) {
+                const parts = cleanLink.split(':');
+                const patId = parseInt(parts[1], 10);
+                const toolKey = parts[2] || 'mood_tracker';
+                if (typeof switchView === 'function') switchView('therapist-tools');
+                if (patId && typeof showPatientToolSummary === 'function') {
+                    setTimeout(() => showPatientToolSummary(patId, toolKey, ''), 220);
+                }
+            } else if (cleanLink.startsWith('recurso:')) {
+                const recId = parseInt(cleanLink.split(':')[1], 10);
+                if (typeof switchView === 'function') switchView('recursos');
+                if (recId && typeof openRecursoPizarra === 'function') {
+                    setTimeout(() => openRecursoPizarra(recId), 240);
+                }
+            } else if (cleanLink.startsWith('agenda')) {
+                let targetFecha = '';
+                const mLink = cleanLink.match(/fecha=(\d{4}-\d{2}-\d{2})/);
+                const mMsg = String(notifMensaje || '').match(/(\d{4}-\d{2}-\d{2})/);
+                targetFecha = (mLink && mLink[1]) || (mMsg && mMsg[1]) || '';
+                if (typeof switchView === 'function') switchView('agenda');
+                if (targetFecha) {
+                    setTimeout(() => {
+                        const dateInp = document.getElementById('agenda-date-filter') || document.getElementById('agenda-filter-date');
+                        if (dateInp) {
+                            dateInp.value = targetFecha;
+                            dateInp.dispatchEvent(new Event('change'));
+                        }
+                        if (typeof loadAgendaByDate === 'function') {
+                            loadAgendaByDate(targetFecha);
+                        } else if (typeof selectAgendaDay === 'function') {
+                            selectAgendaDay(targetFecha);
+                        }
+                    }, 220);
+                }
+            } else if (cleanLink === 'equipo' || cleanLink === 'ajustes') {
                 if (typeof switchView === 'function') switchView('settings');
                 if (typeof switchSettingsTab === 'function') switchSettingsTab('equipo');
             } else {
@@ -26561,26 +26595,59 @@ function switchSettingsTab(tabName) {
     }
 
     if (tabName === 'contrasena') tabName = 'password';
+    if (tabName === 'suscripcion' && isDemoGoogle) tabName = 'password';
+
+    const groupOfTab = {
+        perfil: 'perfil', apariencia: 'perfil',
+        horarios: 'horarios',
+        pagos: 'pagos',
+        preentrevista: 'pacientes', enlaces: 'pacientes', terminos: 'pacientes',
+        whatsapp: 'conexiones', google: 'conexiones', firebase: 'conexiones',
+        equipo: 'equipo',
+        suscripcion: 'cuenta', password: 'cuenta', backup: 'cuenta',
+        soporte: 'soporte'
+    };
+    const activeGroup = groupOfTab[tabName] || 'perfil';
+
+    // Actualizar botones de los 8 grupos principales
+    ['perfil', 'horarios', 'pagos', 'pacientes', 'conexiones', 'equipo', 'cuenta', 'soporte'].forEach(g => {
+        const gBtn = document.getElementById(`set-grp-${g}`);
+        if (gBtn) {
+            gBtn.className = (g === activeGroup) ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
+        }
+    });
+
+    // Mostrar solo las sub-pestañas del grupo activo
+    const subBar = document.getElementById('settings-sub-bar');
+    let visibleSubCount = 0;
+    document.querySelectorAll('#settings-sub-bar [data-settings-group]').forEach(sb => {
+        const grp = sb.getAttribute('data-settings-group');
+        const isFcmHidden = (sb.id === 'set-tab-firebase' && !isSuperadmin);
+        const isSubHidden = (sb.id === 'set-tab-suscripcion' && isDemoGoogle);
+        const show = (grp === activeGroup) && !isFcmHidden && !isSubHidden;
+        sb.classList.toggle('hide', !show);
+        if (show) {
+            sb.style.removeProperty('display');
+            visibleSubCount++;
+        } else {
+            sb.style.setProperty('display', 'none', 'important');
+        }
+    });
+    if (subBar) {
+        subBar.style.display = visibleSubCount > 0 ? 'flex' : 'none';
+    }
+
     const tabs = ['perfil', 'apariencia', 'equipo', 'suscripcion', 'backup', 'google', 'whatsapp', 'horarios', 'pagos', 'firebase', 'enlaces', 'password', 'contrasena', 'terminos', 'preentrevista', 'soporte'];
     tabs.forEach(t => {
         const btn = document.getElementById(`set-tab-${t}`);
         const card = document.getElementById(`set-card-${t}`);
         if (btn) {
-            btn.className = (t === tabName) ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-secondary';
-            if ((t === 'firebase' && !isSuperadmin) || (t === 'suscripcion' && isDemoGoogle)) {
+            const isHiddenSpecial = (t === 'firebase' && !isSuperadmin) || (t === 'suscripcion' && isDemoGoogle);
+            btn.classList.remove('btn-primary', 'btn-secondary');
+            btn.classList.add(t === tabName ? 'btn-primary' : 'btn-secondary');
+            if (isHiddenSpecial) {
                 btn.classList.add('hide');
                 btn.style.setProperty('display', 'none', 'important');
-            }
-            if (t === 'suscripcion' && !isDemoGoogle) {
-                if (t === tabName) {
-                    btn.style.background = '';
-                    btn.style.color = '';
-                    btn.style.border = '';
-                } else {
-                    btn.style.background = '#fdf4ff';
-                    btn.style.color = '#702e5e';
-                    btn.style.border = '1.5px solid #f0abfc';
-                }
             }
         }
         if (card) {
@@ -32510,6 +32577,7 @@ let _quickProfileCache = null;
 
 async function openQuickProfileSettings() {
     openModal('quick-profile-modal');
+    loadQuickProfileConnectionStatus();
     try {
         const res = await fetch('/api/admin/profile-public');
         if (!res.ok) return;
@@ -32531,6 +32599,35 @@ async function openQuickProfileSettings() {
     }
 }
 window.openQuickProfileSettings = openQuickProfileSettings;
+
+async function loadQuickProfileConnectionStatus() {
+    const waPill = document.getElementById('qp-wa-status-pill');
+    const gcPill = document.getElementById('qp-gcal-status-pill');
+    const setPill = (el, ok, labelOk, labelOff) => {
+        if (!el) return;
+        el.textContent = ok ? labelOk : labelOff;
+        el.style.background = ok ? '#dcfce7' : '#fee2e2';
+        el.style.color = ok ? '#166534' : '#991b1b';
+    };
+    if (waPill) { waPill.textContent = '...'; waPill.style.background = '#f1f5f9'; waPill.style.color = '#64748b'; }
+    if (gcPill) { gcPill.textContent = '...'; gcPill.style.background = '#f1f5f9'; gcPill.style.color = '#64748b'; }
+
+    fetch('/api/whatsapp/status')
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+            const ok = !!(d && (d.connected || d.status === 'connected' || d.status === 'READY'));
+            setPill(waPill, ok, 'Conectado', 'Desconectado');
+        })
+        .catch(() => setPill(waPill, false, 'Conectado', 'Desconectado'));
+
+    fetch('/api/google/status')
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+            const ok = !!(d && d.connected);
+            setPill(gcPill, ok, 'Conectado', 'Desconectado');
+        })
+        .catch(() => setPill(gcPill, false, 'Conectado', 'Desconectado'));
+}
 
 function onQuickProfEspecialidadChange(val) {
     const def = PROF_ESPECIALIDAD_DEFAULTS[val] || PROF_ESPECIALIDAD_DEFAULTS['Otra'];

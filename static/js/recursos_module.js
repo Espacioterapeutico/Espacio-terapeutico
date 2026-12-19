@@ -812,6 +812,9 @@
             // Renderizar la herramienta interactiva específica
             renderSpecificInteractiveTool(data);
 
+            // Cargar adjuntos de materiales y libros
+            renderPizarraAdjuntosPanel(recursoId);
+
             // Iniciar polling de sincronización colaborativa
             startPizarraLiveSync(recursoId);
 
@@ -821,6 +824,101 @@
         }
     }
     window.openRecursoPizarra = openRecursoPizarra;
+
+    // =========================================================================
+    // ADJUNTOS DE ARCHIVOS Y LIBROS EN LA PIZARRA TERAPÉUTICA
+    // =========================================================================
+    function renderPizarraAdjuntosPanel(recursoId) {
+        const dyn = document.getElementById('recurso-pizarra-dynamic-content');
+        if (!dyn || !dyn.parentElement) return;
+        let panel = document.getElementById('pizarra-adjuntos-panel');
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'pizarra-adjuntos-panel';
+            panel.style.cssText = 'margin-top: 1.25rem; background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 1rem 1.15rem;';
+            dyn.parentElement.appendChild(panel);
+        }
+        panel.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.7rem;">
+                <div>
+                    <div style="font-weight: 800; font-size: 0.9rem; color: #1e293b;">📎 Materiales y Libros Adjuntos</div>
+                    <div style="font-size: 0.76rem; color: #64748b;">Adjunta PDFs, libros, guías o imágenes (máx. 25 MB). Tu consultante podrá descargarlos desde su enlace.</div>
+                </div>
+                <label style="display: inline-flex; align-items: center; gap: 0.35rem; background: #702e5e; color: #ffffff; padding: 0.4rem 0.8rem; border-radius: 8px; font-size: 0.8rem; font-weight: 700; cursor: pointer;">
+                    + Adjuntar archivo
+                    <input type="file" id="pizarra-adjunto-input" onchange="uploadPizarraAdjunto(${recursoId}, this)" style="display: none;">
+                </label>
+            </div>
+            <div id="pizarra-adjuntos-list" style="display: flex; flex-direction: column; gap: 0.45rem;">
+                <span style="font-size: 0.8rem; color: #94a3b8;">Cargando adjuntos...</span>
+            </div>
+        `;
+        loadPizarraAdjuntosList(recursoId);
+    }
+
+    async function loadPizarraAdjuntosList(recursoId) {
+        const list = document.getElementById('pizarra-adjuntos-list');
+        if (!list) return;
+        try {
+            const res = await fetch(`/api/recursos/pizarra/${recursoId}/adjuntos`);
+            if (!res.ok) return;
+            const d = await res.json();
+            const items = Array.isArray(d.adjuntos) ? d.adjuntos : [];
+            if (!items.length) {
+                list.innerHTML = '<div style="font-size: 0.8rem; color: #94a3b8; font-style: italic;">Aún no hay archivos o libros adjuntos en este recurso.</div>';
+                return;
+            }
+            const fmtSz = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+            list.innerHTML = items.map(a => `
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap; padding: 0.55rem 0.75rem; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0;">
+                    <div style="min-width: 0; flex: 1;">
+                        <div style="font-weight: 700; font-size: 0.84rem; color: #0f172a; word-break: break-word;">📄 ${escapeHtml(a.original_name)}</div>
+                        <div style="font-size: 0.73rem; color: #64748b;">${fmtSz(a.file_size || 0)} · ${(a.fecha_subida || '').substring(0, 10)}</div>
+                    </div>
+                    <div style="display: flex; gap: 0.4rem;">
+                        <a href="/api/recursos/adjuntos/descargar/${a.id}" target="_blank" style="background: #f1f5f9; color: #1e293b; text-decoration: none; font-size: 0.76rem; font-weight: 700; padding: 0.3rem 0.65rem; border-radius: 7px; border: 1px solid #cbd5e1;">Descargar</a>
+                        <button type="button" onclick="deletePizarraAdjunto(${recursoId}, ${a.id})" style="background: #fee2e2; color: #b91c1c; border: none; font-size: 0.76rem; font-weight: 700; padding: 0.3rem 0.6rem; border-radius: 7px; cursor: pointer;">Quitar</button>
+                    </div>
+                </div>
+            `).join('');
+        } catch (e) {
+            list.innerHTML = '<div style="font-size: 0.8rem; color: #dc2626;">Error cargando adjuntos.</div>';
+        }
+    }
+
+    window.uploadPizarraAdjunto = async function(recursoId, input) {
+        if (!input || !input.files || !input.files[0]) return;
+        const file = input.files[0];
+        if (file.size > 25 * 1024 * 1024) {
+            alert('El archivo supera el límite de 25 MB.');
+            input.value = '';
+            return;
+        }
+        const fd = new FormData();
+        fd.append('file', file);
+        const list = document.getElementById('pizarra-adjuntos-list');
+        if (list) list.insertAdjacentHTML('afterbegin', '<div id="pizarra-adj-uploading" style="font-size:0.8rem;color:#702e5e;font-weight:700;">⏳ Subiendo archivo...</div>');
+        try {
+            const res = await fetch(`/api/recursos/pizarra/${recursoId}/adjuntos`, { method: 'POST', body: fd });
+            const d = await res.json();
+            if (!res.ok) throw new Error(d.error || 'Error subiendo archivo');
+            await loadPizarraAdjuntosList(recursoId);
+        } catch (err) {
+            alert(err.message || 'Error al subir archivo.');
+            document.getElementById('pizarra-adj-uploading')?.remove();
+        } finally {
+            input.value = '';
+        }
+    };
+
+    window.deletePizarraAdjunto = async function(recursoId, adjId) {
+        if (!confirm('¿Quitar este archivo adjunto del recurso?')) return;
+        try {
+            const res = await fetch(`/api/recursos/pizarra/${recursoId}/adjuntos/${adjId}`, { method: 'DELETE' });
+            if (res.ok) await loadPizarraAdjuntosList(recursoId);
+        } catch (e) {}
+    };
+
 
     function renderSpecificInteractiveTool(data) {
         const container = document.getElementById('recurso-pizarra-dynamic-content');
