@@ -27751,7 +27751,8 @@ window.triggerManualCronReminders = triggerManualCronReminders;
 // ==========================================
 
 function switchTherapistToolsTab(tab) {
-    const views = ['asignar', 'catalogo', 'activas'];
+    if (tab === 'activas') tab = 'asignar';
+    const views = ['asignar', 'catalogo'];
     views.forEach(v => {
         const viewEl = document.getElementById(`tt-sub-view-${v}`);
         const tabEl = document.getElementById(`tt-tab-${v}`);
@@ -27786,10 +27787,11 @@ function switchTherapistToolsTab(tab) {
             dropdown.style.display = 'none';
             dropdown.innerHTML = '';
         }
+        if (typeof loadActiveToolsPatients === 'function') {
+            loadActiveToolsPatients();
+        }
     } else if (tab === 'catalogo') {
         loadTherapistToolsCatalog();
-    } else if (tab === 'activas') {
-        loadActiveToolsPatients();
     }
 }
 window.switchTherapistToolsTab = switchTherapistToolsTab;

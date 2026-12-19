@@ -7326,18 +7326,15 @@
 
                     <!-- PESTAÑAS SUB-NAVEGADORAS DE HERRAMIENTAS TERAPÉUTICAS -->
                     <div class="sub-nav-tabs mb-3" style="display: flex; gap: 0.35rem; border-bottom: 1.5px solid var(--border-color); padding-bottom: 0.5rem; margin-bottom: 0.75rem;">
-                        <button type="button" id="tt-tab-asignar" class="btn btn-sm btn-primary" onclick="switchTherapistToolsTab('asignar')" style="font-weight: 700; border-radius: var(--radius-sm); border: none; cursor: pointer;" title="Asignación de Herramientas por Consultante">
+                        <button type="button" id="tt-tab-asignar" class="btn btn-sm btn-primary" onclick="switchTherapistToolsTab('asignar')" style="font-weight: 700; border-radius: var(--radius-sm); border: none; cursor: pointer;" title="Asignación y Pacientes Activos">
                             Asignar
                         </button>
                         <button type="button" id="tt-tab-catalogo" class="btn btn-sm btn-secondary" onclick="switchTherapistToolsTab('catalogo')" style="font-weight: 700; border-radius: var(--radius-sm); border: none; cursor: pointer;" title="Catálogo de Herramientas Terapéuticas">
                             Catálogo
                         </button>
-                        <button type="button" id="tt-tab-activas" class="btn btn-sm btn-secondary" onclick="switchTherapistToolsTab('activas')" style="font-weight: 700; border-radius: var(--radius-sm); border: none; cursor: pointer;" title="Registros y Pacientes Activos">
-                            Registros
-                        </button>
                     </div>
 
-                    <!-- SUB-VISTA 1: ASIGNACIÓN DE HERRAMIENTAS -->
+                    <!-- SUB-VISTA 1: ASIGNACIÓN Y CONSULTANTES CON HERRAMIENTAS ACTIVAS -->
                     <div id="tt-sub-view-asignar">
                         <!-- BUSCADOR RÁPIDO Y PANEL DE ASIGNACIÓN AL PACIENTE -->
                         <div class="card mb-3" style="background: linear-gradient(135deg, #ffffff 0%, #faf5ff 100%); border: 1.5px solid #e9d5ff; border-radius: 12px;">
@@ -7356,6 +7353,32 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- CONSULTANTES CON HERRAMIENTAS ACTIVAS (INTEGRADO EN ASIGNAR) -->
+                        <div class="card mb-3" style="background: white; border: 1.5px solid var(--border-color); padding: 1.1rem 1.25rem; border-radius: 12px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem;">
+                                <div>
+                                    <h3 style="margin: 0 0 0.2rem 0; font-family: var(--font-title); font-size: 1rem; color: var(--text-dark); display: flex; align-items: center; gap: 0.5rem;">
+                                        ⚡ Consultantes con Herramientas Activas
+                                    </h3>
+                                    <p class="text-secondary" style="font-size: 0.84rem; margin: 0;">
+                                        Revisa los registros y supervisa los módulos activos de tus consultantes (ordenados por actividad reciente).
+                                    </p>
+                                </div>
+                                <span class="badge" id="tt-activas-count-badge" style="background: #e0e7ff; color: #3730a3; font-weight: 700; padding: 0.35rem 0.75rem; font-size: 0.82rem; border-radius: 20px;">
+                                    Cargando...
+                                </span>
+                            </div>
+
+                            <!-- FILTRO EN TIEMPO REAL -->
+                            <div style="position: relative;">
+                                <input type="text" id="tt-activas-filter-input" placeholder="🔍 Filtrar consultantes activos por nombre, apellido o cédula..." oninput="filterActiveToolsPatients(this.value)" autocomplete="off" style="width: 100%; padding: 0.5rem 0.8rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color); font-size: 0.88rem;">
+                            </div>
+                        </div>
+
+                        <div id="tt-active-tools-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 1rem; align-items: start;">
+                            <p class="text-muted text-center py-4" style="grid-column: 1 / -1;">Cargando consultantes con herramientas activas...</p>
+                        </div>
                     </div>
 
                     <!-- SUB-VISTA 2: CATÁLOGO DE HERRAMIENTAS -->
@@ -7372,34 +7395,6 @@
                             <p class="text-muted">Cargando catálogo de herramientas...</p>
                         </div>
                         <div id="tools-catalog-pagination-controls" class="mt-3"></div>
-                    </div>
-
-                    <!-- SUB-VISTA 3: HERRAMIENTAS ACTIVAS -->
-                    <div id="tt-sub-view-activas" class="hide">
-                        <div class="card mb-4" style="background: white; border: 1.5px solid var(--border-color); padding: 1.25rem;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.75rem;">
-                                <div>
-                                    <h3 style="margin: 0 0 0.25rem 0; font-family: var(--font-title); color: var(--text-dark); display: flex; align-items: center; gap: 0.5rem;">
-                                        ⚡ Consultantes con Herramientas Activas
-                                    </h3>
-                                    <p class="text-secondary" style="font-size: 0.88rem; margin: 0;">
-                                        Supervisa a los consultantes con módulos activos. Las tarjetas se ordenan dinámicamente mostrando primero a quien actualizó su registro más recientemente.
-                                    </p>
-                                </div>
-                                <span class="badge" id="tt-activas-count-badge" style="background: #e0e7ff; color: #3730a3; font-weight: 700; padding: 0.35rem 0.75rem; font-size: 0.85rem; border-radius: 20px;">
-                                    Cargando...
-                                </span>
-                            </div>
-
-                            <!-- FILTRO EN TIEMPO REAL -->
-                            <div style="position: relative;">
-                                <input type="text" id="tt-activas-filter-input" placeholder="🔍 Filtrar por nombre, apellido o cédula..." oninput="filterActiveToolsPatients(this.value)" autocomplete="off" style="width: 100%; padding: 0.55rem 0.85rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color); font-size: 0.9rem;">
-                            </div>
-                        </div>
-
-                        <div id="tt-active-tools-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(350px, 1fr)); gap: 1rem; align-items: start;">
-                            <p class="text-muted text-center py-4" style="grid-column: 1 / -1;">Cargando consultantes con herramientas activas...</p>
-                        </div>
                     </div>
                 </section>
 
