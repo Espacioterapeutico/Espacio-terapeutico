@@ -5459,6 +5459,34 @@
                                         <button type="button" class="btn btn-secondary btn-sm mt-2" onclick="handleLogoutWhatsApp()" style="border: 1px solid #ef4444; color: #dc2626; background: transparent;">Desconectar WhatsApp</button>
                                     </div>
                                 </div>
+
+                                <!-- Vinculación alternativa por Código de 8 dígitos (para vincular desde el mismo teléfono sin QR) -->
+                                <div id="wa-pairing-code-section" style="background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 1rem; margin-bottom: 1rem;">
+                                    <div style="font-weight: 700; font-size: 0.9rem; color: var(--primary-color, #702e5e); margin-bottom: 0.25rem;">
+                                        📲 ¿Estás desde tu teléfono? Vincula con código de 8 dígitos
+                                    </div>
+                                    <p class="text-secondary" style="font-size: 0.8rem; margin: 0 0 0.7rem 0; line-height: 1.4;">
+                                        No necesitas cámara ni otra pantalla. Escribe tu número de WhatsApp con código de país (sin <code>+</code> ni espacios):
+                                    </p>
+                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                                        <input type="tel" id="wa-pairing-phone-input" placeholder="Ej: 584121234567" style="flex: 1; min-width: 180px; padding: 0.52rem 0.75rem; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.88rem; font-weight: 600; background: #ffffff;">
+                                        <button type="button" id="btn-request-wa-pairing" class="btn btn-primary btn-sm" onclick="requestWhatsAppPairingCode()" style="padding: 0.54rem 1rem; font-weight: 700; border-radius: 8px; white-space: nowrap;">
+                                            🔑 Generar código
+                                        </button>
+                                    </div>
+                                    <div id="wa-pairing-code-result" class="hide" style="margin-top: 0.85rem; padding: 0.9rem; border-radius: 10px; background: #ecfdf5; border: 1.5px solid #a7f3d0; text-align: center;">
+                                        <div style="font-size: 0.78rem; font-weight: 700; color: #065f46; margin-bottom: 0.35rem;">Tu código de vinculación:</div>
+                                        <div style="display: inline-flex; align-items: center; gap: 0.6rem; flex-wrap: wrap; justify-content: center;">
+                                            <span id="wa-pairing-code-value" style="font-family: monospace; font-size: 1.55rem; font-weight: 900; letter-spacing: 0.14em; color: #0f172a; background: #ffffff; padding: 0.35rem 0.85rem; border-radius: 8px; border: 1.5px solid #6ee7b7;">----</span>
+                                            <button type="button" id="btn-copy-wa-pairing" class="btn btn-sm btn-primary" onclick="copyWhatsAppPairingCode(this)" style="font-weight: 700; padding: 0.45rem 0.85rem; border-radius: 8px;">📋 Copiar</button>
+                                        </div>
+                                        <p style="font-size: 0.78rem; color: #047857; margin: 0.65rem 0 0 0; line-height: 1.45; text-align: left;">
+                                            1. Abre <strong>WhatsApp</strong> → <strong>Dispositivos vinculados</strong> → <strong>Vincular un dispositivo</strong>.<br>
+                                            2. Toca abajo <strong>"Vincular con el número de teléfono en su lugar"</strong> y escribe este código.
+                                        </p>
+                                    </div>
+                                    <div id="wa-pairing-code-error" class="hide" style="margin-top: 0.6rem; font-size: 0.8rem; font-weight: 600; color: #dc2626;"></div>
+                                </div>
                                 <div style="display: flex; justify-content: flex-end; gap: 0.5rem; flex-wrap: wrap;">
                                     <button type="button" class="btn btn-outline-primary btn-sm" onclick="triggerManualCronReminders()" style="border: 1.5px solid var(--primary-color); font-weight: 600;">🚀 Ejecutar Recordatorios</button>
                                     <button type="button" class="btn btn-primary btn-sm" onclick="openWhatsAppBroadcastModal()" style="background: #128C7E; border: none; font-weight: 600;">📢 Mensaje de Difusión</button>

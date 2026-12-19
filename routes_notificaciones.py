@@ -588,6 +588,20 @@ def force_whatsapp_qr():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@notificaciones_bp.route('/api/whatsapp/pairing-code', methods=['POST'])
+@login_required
+def request_whatsapp_pairing_code():
+    data = request.json or {}
+    phone = (data.get('phone') or '').strip()
+    if not phone:
+        return jsonify({'error': 'Ingresa tu número de WhatsApp con código de país (sin +).'}), 400
+    try:
+        user_id = session.get('user_id')
+        r = make_wa_http_request('POST', '/pairing-code', json_data={'phone': phone, 'user_id': user_id}, timeout=45, user_id=user_id)
+        return jsonify(r.json()), r.status_code
+    except Exception as e:
+        return jsonify({'error': f'Error al generar código de vinculación: {str(e)}'}), 500
+
 @notificaciones_bp.route('/api/whatsapp/send', methods=['POST'])
 @login_required
 def send_whatsapp_message():

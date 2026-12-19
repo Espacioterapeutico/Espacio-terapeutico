@@ -493,6 +493,57 @@ app.post('/force-qr', async (req, res) => {
     }
 });
 
+app.post('/pairing-code', async (req, res) => {
+    const userId = req.body?.user_id || req.query.user_id || req.headers['x-user-id'] || '1';
+    const rawPhone = req.body?.phone || '';
+    let cleanPhone = String(rawPhone).replace(/\D/g, '');
+    if (cleanPhone.startsWith('04') && cleanPhone.length === 11) {
+        cleanPhone = '58' + cleanPhone.substring(1);
+    } else if (cleanPhone.startsWith('4') && cleanPhone.length === 10) {
+        cleanPhone = '58' + cleanPhone;
+    }
+
+    if (!cleanPhone || cleanPhone.length < 10) {
+        return res.status(400).json({ error: 'Ingresa un número válido con código de país (ej: 584121234567).' });
+    }
+
+    console.log(`📲 [User ${userId}] Solicitando Pairing Code de 8 dígitos para +${cleanPhone}...`);
+    try {
+        await connectToWhatsAppUser(userId, true);
+        const session = getSessionObj(userId);
+
+        // Esperar brevemente a que el socket esté listo para emitir el pairing code
+        for (let i = 0; i < 20; i++) {
+            if (session.sock && (session.connectionStatus === 'qr_ready' || session.connectionStatus === 'connecting')) {
+                break;
+            }
+            await new Promise(r => setTimeout(r, 300));
+        }
+
+        if (!session.sock) {
+            return res.status(500).json({ error: 'No se pudo inicializar el socket de WhatsApp. Intenta nuevamente.' });
+        }
+
+        // Pequeña pausa adicional para asegurar handshake inicial antes de requestPairingCode
+        await new Promise(r => setTimeout(r, 1200));
+
+        const rawCode = await session.sock.requestPairingCode(cleanPhone);
+        const codeStr = String(rawCode || '').trim().toUpperCase();
+        const formattedCode = codeStr.length === 8 ? `${codeStr.slice(0, 4)}-${codeStr.slice(4)}` : codeStr;
+
+        console.log(`✅ [User ${userId}] Pairing Code generado exitosamente para +${cleanPhone}`);
+        return res.json({
+            success: true,
+            code: formattedCode,
+            raw_code: codeStr,
+            phone: cleanPhone
+        });
+    } catch (err) {
+        console.error(`[User ${userId}] Error generando Pairing Code:`, err);
+        return res.status(500).json({ error: `No se pudo generar el código: ${err.message || 'Intenta nuevamente'}` });
+    }
+});
+
 app.post('/send', async (req, res) => {
     const { phone, text, user_id } = req.body || {};
     const userId = user_id || req.query.user_id || req.headers['x-user-id'] || '1';

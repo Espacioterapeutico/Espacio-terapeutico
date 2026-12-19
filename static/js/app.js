@@ -25444,6 +25444,9 @@ async function checkWhatsAppQRStatus(wantQR = false) {
         }
 
         // --- MANEJO DE ESTADOS ---
+        const pairingSection = document.getElementById('wa-pairing-code-section');
+        const pairingResult = document.getElementById('wa-pairing-code-result');
+
         if (qrData && qrData.status === 'connected') {
             _waWaitingForQR = false;
             badge.className = 'badge badge-success';
@@ -25454,6 +25457,8 @@ async function checkWhatsAppQRStatus(wantQR = false) {
             loadingBox.classList.add('hide');
             qrBox.classList.add('hide');
             if (disconnectedBox) disconnectedBox.classList.add('hide');
+            if (pairingSection) pairingSection.classList.add('hide');
+            if (pairingResult) pairingResult.classList.add('hide');
             connectedBox.classList.remove('hide');
             if (connectedPhone) connectedPhone.textContent = qrData.phone || 'Conectado';
             
@@ -25470,6 +25475,7 @@ async function checkWhatsAppQRStatus(wantQR = false) {
             loadingBox.classList.add('hide');
             if (disconnectedBox) disconnectedBox.classList.add('hide');
             connectedBox.classList.add('hide');
+            if (pairingSection) pairingSection.classList.remove('hide');
             qrBox.classList.remove('hide');
             
             if (qrData.qr) {
@@ -25504,6 +25510,7 @@ async function checkWhatsAppQRStatus(wantQR = false) {
                 qrBox.classList.add('hide');
                 connectedBox.classList.add('hide');
                 if (disconnectedBox) disconnectedBox.classList.remove('hide');
+                if (pairingSection) pairingSection.classList.remove('hide');
                 
                 if (waPollInterval) {
                     clearInterval(waPollInterval);
@@ -25516,6 +25523,93 @@ async function checkWhatsAppQRStatus(wantQR = false) {
     }
 }
 window.checkWhatsAppQRStatus = checkWhatsAppQRStatus;
+
+async function requestWhatsAppPairingCode() {
+    const phoneInput = document.getElementById('wa-pairing-phone-input');
+    const btn = document.getElementById('btn-request-wa-pairing');
+    const resultBox = document.getElementById('wa-pairing-code-result');
+    const codeValue = document.getElementById('wa-pairing-code-value');
+    const errorBox = document.getElementById('wa-pairing-code-error');
+
+    const rawPhone = (phoneInput ? phoneInput.value : '').trim();
+    const cleanDigits = rawPhone.replace(/\D/g, '');
+    if (!cleanDigits || cleanDigits.length < 10) {
+        if (errorBox) {
+            errorBox.textContent = '⚠️ Ingresa tu número de WhatsApp con código de país (ej: 584121234567).';
+            errorBox.classList.remove('hide');
+        }
+        return;
+    }
+
+    if (errorBox) errorBox.classList.add('hide');
+    if (resultBox) resultBox.classList.add('hide');
+
+    const origText = btn ? btn.textContent : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Generando...';
+    }
+
+    try {
+        _waWaitingForQR = true;
+        const res = await fetchWithTimeout('/api/whatsapp/pairing-code', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: cleanDigits }),
+            timeout: 50000
+        });
+        const data = await res.json();
+        if (!res.ok || !data.code) {
+            throw new Error(data.error || 'No se pudo generar el código de vinculación.');
+        }
+
+        if (codeValue) codeValue.textContent = data.code;
+        if (resultBox) resultBox.classList.remove('hide');
+
+        if (!waPollInterval) {
+            waPollInterval = setInterval(() => checkWhatsAppQRStatus(false), 3000);
+        }
+    } catch (err) {
+        if (errorBox) {
+            errorBox.textContent = `❌ ${err.message || 'Error al generar el código.'}`;
+            errorBox.classList.remove('hide');
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText || '🔑 Generar código';
+        }
+    }
+}
+window.requestWhatsAppPairingCode = requestWhatsAppPairingCode;
+
+async function copyWhatsAppPairingCode(btnEl) {
+    const codeEl = document.getElementById('wa-pairing-code-value');
+    const code = codeEl ? codeEl.textContent.replace(/-/g, '').trim() : '';
+    if (!code || code === '----') return;
+
+    const origText = btnEl ? btnEl.textContent : '';
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(code);
+        } else {
+            const tmp = document.createElement('textarea');
+            tmp.value = code;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            document.body.removeChild(tmp);
+        }
+        if (btnEl) {
+            btnEl.textContent = '✓ Copiado';
+            setTimeout(() => { btnEl.textContent = origText; }, 1800);
+        }
+        if (typeof showToast === 'function') {
+            showToast('📋 Código de vinculación copiado.', 'success');
+        }
+    } catch (e) {}
+}
+window.copyWhatsAppPairingCode = copyWhatsAppPairingCode;
 
 async function requestNewWhatsAppQR() {
     const btn = document.getElementById('btn-generate-wa-qr');
