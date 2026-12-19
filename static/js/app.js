@@ -38411,7 +38411,7 @@ async function loadAllAppliedTestsHistory() {
                         <div>${patientName}</div>
                         ${ciStr ? `<div style="font-size: 0.78rem; color: #64748b; font-weight: 600; margin-top: 2px;">${ciStr}</div>` : ''}
                     </td>
-                    <td data-label="Evaluación" style="padding: 14px 16px; min-width: 200px;">
+                    <td data-label="Evaluación" class="mc-stack-cell" style="padding: 14px 16px; min-width: 200px;">
                         <div style="font-weight: 800; color: #702e5e;">${t.test_siglas || t.test_code}</div>
                         ${t.test_nombre ? `<div style="font-size: 0.8rem; color: #475569; font-weight: 600; margin-top: 2px; line-height: 1.35;">${t.test_nombre}</div>` : ''}
                     </td>

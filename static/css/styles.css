@@ -4770,6 +4770,17 @@ body.is-patient .main-content {
         margin-left: 0 !important;
     }
 
+    table.mobile-card-table tbody td.mc-stack-cell {
+        flex-direction: column !important;
+        align-items: flex-start !important;
+        text-align: left !important;
+        gap: 0.18rem !important;
+        background: #faf5ff !important;
+        border-radius: 10px !important;
+        padding: 0.55rem 0.7rem !important;
+        margin: 0.15rem 0 !important;
+    }
+
     table.mobile-card-table tbody td.mc-actions-cell {
         flex-direction: column !important;
         align-items: stretch !important;
@@ -4797,11 +4808,15 @@ body.is-patient .main-content {
     table.mobile-card-table tbody td.mc-actions-cell button,
     table.mobile-card-table tbody td.mc-actions-cell a {
         flex: 1 1 auto !important;
+        height: 36px !important;
+        box-sizing: border-box !important;
+        display: inline-flex !important;
+        align-items: center !important;
         justify-content: center !important;
         margin-left: 0 !important;
         text-align: center !important;
         font-size: 0.78rem !important;
-        padding: 0.42rem 0.65rem !important;
+        padding: 0 0.65rem !important;
     }
 }
 
