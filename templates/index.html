@@ -9735,12 +9735,40 @@
                         <div style="font-size: 2.4rem; margin-bottom: 0.35rem;">💬</div>
                         <h4 style="margin: 0 0 0.35rem 0;">Vincular WhatsApp Automático</h4>
                         <p class="text-secondary" style="font-size: 0.85rem; max-width: 500px; margin: 0 auto 0.85rem;">
-                            Escanea el código QR desde WhatsApp → Dispositivos vinculados para que el sistema envíe automáticamente confirmaciones y recordatorios de citas.
+                            Escanea el código QR (si estás en PC) o usa el código de 8 dígitos (si estás desde tu teléfono) para enviar confirmaciones y recordatorios automáticos.
                         </p>
                         <div id="ob-wa-status-box" style="display: inline-block; padding: 0.45rem 1rem; border-radius: 999px; font-weight: 700; font-size: 0.85rem; margin-bottom: 0.85rem; background: #f1f5f9; color: #475569;">Consultando estado de WhatsApp...</div>
                         <div id="ob-wa-qr-container" style="margin: 0.5rem auto 0.9rem; max-width: 240px;"></div>
-                        <div>
+                        <div style="margin-bottom: 1rem;">
                             <button type="button" class="btn btn-sm btn-secondary" onclick="loadOnboardingWhatsAppStatus(true)" style="font-weight: 700;">🔄 Actualizar QR / Estado</button>
+                        </div>
+
+                        <!-- Opción alternativa: Código de 8 dígitos desde el mismo teléfono -->
+                        <div id="ob-wa-pairing-section" style="max-width: 460px; margin: 0 auto; text-align: left; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 0.85rem 1rem;">
+                            <div style="font-weight: 700; font-size: 0.86rem; color: var(--primary-color, #702e5e); margin-bottom: 0.2rem;">
+                                📲 ¿Estás desde tu teléfono? Usa código de 8 dígitos
+                            </div>
+                            <p class="text-secondary" style="font-size: 0.78rem; margin: 0 0 0.6rem 0; line-height: 1.35;">
+                                Escribe tu número de WhatsApp con código de país (sin <code>+</code> ni espacios):
+                            </p>
+                            <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center;">
+                                <input type="tel" id="ob-wa-pairing-phone" placeholder="Ej: 584121234567" style="flex: 1; min-width: 165px; padding: 0.48rem 0.7rem; border-radius: 8px; border: 1.5px solid #cbd5e1; font-size: 0.85rem; font-weight: 600; background: #ffffff;">
+                                <button type="button" id="btn-ob-wa-pairing" class="btn btn-primary btn-sm" onclick="requestOnboardingWhatsAppPairingCode()" style="padding: 0.5rem 0.9rem; font-weight: 700; border-radius: 8px; white-space: nowrap;">
+                                    🔑 Generar código
+                                </button>
+                            </div>
+                            <div id="ob-wa-pairing-result" class="hide" style="margin-top: 0.75rem; padding: 0.75rem; border-radius: 10px; background: #ecfdf5; border: 1.5px solid #a7f3d0; text-align: center;">
+                                <div style="font-size: 0.75rem; font-weight: 700; color: #065f46; margin-bottom: 0.3rem;">Tu código de vinculación:</div>
+                                <div style="display: inline-flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: center;">
+                                    <span id="ob-wa-pairing-code" style="font-family: monospace; font-size: 1.4rem; font-weight: 900; letter-spacing: 0.14em; color: #0f172a; background: #ffffff; padding: 0.3rem 0.75rem; border-radius: 8px; border: 1.5px solid #6ee7b7;">----</span>
+                                    <button type="button" class="btn btn-sm btn-primary" onclick="copyOnboardingWhatsAppPairingCode(this)" style="font-weight: 700; padding: 0.4rem 0.75rem; border-radius: 8px;">📋 Copiar</button>
+                                </div>
+                                <p style="font-size: 0.75rem; color: #047857; margin: 0.55rem 0 0 0; line-height: 1.4; text-align: left;">
+                                    1. Abre <strong>WhatsApp</strong> → <strong>Dispositivos vinculados</strong> → <strong>Vincular dispositivo</strong>.<br>
+                                    2. Toca abajo <strong>"Vincular con el número de teléfono en su lugar"</strong> y pega este código.
+                                </p>
+                            </div>
+                            <div id="ob-wa-pairing-error" class="hide" style="margin-top: 0.5rem; font-size: 0.78rem; font-weight: 600; color: #dc2626;"></div>
                         </div>
                     </div>
                 </div>
