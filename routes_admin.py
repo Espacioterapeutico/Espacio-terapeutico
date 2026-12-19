@@ -1456,12 +1456,32 @@ def superadmin_get_stats():
               )
         """, (now_str,))
         psicologos_deudores = cursor.fetchone()[0] or 0
+
+        por_profesion = []
+        try:
+            cursor.execute("PRAGMA table_info(usuarios)")
+            _ucols = [r[1] for r in cursor.fetchall()]
+            if 'especialidad_profesional' in _ucols:
+                cursor.execute("""
+                    SELECT COALESCE(NULLIF(TRIM(especialidad_profesional), ''), 'Psicología') AS prof, COUNT(id) AS cnt
+                    FROM usuarios
+                    WHERE role = 'psicologo'
+                    GROUP BY prof
+                    HAVING cnt > 0
+                    ORDER BY cnt DESC, prof ASC
+                """)
+                por_profesion = [{'profesion': r[0], 'total': r[1]} for r in cursor.fetchall()]
+            elif total_psicologos > 0:
+                por_profesion = [{'profesion': 'Psicología', 'total': total_psicologos}]
+        except Exception:
+            pass
         
         return jsonify({
             'total_pacientes': total_pacientes,
             'total_psicologos': total_psicologos,
             'psicologos_activos': psicologos_activos,
-            'psicologos_deudores': psicologos_deudores
+            'psicologos_deudores': psicologos_deudores,
+            'por_profesion': por_profesion
         })
     except Exception as e:
         return jsonify({'error': str(e)}), 500

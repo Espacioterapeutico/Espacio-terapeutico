@@ -19129,6 +19129,11 @@ async function loadSuperadminData() {
             if (elAct) elAct.textContent = stats.psicologos_activos || 0;
             const elDeud = document.getElementById('sa-stat-psicologos-deudores');
             if (elDeud) elDeud.textContent = stats.psicologos_deudores || 0;
+            const brkEl = document.getElementById('sa-stat-prof-breakdown');
+            if (brkEl) {
+                const listProf = Array.isArray(stats.por_profesion) ? stats.por_profesion.filter(x => x.total > 0) : [];
+                brkEl.innerHTML = listProf.map(x => `<span style="font-size: 0.7rem; font-weight: 700; color: #334155; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 999px; padding: 1px 7px; white-space: nowrap;">${x.total} ${String(x.profesion).replace(/</g,'&lt;')}</span>`).join('');
+            }
         }
     } catch (errStats) {
         console.error("Error al cargar estadísticas superadmin:", errStats);
@@ -19154,7 +19159,7 @@ async function loadSuperadminData() {
             return;
         }
         _superadminTherapistsList = Array.isArray(data) ? data : [];
-        if (countEl) countEl.textContent = `${_superadminTherapistsList.length} Psicólogo(s) Registrado(s)`;
+        if (countEl) countEl.textContent = `${_superadminTherapistsList.length} Profesional(es) Registrado(s)`;
         
         renderSuperadminTherapistsTable();
         loadSuperadminSubscriptionPaymentMethods();
