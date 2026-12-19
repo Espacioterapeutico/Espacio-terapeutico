@@ -13834,19 +13834,6 @@
             </div>
             <form id="quick-profile-form" onsubmit="saveQuickProfileSettings(event)" style="display: flex; flex-direction: column; flex: 1; min-height: 0;">
                 <div class="modal-body" style="padding: 1.25rem 1.4rem; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 0.95rem;">
-                    <!-- Enlaces rápidos en 1 clic -->
-                    <div style="display: flex; flex-direction: column; gap: 0.45rem; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 0.7rem 0.85rem;">
-                        <span style="font-size: 0.74rem; font-weight: 800; color: #64748b; text-transform: uppercase; letter-spacing: 0.04em;">Enlaces rápidos para compartir</span>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
-                            <button type="button" onclick="copyQuickProfileLink('autoagenda', this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.52rem 0.65rem; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #ffffff; color: #702e5e; font-weight: 700; font-size: 0.8rem; cursor: pointer; transition: all 0.15s ease;">
-                                📋 Auto-agenda
-                            </button>
-                            <button type="button" onclick="copyQuickProfileLink('preentrevista', this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.52rem 0.65rem; border-radius: 10px; border: 1.5px solid #a7f3d0; background: #ecfdf5; color: #065f46; font-weight: 700; font-size: 0.8rem; cursor: pointer; transition: all 0.15s ease;">
-                                📋 Pre-entrevista
-                            </button>
-                        </div>
-                    </div>
-
                     <!-- Foto de perfil -->
                     <div style="display: flex; align-items: center; gap: 1rem; background: #faf5ff; border: 1.5px solid #e9d5ff; border-radius: 16px; padding: 0.8rem 1rem;">
                         <img id="qp-foto-preview" src="/static/logo.png" alt="Foto de perfil" style="width: 68px; height: 68px; border-radius: 50%; object-fit: cover; border: 2.5px solid #702e5e; background: #ffffff; flex-shrink: 0;">
@@ -13943,6 +13930,19 @@
                             <button type="button" class="btn btn-secondary btn-sm" onclick="goFromQuickProfileTo('horarios')" style="height: 36px; font-size: 0.8rem; font-weight: 700; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; padding: 0 0.5rem; white-space: nowrap;">Horarios</button>
                             <button type="button" class="btn btn-secondary btn-sm" onclick="goFromQuickProfileTo('pagos')" style="height: 36px; font-size: 0.8rem; font-weight: 700; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; padding: 0 0.5rem; white-space: nowrap;">Cobros</button>
                             <button type="button" class="btn btn-secondary btn-sm" onclick="goFromQuickProfileTo('perfil')" style="height: 36px; font-size: 0.8rem; font-weight: 700; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; padding: 0 0.5rem; white-space: nowrap;">Perfil completo</button>
+                        </div>
+                    </div>
+
+                    <!-- Enlaces rápidos en 1 clic -->
+                    <div style="display: flex; flex-direction: column; gap: 0.45rem; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 0.8rem 1rem;">
+                        <span style="font-size: 0.78rem; font-weight: 800; color: #1e293b;">Enlaces rápidos para compartir</span>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem;">
+                            <button type="button" onclick="copyQuickProfileLink('autoagenda', this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.52rem 0.65rem; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #ffffff; color: #702e5e; font-weight: 700; font-size: 0.8rem; cursor: pointer; transition: all 0.15s ease;">
+                                📋 Auto-agenda
+                            </button>
+                            <button type="button" onclick="copyQuickProfileLink('preentrevista', this)" style="display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; padding: 0.52rem 0.65rem; border-radius: 10px; border: 1.5px solid #a7f3d0; background: #ecfdf5; color: #065f46; font-weight: 700; font-size: 0.8rem; cursor: pointer; transition: all 0.15s ease;">
+                                📋 Pre-entrevista
+                            </button>
                         </div>
                     </div>
                 </div>
