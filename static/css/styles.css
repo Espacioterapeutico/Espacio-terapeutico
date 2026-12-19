@@ -4244,20 +4244,20 @@ body.is-patient .main-content {
     flex-wrap: wrap;
     gap: 0.5rem;
     width: 100%;
-    max-width: 960px;
+    max-width: 1120px;
     margin: 0 auto 1.25rem auto;
 }
 
 #view-settings .settings-sub-bar > button {
     flex: 1 1 0;
-    min-width: 145px;
-    max-width: 240px;
+    min-width: 130px;
+    max-width: 230px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     text-align: center;
     border-radius: 10px;
-    padding: 0.5rem 0.85rem;
+    padding: 0.5rem 0.75rem;
     font-weight: 700;
     font-size: 0.82rem;
     text-transform: none;

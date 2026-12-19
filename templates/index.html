@@ -4395,7 +4395,9 @@
                         <button type="button" id="set-tab-apariencia" data-settings-group="perfil" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('apariencia')">Apariencia</button>
 
                         <!-- Grupo Pacientes -->
-                        <button type="button" id="set-tab-preentrevista" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('preentrevista')">Formularios y nóminas</button>
+                        <button type="button" id="set-tab-preentrevista" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('preentrevista')">Pre-entrevista</button>
+                        <button type="button" id="set-tab-consentimientos" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('consentimientos')">Consentimiento Informado</button>
+                        <button type="button" id="set-tab-nominas" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('nominas')">Nóminas (Excel)</button>
                         <button type="button" id="set-tab-enlaces" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('enlaces')">Enlaces</button>
                         <button type="button" id="set-tab-terminos" data-settings-group="pacientes" class="btn btn-sm btn-secondary hide" onclick="switchSettingsTab('terminos')">Términos</button>
 
@@ -6716,8 +6718,8 @@
 
                     <!-- Pacientes (Pre-entrevista, Consentimiento Informado y Nóminas Excel) Tab Content -->
                     <div id="set-card-preentrevista" class="settings-tab-content hide">
-                        <!-- Sub-pestañas de Pacientes en Ajustes -->
-                        <div class="pacientes-settings-subtabs">
+                        <!-- Sub-pestañas de Pacientes en Ajustes (unificadas arriba en una sola línea) -->
+                        <div class="pacientes-settings-subtabs hide" style="display: none !important;">
                             <button type="button" id="pac-set-btn-preentrevista" class="btn btn-sm btn-primary" onclick="switchPacientesSettingsSubTab('preentrevista')">📝 Pre-entrevista</button>
                             <button type="button" id="pac-set-btn-consentimientos" class="btn btn-sm btn-secondary" onclick="switchPacientesSettingsSubTab('consentimientos')">📜 Consentimiento Informado</button>
                             <button type="button" id="pac-set-btn-nominas" class="btn btn-sm btn-secondary" onclick="switchPacientesSettingsSubTab('nominas')">📊 Nóminas (Excel)</button>

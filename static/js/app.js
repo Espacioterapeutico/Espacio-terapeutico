@@ -26648,7 +26648,7 @@ function switchSettingsTab(tabName, opts = {}) {
         perfil: 'perfil', apariencia: 'perfil',
         horarios: 'horarios',
         pagos: 'pagos',
-        preentrevista: 'pacientes', enlaces: 'pacientes', terminos: 'pacientes',
+        preentrevista: 'pacientes', consentimientos: 'pacientes', nominas: 'pacientes', enlaces: 'pacientes', terminos: 'pacientes',
         whatsapp: 'conexiones', google: 'conexiones', firebase: 'conexiones',
         equipo: 'equipo',
         suscripcion: 'cuenta', password: 'cuenta', backup: 'cuenta',
@@ -26684,7 +26684,10 @@ function switchSettingsTab(tabName, opts = {}) {
         subBar.style.display = visibleSubCount > 0 ? 'flex' : 'none';
     }
 
-    const tabs = ['perfil', 'apariencia', 'equipo', 'suscripcion', 'backup', 'google', 'whatsapp', 'horarios', 'pagos', 'firebase', 'enlaces', 'password', 'contrasena', 'terminos', 'preentrevista', 'soporte'];
+    const isPacientesFormSubtab = (tabName === 'preentrevista' || tabName === 'consentimientos' || tabName === 'nominas');
+    const activeCardName = isPacientesFormSubtab ? 'preentrevista' : tabName;
+
+    const tabs = ['perfil', 'apariencia', 'equipo', 'suscripcion', 'backup', 'google', 'whatsapp', 'horarios', 'pagos', 'firebase', 'enlaces', 'password', 'contrasena', 'terminos', 'preentrevista', 'consentimientos', 'nominas', 'soporte'];
     tabs.forEach(t => {
         const btn = document.getElementById(`set-tab-${t}`);
         const card = document.getElementById(`set-card-${t}`);
@@ -26702,8 +26705,9 @@ function switchSettingsTab(tabName, opts = {}) {
                 card.classList.add('hide');
                 card.style.setProperty('display', 'none', 'important');
             } else {
-                card.classList.toggle('hide', t !== tabName);
-                card.style.display = (t === tabName) ? 'block' : 'none';
+                const showCard = (t === activeCardName);
+                card.classList.toggle('hide', !showCard);
+                card.style.display = showCard ? 'block' : 'none';
             }
         }
     });
@@ -26713,6 +26717,13 @@ function switchSettingsTab(tabName, opts = {}) {
     }
     if (tabName === 'preentrevista') {
         loadPreentrevistaConfigForSettings();
+        if (typeof switchPacientesSettingsSubTab === 'function') {
+            switchPacientesSettingsSubTab('preentrevista');
+        }
+    } else if (tabName === 'consentimientos' || tabName === 'nominas') {
+        if (typeof switchPacientesSettingsSubTab === 'function') {
+            switchPacientesSettingsSubTab(tabName);
+        }
     }
 
     if (tabName !== 'whatsapp' && typeof waPollInterval !== 'undefined' && waPollInterval) {
@@ -26789,7 +26800,9 @@ const SETTINGS_TAB_LABELS = {
     perfil: 'Perfil público',
     apariencia: 'Apariencia',
     horarios: 'Horarios de atención',
-    preentrevista: 'Formularios y nóminas',
+    preentrevista: 'Pre-entrevista',
+    consentimientos: 'Consentimiento Informado',
+    nominas: 'Nóminas (Excel)',
     enlaces: 'Enlaces',
     terminos: 'Términos',
     whatsapp: 'WhatsApp',
@@ -26850,9 +26863,9 @@ function getSettingsMobileGroupItems(group) {
 
     if (group === 'pacientes') {
         return [
-            { label: '📝 Pre-entrevista', action: () => { switchSettingsTab('preentrevista', { mobileDetailLabel: 'Pre-entrevista' }); if (typeof switchPacientesSettingsSubTab === 'function') switchPacientesSettingsSubTab('preentrevista'); } },
-            { label: '📜 Consentimiento Informado', action: () => { switchSettingsTab('preentrevista', { mobileDetailLabel: 'Consentimiento Informado' }); if (typeof switchPacientesSettingsSubTab === 'function') switchPacientesSettingsSubTab('consentimientos'); } },
-            { label: '📊 Nóminas (Excel)', action: () => { switchSettingsTab('preentrevista', { mobileDetailLabel: 'Nóminas (Excel)' }); if (typeof switchPacientesSettingsSubTab === 'function') switchPacientesSettingsSubTab('nominas'); } },
+            { label: '📝 Pre-entrevista', action: () => { switchSettingsTab('preentrevista', { mobileDetailLabel: 'Pre-entrevista' }); } },
+            { label: '📜 Consentimiento Informado', action: () => { switchSettingsTab('consentimientos', { mobileDetailLabel: 'Consentimiento Informado' }); } },
+            { label: '📊 Nóminas (Excel)', action: () => { switchSettingsTab('nominas', { mobileDetailLabel: 'Nóminas (Excel)' }); } },
             { label: '🔗 Enlaces', action: () => { switchSettingsTab('enlaces', { mobileDetailLabel: 'Enlaces' }); } },
             { label: '📄 Términos', action: () => { switchSettingsTab('terminos', { mobileDetailLabel: 'Términos' }); } }
         ];
