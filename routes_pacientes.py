@@ -621,6 +621,15 @@ def create_patient():
             username = f"user_{int(time.time())}_{psic_id}"
             password_hash = ""
         
+        try:
+            cursor.execute("PRAGMA table_info(pacientes)")
+            _pcols = {r[1] for r in cursor.fetchall()}
+            for _rc in ('representante_nombre', 'representante_parentesco', 'representante_cedula', 'representante_telefono'):
+                if _rc not in _pcols:
+                    cursor.execute(f"ALTER TABLE pacientes ADD COLUMN {_rc} TEXT DEFAULT ''")
+        except Exception:
+            pass
+
         cursor.execute("""
             INSERT INTO pacientes (
                 nombres, apellidos, cedula, pronombre, genero, edad, lugar_nacimiento, fecha_nacimiento,
@@ -631,8 +640,9 @@ def create_patient():
                 asistencia_previa_psicologo, motivo_consulta, expectativas, farmacologia,
                 contacto_emergencia_nombre, contacto_emergencia_parentesco, diagnostico,
                 username, password_hash, psicologo_id, costo_personalizado, moneda_personalizada,
-                costo_paquete_personalizado, sesiones_paquete_personalizado, organizacion_id, estado
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                costo_paquete_personalizado, sesiones_paquete_personalizado, organizacion_id, estado,
+                representante_nombre, representante_parentesco, representante_cedula, representante_telefono
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             nombres, apellidos, cedula, data.get('pronombre'), data.get('genero'), data.get('edad'),
             data.get('lugar_nacimiento'), data.get('fecha_nacimiento'), data.get('residencia_actual'),
@@ -644,7 +654,9 @@ def create_patient():
             data.get('asistencia_previa_psicologo'), data.get('motivo_consulta'), data.get('expectativas'),
             data.get('farmacologia'), data.get('contacto_emergencia_nombre'), data.get('contacto_emergencia_parentesco'),
             data.get('diagnostico'), username, password_hash, session.get('user_id'), costo_personalizado, moneda_personalizada,
-            costo_paquete_personalizado, sesiones_paquete_personalizado, org_id_val, estado
+            costo_paquete_personalizado, sesiones_paquete_personalizado, org_id_val, estado,
+            (data.get('representante_nombre') or '').strip(), (data.get('representante_parentesco') or '').strip(),
+            (data.get('representante_cedula') or '').strip(), (data.get('representante_telefono') or '').strip()
         ))
         db.commit()
         patient_id = cursor.lastrowid
@@ -729,6 +741,15 @@ def update_patient(patient_id):
         pre_entrevista_extra_val = raw_extra.strip()
 
     try:
+        try:
+            cursor.execute("PRAGMA table_info(pacientes)")
+            _pcols = {r[1] for r in cursor.fetchall()}
+            for _rc in ('representante_nombre', 'representante_parentesco', 'representante_cedula', 'representante_telefono'):
+                if _rc not in _pcols:
+                    cursor.execute(f"ALTER TABLE pacientes ADD COLUMN {_rc} TEXT DEFAULT ''")
+        except Exception:
+            pass
+
         cursor.execute("""
             UPDATE pacientes SET 
                 nombres = ?, apellidos = ?, cedula = ?, pronombre = ?, genero = ?, edad = ?,
@@ -741,7 +762,8 @@ def update_patient(patient_id):
                 contacto_emergencia_nombre = ?, contacto_emergencia_parentesco = ?, diagnostico = ?,
                 costo_personalizado = ?, moneda_personalizada = ?,
                 costo_paquete_personalizado = ?, sesiones_paquete_personalizado = ?,
-                organizacion_id = ?, estado = ?
+                organizacion_id = ?, estado = ?,
+                representante_nombre = ?, representante_parentesco = ?, representante_cedula = ?, representante_telefono = ?
             WHERE id = ?
         """, (
             nombres, apellidos, cedula, data.get('pronombre'), data.get('genero'), data.get('edad'),
@@ -754,7 +776,10 @@ def update_patient(patient_id):
             data.get('asistencia_previa_psicologo'), data.get('motivo_consulta'), data.get('expectativas'),
             data.get('farmacologia'), data.get('contacto_emergencia_nombre'), data.get('contacto_emergencia_parentesco'),
             data.get('diagnostico'), costo_personalizado, moneda_personalizada,
-            costo_paquete_personalizado, sesiones_paquete_personalizado, org_id_val, estado, patient_id
+            costo_paquete_personalizado, sesiones_paquete_personalizado, org_id_val, estado,
+            (data.get('representante_nombre') or '').strip(), (data.get('representante_parentesco') or '').strip(),
+            (data.get('representante_cedula') or '').strip(), (data.get('representante_telefono') or '').strip(),
+            patient_id
         ))
         if has_extra_key:
             cursor.execute("UPDATE pacientes SET pre_entrevista_extra = ? WHERE id = ?", (pre_entrevista_extra_val, patient_id))

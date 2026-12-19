@@ -620,7 +620,15 @@ def admin_message_templates():
     cursor = db.cursor()
     user_id = session.get('user_id')
     
-    keys = ['msg_agendada', 'msg_confirmacion', 'msg_confirmacion_ok', 'msg_cancelacion_ok', 'msg_cancelacion_no_conf', 'msg_recordatorio', 'msg_reagendamiento', 'msg_cierre', 'auto_reagendamiento_activo', 'msg_cumpleanos', 'auto_cumpleanos_activo', 'hora_cumpleanos', 'msg_herramientas', 'msg_pizarra', 'msg_fuera_jornada_aceptada', 'msg_fuera_jornada_declinada', 'msg_vencimiento_paquete', 'dias_aviso_vencimiento_paquete']
+    keys = [
+        'msg_agendada', 'msg_confirmacion', 'msg_confirmacion_ok', 'msg_cancelacion_ok',
+        'msg_cancelacion_no_conf', 'msg_recordatorio', 'msg_reagendamiento', 'msg_cierre',
+        'auto_reagendamiento_activo', 'msg_cumpleanos', 'auto_cumpleanos_activo', 'hora_cumpleanos',
+        'msg_herramientas', 'msg_pizarra', 'msg_fuera_jornada_aceptada', 'msg_fuera_jornada_declinada',
+        'msg_vencimiento_paquete', 'dias_aviso_vencimiento_paquete',
+        'msg_rep_agendada', 'msg_rep_confirmacion', 'msg_rep_recordatorio',
+        'msg_pareja_agendada', 'msg_pareja_confirmacion', 'msg_pareja_recordatorio'
+    ]
     
     if request.method == 'GET':
         templates = {}
@@ -647,7 +655,35 @@ def admin_message_templates():
                 val = "Hola *{nombre}* 👋 Te recordamos que aún tienes *{sesiones} sesión(es)* pendientes de tu paquete prepagado, las cuales vencen el *{fecha_vencimiento}* (en {dias_restantes} día(s)).\n\nAgenda pronto tu próxima sesión para aprovecharlas. ¡Te esperamos! — {psicologo}"
             elif not val and key == 'dias_aviso_vencimiento_paquete':
                 val = "7"
+            elif not val and key == 'msg_rep_agendada':
+                val = "Hola *{representante}* 👋 Se ha agendado la consulta de *{paciente}* para el *{fecha}* a las *{hora}* en modalidad *{modalidad}*. ¡Nos vemos pronto!"
+            elif not val and key == 'msg_rep_confirmacion':
+                val = "Hola *{representante}* 👋 Te recordamos la consulta de *{paciente}* para el *{fecha}* a las *{hora}* ({modalidad}).\n\nPor favor confirma o gestiona la asistencia aquí:\n👉 {link_confirmacion}"
+            elif not val and key == 'msg_rep_recordatorio':
+                val = "Hola *{representante}* 👋 Recordatorio: hoy es la consulta de *{paciente}* a las *{hora}* ({modalidad}). {link_conexion}"
+            elif not val and key == 'msg_pareja_agendada':
+                val = "Hola *{nombre}* 👋 Se ha agendado su sesión de *Terapia de Pareja* ({pareja}) para el *{fecha}* a las *{hora}* en modalidad *{modalidad}*. ¡Los esperamos!"
+            elif not val and key == 'msg_pareja_confirmacion':
+                val = "Hola *{nombre}* 👋 Recordamos su sesión de *Terapia de Pareja* ({pareja}) para el *{fecha}* a las *{hora}* ({modalidad}).\n\nCualquiera de los dos puede confirmar la asistencia aquí:\n👉 {link_confirmacion}"
+            elif not val and key == 'msg_pareja_recordatorio':
+                val = "Hola *{nombre}* 👋 Recordatorio: hoy tienen su sesión de *Terapia de Pareja* ({pareja}) a las *{hora}* ({modalidad}). {link_conexion}"
             templates[key] = val
+
+        # Flags de poblaciones atendidas para mostrar pestañas condicionales
+        atiende_menores = False
+        atiende_parejas = False
+        try:
+            cursor.execute("SELECT poblaciones_json FROM usuarios WHERE id = ?", (user_id,))
+            urow = cursor.fetchone()
+            pobs = json.loads(urow['poblaciones_json']) if (urow and urow['poblaciones_json']) else []
+            if isinstance(pobs, list):
+                pobs_low = [str(x).lower() for x in pobs]
+                atiende_menores = any(('niñ' in x or 'adolesc' in x or 'infantil' in x or 'menor' in x) for x in pobs_low)
+                atiende_parejas = any('pareja' in x for x in pobs_low)
+        except Exception:
+            pass
+        templates['atiende_menores'] = atiende_menores
+        templates['atiende_parejas'] = atiende_parejas
         return jsonify(templates)
         
     data = request.json or {}
@@ -1232,9 +1268,80 @@ def _execute_whatsapp_reminders_inner(db=None):
 
     future_3days_str = (now_local + timedelta(days=3)).strftime('%Y-%m-%d')
 
+    # Asegurar columnas de representante en pacientes antes de consultar
+    try:
+        cursor.execute("PRAGMA table_info(pacientes)")
+        _pcols_wa = {r[1] for r in cursor.fetchall()}
+        for _rc in ('representante_nombre', 'representante_parentesco', 'representante_cedula', 'representante_telefono'):
+            if _rc not in _pcols_wa:
+                cursor.execute(f"ALTER TABLE pacientes ADD COLUMN {_rc} TEXT DEFAULT ''")
+        db.commit()
+    except Exception:
+        pass
+
+    def _get_psic_tpl(base_key, psych_id_val, fallback_str):
+        for k in (f"{base_key}_{psych_id_val}", base_key):
+            cursor.execute("SELECT valor FROM configuracion WHERE clave = ?", (k,))
+            rr = cursor.fetchone()
+            if rr and rr['valor'] and str(rr['valor']).strip():
+                return rr['valor']
+        return fallback_str
+
+    def _resolve_wa_target_and_tpl(cita_obj, psych_id_val, phase_key, default_ind_tpl):
+        """
+        Determina el teléfono destinatario y la plantilla apropiada:
+        - Si es cita de Pareja (pareja_id): usa plantilla de pareja y reemplaza {pareja}.
+        - Si es menor de edad (< 18) con representante_telefono (o sin teléfono propio pero con representante_telefono):
+          envía al representante y usa plantilla de representante con {representante} y {paciente}.
+        - Si no: usa teléfono del paciente y plantilla individual.
+        """
+        pat_full = f"{cita_obj.get('pat_nombres', '')} {cita_obj.get('pat_apellidos', '')}".strip()
+        target_phone = cita_obj.get('pat_telefono') or ''
+        rep_tel = (cita_obj.get('rep_telefono') or '').strip()
+        rep_nom = (cita_obj.get('rep_nombre') or '').strip() or 'Representante'
+        pareja_id_val = cita_obj.get('pareja_id')
+
+        # 1. Caso Terapia de Pareja
+        if pareja_id_val:
+            pareja_lbl = pat_full
+            try:
+                cursor.execute("SELECT nombre_pareja FROM parejas WHERE id = ?", (pareja_id_val,))
+                pr = cursor.fetchone()
+                if pr and pr['nombre_pareja']:
+                    pareja_lbl = pr['nombre_pareja']
+            except Exception:
+                pass
+            if phase_key == 'confirmacion':
+                def_p = "Hola *{nombre}* 👋 Recordamos su sesión de *Terapia de Pareja* ({pareja}) para el *{fecha}* a las *{hora}* ({modalidad}).\n\nCualquiera de los dos puede confirmar la asistencia aquí:\n👉 {link_confirmacion}"
+                tpl_p = _get_psic_tpl('msg_pareja_confirmacion', psych_id_val, def_p)
+            else:
+                def_p = "Hola *{nombre}* 👋 Recordatorio: hoy tienen su sesión de *Terapia de Pareja* ({pareja}) a las *{hora}* ({modalidad}). {link_conexion}"
+                tpl_p = _get_psic_tpl('msg_pareja_recordatorio', psych_id_val, def_p)
+            return target_phone, tpl_p.replace('{pareja}', pareja_lbl)
+
+        # 2. Caso Menor de edad con representante
+        try:
+            edad_num = int(str(cita_obj.get('pat_edad') or '').strip())
+        except Exception:
+            edad_num = None
+        is_minor_with_rep = bool(rep_tel and ((edad_num is not None and edad_num < 18) or not target_phone.strip()))
+        if is_minor_with_rep:
+            if phase_key == 'confirmacion':
+                def_r = "Hola *{representante}* 👋 Te recordamos la consulta de *{paciente}* para el *{fecha}* a las *{hora}* ({modalidad}).\n\nPor favor confirma o gestiona la asistencia aquí:\n👉 {link_confirmacion}"
+                tpl_r = _get_psic_tpl('msg_rep_confirmacion', psych_id_val, def_r)
+            else:
+                def_r = "Hola *{representante}* 👋 Recordatorio: hoy es la consulta de *{paciente}* a las *{hora}* ({modalidad}). {link_conexion}"
+                tpl_r = _get_psic_tpl('msg_rep_recordatorio', psych_id_val, def_r)
+            tpl_r = tpl_r.replace('{representante}', rep_nom).replace('{paciente}', pat_full)
+            return rep_tel, tpl_r
+
+        # 3. Caso Individual normal
+        return target_phone, default_ind_tpl
+
     # 1. ENVIAR CONFIRMACIONES PARA CITAS PRÓXIMAS (Citas no confirmadas en la ventana día previo)
     cursor.execute("""
         SELECT af.*, p.nombres as pat_nombres, p.apellidos as pat_apellidos, p.telefono as pat_telefono, p.pais as pat_pais, p.zona_horaria as pat_zona_horaria, p.psicologo_id,
+               p.edad as pat_edad, p.representante_nombre as rep_nombre, p.representante_telefono as rep_telefono,
                COALESCE(u.nombres, 'Paulo') as psic_nombres, COALESCE(u.apellidos, 'Mora') as psic_apellidos
         FROM agenda_finanzas af
         JOIN pacientes p ON af.paciente_id = p.id
@@ -1254,7 +1361,7 @@ def _execute_whatsapp_reminders_inner(db=None):
     for cita_raw in citas_confirmar:
         try:
             cita = dict(cita_raw)
-            phone = cita.get('pat_telefono')
+            phone = cita.get('pat_telefono') or cita.get('rep_telefono')
             pat_name = f"{cita.get('pat_nombres', '')} {cita.get('pat_apellidos', '')}".strip()
             if not phone or not phone.strip():
                 print(f"[CRON-WA]   Saltando {pat_name}: sin teléfono", flush=True)
@@ -1345,7 +1452,8 @@ def _execute_whatsapp_reminders_inner(db=None):
             cita_dict['link_confirmacion'] = link_confirmacion
             patient_dict['link_confirmacion'] = link_confirmacion
 
-            tmpl_conf = cfg_rows.get(f'msg_confirmacion_{psych_id}') or msg_conf_db or tmpl_conf_default
+            tmpl_conf_base = cfg_rows.get(f'msg_confirmacion_{psych_id}') or msg_conf_db or tmpl_conf_default
+            phone, tmpl_conf = _resolve_wa_target_and_tpl(cita, psych_id, 'confirmacion', tmpl_conf_base)
 
             mensaje_texto = format_whatsapp_message(tmpl_conf, patient_dict, cita_dict, psicologo_data)
             if '{link_confirmacion}' not in tmpl_conf and link_confirmacion not in mensaje_texto:
@@ -1381,6 +1489,7 @@ def _execute_whatsapp_reminders_inner(db=None):
     # 2. ENVIAR RECORDATORIOS (Citas CONFIRMADAS que cumplan el criterio de recordatorio)
     cursor.execute("""
         SELECT af.*, p.nombres as pat_nombres, p.apellidos as pat_apellidos, p.telefono as pat_telefono, p.pais as pat_pais, p.zona_horaria as pat_zona_horaria, p.psicologo_id,
+               p.edad as pat_edad, p.representante_nombre as rep_nombre, p.representante_telefono as rep_telefono,
                COALESCE(u.nombres, 'Paulo') as psic_nombres, COALESCE(u.apellidos, 'Mora') as psic_apellidos
         FROM agenda_finanzas af
         JOIN pacientes p ON af.paciente_id = p.id
@@ -1398,7 +1507,7 @@ def _execute_whatsapp_reminders_inner(db=None):
     for cita_raw in citas_recordar:
         try:
             cita = dict(cita_raw)
-            phone = cita.get('pat_telefono')
+            phone = cita.get('pat_telefono') or cita.get('rep_telefono')
             if not phone or not phone.strip():
                 continue
             pat_name = f"{cita.get('pat_nombres', '')} {cita.get('pat_apellidos', '')}".strip()
@@ -1460,7 +1569,8 @@ def _execute_whatsapp_reminders_inner(db=None):
                 'apellidos': cita.get('pat_apellidos', ''),
                 'pais': cita.get('pat_pais') or ''
             }
-            tmpl_rec = cfg_rows.get(f'msg_recordatorio_{psych_id}') or tmpl_rec_default
+            tmpl_rec_base = cfg_rows.get(f'msg_recordatorio_{psych_id}') or tmpl_rec_default
+            phone, tmpl_rec = _resolve_wa_target_and_tpl(cita, psych_id, 'recordatorio', tmpl_rec_base)
             mensaje_texto = format_whatsapp_message(tmpl_rec, patient_dict, cita_dict, psicologo_data)
 
             try:

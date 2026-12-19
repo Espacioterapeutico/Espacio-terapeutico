@@ -106,9 +106,13 @@ def get_patient_summary(patient_id):
     ensure_sesiones_columns(cursor)
     try:
         cursor.execute("PRAGMA table_info(pacientes)")
-        if 'etiqueta' not in [r[1] for r in cursor.fetchall()]:
+        _ecols = [r[1] for r in cursor.fetchall()]
+        if 'etiqueta' not in _ecols:
             cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
-            db.commit()
+        for _rc in ('representante_nombre', 'representante_parentesco', 'representante_cedula', 'representante_telefono'):
+            if _rc not in _ecols:
+                cursor.execute(f"ALTER TABLE pacientes ADD COLUMN {_rc} TEXT DEFAULT ''")
+        db.commit()
     except Exception:
         pass
     psic_id = get_psicologo_id_filter()
@@ -120,6 +124,7 @@ def get_patient_summary(patient_id):
                    residencia_actual, pais, ciudad, diagnostico,
                    fecha_nacimiento, lugar_nacimiento, con_quien_reside, estado_civil, nivel_academico, ocupacion,
                    contacto_emergencia_nombre, contacto_emergencia_parentesco,
+                   representante_nombre, representante_parentesco, representante_cedula, representante_telefono,
                    motivo_consulta, expectativas, asistencia_previa_psicologo, farmacologia,
                    antecedentes_medicos_personales, antecedentes_medicos_familiares,
                    antecedentes_psicologicos_personales, antecedentes_psicologicos_familiares,
@@ -133,6 +138,7 @@ def get_patient_summary(patient_id):
                    residencia_actual, pais, ciudad, diagnostico,
                    fecha_nacimiento, lugar_nacimiento, con_quien_reside, estado_civil, nivel_academico, ocupacion,
                    contacto_emergencia_nombre, contacto_emergencia_parentesco,
+                   representante_nombre, representante_parentesco, representante_cedula, representante_telefono,
                    motivo_consulta, expectativas, asistencia_previa_psicologo, farmacologia,
                    antecedentes_medicos_personales, antecedentes_medicos_familiares,
                    antecedentes_psicologicos_personales, antecedentes_psicologicos_familiares,

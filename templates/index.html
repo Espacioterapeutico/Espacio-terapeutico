@@ -5440,7 +5440,9 @@
                                 <div id="wa-subtab-templates">
                                     <div id="wa-templates-mode-bar" class="hide" style="display: flex; gap: 0.4rem; margin-bottom: 1rem; border-bottom: 1.5px solid var(--border-color); padding-bottom: 0.65rem; flex-wrap: wrap;">
                                         <button type="button" id="wa-tmpl-mode-ind" class="btn btn-sm btn-primary" onclick="switchWaTemplatesMode('individual')" style="font-weight: 700; border-radius: 8px; padding: 0.4rem 0.9rem; font-size: 0.82rem;">👤 Consulta Individual</button>
-                                        <button type="button" id="wa-tmpl-mode-grupal" class="btn btn-sm btn-secondary" onclick="switchWaTemplatesMode('grupal')" style="font-weight: 700; border-radius: 8px; padding: 0.4rem 0.9rem; font-size: 0.82rem;">🎓 Talleres y Grupos</button>
+                                        <button type="button" id="wa-tmpl-mode-rep" class="btn btn-sm btn-secondary hide" onclick="switchWaTemplatesMode('representante')" style="font-weight: 700; border-radius: 8px; padding: 0.4rem 0.9rem; font-size: 0.82rem;">👨‍👩‍👧 Menores (Representante)</button>
+                                        <button type="button" id="wa-tmpl-mode-pareja" class="btn btn-sm btn-secondary hide" onclick="switchWaTemplatesMode('pareja')" style="font-weight: 700; border-radius: 8px; padding: 0.4rem 0.9rem; font-size: 0.82rem;">👥 Parejas</button>
+                                        <button type="button" id="wa-tmpl-mode-grupal" class="btn btn-sm btn-secondary hide" onclick="switchWaTemplatesMode('grupal')" style="font-weight: 700; border-radius: 8px; padding: 0.4rem 0.9rem; font-size: 0.82rem;">🎓 Talleres y Grupos</button>
                                     </div>
                                     <div id="wa-tmpl-panel-individual">
                                     <p class="text-secondary mb-4" style="font-size: 0.85rem; line-height: 1.4;">Personaliza los mensajes que se enviarán automáticamente a tus pacientes. El sistema rellenará las variables <code>{nombre}</code>, <code>{fecha}</code>, <code>{hora}</code>, <code>{modalidad}</code>, <code>{link_conexion}</code> y <code>{link_confirmacion}</code>.</p>
@@ -5733,6 +5735,46 @@
                                                 <textarea id="template-taller-recordatorio" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: 8px; padding: 0.55rem; font-family: inherit; font-size: 0.84rem;"></textarea>
                                             </div>
                                             <button type="submit" class="btn btn-primary btn-block" style="width: 100%; font-weight: 700;">💾 Guardar Plantillas de Talleres y Grupos</button>
+                                        </form>
+                                    </div>
+
+                                    <!-- PANEL PLANTILLAS MENORES / REPRESENTANTE (VISIBLE SOLO SI ATIENDE NIÑOS O ADOLESCENTES) -->
+                                    <div id="wa-tmpl-panel-representante" class="hide">
+                                        <p class="text-secondary mb-3" style="font-size: 0.85rem; line-height: 1.4;">Personaliza los mensajes automáticos dirigidos al <strong>Representante Legal</strong> cuando el paciente es menor de edad (&lt; 18 años). Variables disponibles: <code>{representante}</code>, <code>{paciente}</code>, <code>{fecha}</code>, <code>{hora}</code>, <code>{modalidad}</code>, <code>{link_confirmacion}</code> y <code>{link_conexion}</code>.</p>
+                                        <form onsubmit="handleSaveMessageTemplates(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
+                                            <div style="background: #ffffff; border: 1.5px solid rgba(13,148,136,0.28); border-radius: 12px; padding: 0.9rem 1.05rem;">
+                                                <label for="template-rep-agendada" style="font-weight: 800; font-size: 0.88rem; color: #0f766e; display: block; margin-bottom: 0.25rem;">🗓️ 1. Cita Agendada (Representante)</label>
+                                                <textarea id="template-rep-agendada" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: 8px; padding: 0.55rem; font-family: inherit; font-size: 0.84rem;"></textarea>
+                                            </div>
+                                            <div style="background: #ffffff; border: 1.5px solid rgba(37,99,235,0.22); border-radius: 12px; padding: 0.9rem 1.05rem;">
+                                                <label for="template-rep-confirmacion" style="font-weight: 800; font-size: 0.88rem; color: #2563eb; display: block; margin-bottom: 0.25rem;">📲 2. Confirmación (1 día antes al Representante)</label>
+                                                <textarea id="template-rep-confirmacion" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: 8px; padding: 0.55rem; font-family: inherit; font-size: 0.84rem;"></textarea>
+                                            </div>
+                                            <div style="background: #ffffff; border: 1.5px solid rgba(16,185,129,0.25); border-radius: 12px; padding: 0.9rem 1.05rem;">
+                                                <label for="template-rep-recordatorio" style="font-weight: 800; font-size: 0.88rem; color: #059669; display: block; margin-bottom: 0.25rem;">📅 3. Recordatorio del Día (Representante)</label>
+                                                <textarea id="template-rep-recordatorio" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: 8px; padding: 0.55rem; font-family: inherit; font-size: 0.84rem;"></textarea>
+                                            </div>
+                                            <button type="submit" class="btn btn-primary btn-block" style="width: 100%; font-weight: 700;">💾 Guardar Plantillas de Representante</button>
+                                        </form>
+                                    </div>
+
+                                    <!-- PANEL PLANTILLAS TERAPIA DE PAREJA (VISIBLE SOLO SI ATIENDE PAREJAS) -->
+                                    <div id="wa-tmpl-panel-pareja" class="hide">
+                                        <p class="text-secondary mb-3" style="font-size: 0.85rem; line-height: 1.4;">Personaliza los mensajes automáticos para tus sesiones de <strong>Terapia de Pareja</strong> (se envían a ambos miembros con el mismo enlace de confirmación). Variables disponibles: <code>{nombre}</code>, <code>{pareja}</code>, <code>{fecha}</code>, <code>{hora}</code>, <code>{modalidad}</code>, <code>{link_confirmacion}</code> y <code>{link_conexion}</code>.</p>
+                                        <form onsubmit="handleSaveMessageTemplates(event)" style="display: flex; flex-direction: column; gap: 0.85rem;">
+                                            <div style="background: #ffffff; border: 1.5px solid rgba(112,46,94,0.28); border-radius: 12px; padding: 0.9rem 1.05rem;">
+                                                <label for="template-pareja-agendada" style="font-weight: 800; font-size: 0.88rem; color: var(--primary-color); display: block; margin-bottom: 0.25rem;">🗓️ 1. Cita de Pareja Agendada</label>
+                                                <textarea id="template-pareja-agendada" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: 8px; padding: 0.55rem; font-family: inherit; font-size: 0.84rem;"></textarea>
+                                            </div>
+                                            <div style="background: #ffffff; border: 1.5px solid rgba(37,99,235,0.22); border-radius: 12px; padding: 0.9rem 1.05rem;">
+                                                <label for="template-pareja-confirmacion" style="font-weight: 800; font-size: 0.88rem; color: #2563eb; display: block; margin-bottom: 0.25rem;">📲 2. Confirmación de Pareja (1 día antes)</label>
+                                                <textarea id="template-pareja-confirmacion" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: 8px; padding: 0.55rem; font-family: inherit; font-size: 0.84rem;"></textarea>
+                                            </div>
+                                            <div style="background: #ffffff; border: 1.5px solid rgba(16,185,129,0.25); border-radius: 12px; padding: 0.9rem 1.05rem;">
+                                                <label for="template-pareja-recordatorio" style="font-weight: 800; font-size: 0.88rem; color: #059669; display: block; margin-bottom: 0.25rem;">📅 3. Recordatorio del Día (Pareja)</label>
+                                                <textarea id="template-pareja-recordatorio" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: 8px; padding: 0.55rem; font-family: inherit; font-size: 0.84rem;"></textarea>
+                                            </div>
+                                            <button type="submit" class="btn btn-primary btn-block" style="width: 100%; font-weight: 700;">💾 Guardar Plantillas de Pareja</button>
                                         </form>
                                     </div>
                                 </div>
@@ -9947,7 +9989,31 @@
                             </div>
                             <div class="form-group col-4">
                                 <label for="p-edad">Edad</label>
-                                <input type="number" id="p-edad" min="0" placeholder="Auto / manual">
+                                <input type="number" id="p-edad" min="0" placeholder="Auto / manual" oninput="toggleMinorRepresentanteSection()">
+                            </div>
+                        </div>
+                        <div id="p-representante-section" class="hide" style="background: #f0fdfa; border: 1.5px solid #99f6e4; border-radius: 10px; padding: 0.9rem 1rem; margin: 0.5rem 0 0.85rem 0;">
+                            <div style="font-weight: 800; font-size: 0.88rem; color: #0f766e; margin-bottom: 0.2rem;">👨‍👩‍👧 Datos del Representante Legal (Paciente Menor de Edad)</div>
+                            <p style="margin: 0 0 0.65rem 0; font-size: 0.78rem; color: #115e59;">Las confirmaciones y recordatorios automáticos de WhatsApp se enviarán al teléfono del representante.</p>
+                            <div class="form-row">
+                                <div class="form-group col-6">
+                                    <label for="p-rep-nombre">Nombre y Apellido del Representante</label>
+                                    <input type="text" id="p-rep-nombre" placeholder="Ej. María González">
+                                </div>
+                                <div class="form-group col-6">
+                                    <label for="p-rep-parentesco">Parentesco</label>
+                                    <input type="text" id="p-rep-parentesco" placeholder="Ej. Madre, Padre, Tutor legal">
+                                </div>
+                            </div>
+                            <div class="form-row" style="margin-bottom: 0;">
+                                <div class="form-group col-6" style="margin-bottom: 0;">
+                                    <label for="p-rep-cedula">Cédula / ID del Representante</label>
+                                    <input type="text" id="p-rep-cedula" placeholder="Opcional">
+                                </div>
+                                <div class="form-group col-6" style="margin-bottom: 0;">
+                                    <label for="p-rep-telefono">WhatsApp del Representante *</label>
+                                    <input type="text" id="p-rep-telefono" placeholder="Ej. +584121234567">
+                                </div>
                             </div>
                         </div>
                         <div class="form-row">
@@ -13668,6 +13734,17 @@
                     <div class="form-group mb-3">
                         <label for="qa-telefono" style="font-weight: 700;">Número de Teléfono</label>
                         <input type="text" id="qa-telefono" class="form-control" placeholder="Ej. +593987654321">
+                    </div>
+                    <div class="form-group mb-3" style="background: #f0fdfa; padding: 0.65rem 0.85rem; border-radius: 8px; border: 1px solid #99f6e4;">
+                        <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #0f766e; cursor: pointer; margin: 0; font-size: 0.86rem;">
+                            <input type="checkbox" id="qa-es-menor" onchange="document.getElementById('qa-rep-fields').classList.toggle('hide', !this.checked)">
+                            👶 Paciente menor de edad (registrar representante)
+                        </label>
+                        <div id="qa-rep-fields" class="hide" style="margin-top: 0.65rem; display: flex; flex-direction: column; gap: 0.5rem;">
+                            <input type="text" id="qa-rep-nombre" class="form-control" placeholder="Nombre del Representante (Ej. María Pérez)">
+                            <input type="text" id="qa-rep-parentesco" class="form-control" placeholder="Parentesco (Madre, Padre, Tutor)">
+                            <input type="text" id="qa-rep-telefono" class="form-control" placeholder="WhatsApp del Representante (Ej. +58412...)">
+                        </div>
                     </div>
                     <div class="form-group mb-4" style="background: #f8fafc; padding: 10px; border-radius: 8px; border: 1px solid #e2e8f0;">
                         <label for="qa-estado" style="font-weight: 700; color: #0f172a;">Estado</label>

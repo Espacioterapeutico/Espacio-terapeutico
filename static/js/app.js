@@ -7104,6 +7104,11 @@ async function openEditPatientModal(patientId) {
         
         document.getElementById('p-emergencia-nom').value = p.contacto_emergencia_nombre || '';
         document.getElementById('p-emergencia-par').value = p.contacto_emergencia_parentesco || '';
+        if (document.getElementById('p-rep-nombre')) document.getElementById('p-rep-nombre').value = p.representante_nombre || '';
+        if (document.getElementById('p-rep-parentesco')) document.getElementById('p-rep-parentesco').value = p.representante_parentesco || '';
+        if (document.getElementById('p-rep-cedula')) document.getElementById('p-rep-cedula').value = p.representante_cedula || '';
+        if (document.getElementById('p-rep-telefono')) document.getElementById('p-rep-telefono').value = p.representante_telefono || '';
+        toggleMinorRepresentanteSection();
         document.getElementById('p-diagnostico').value = p.diagnostico || '';
         
         document.getElementById('p-costo-personalizado').value = (p.costo_personalizado !== null && p.costo_personalizado !== undefined) ? p.costo_personalizado : '';
@@ -7238,6 +7243,10 @@ async function handlePatientSubmit(e) {
         
         contacto_emergencia_nombre: document.getElementById('p-emergencia-nom').value,
         contacto_emergencia_parentesco: document.getElementById('p-emergencia-par').value,
+        representante_nombre: document.getElementById('p-rep-nombre')?.value.trim() || '',
+        representante_parentesco: document.getElementById('p-rep-parentesco')?.value.trim() || '',
+        representante_cedula: document.getElementById('p-rep-cedula')?.value.trim() || '',
+        representante_telefono: document.getElementById('p-rep-telefono')?.value.trim() || '',
         diagnostico: document.getElementById('p-diagnostico').value,
         
         costo_personalizado: document.getElementById('p-costo-personalizado').value,
@@ -7329,7 +7338,7 @@ async function handleQuickAddPatientSubmit(e) {
         telefono: document.getElementById('qa-telefono').value,
         estado: document.getElementById('qa-estado').value,
         cedula: '', // Registro rápido no requiere cédula
-        edad: '',
+        edad: document.getElementById('qa-es-menor')?.checked ? '10' : '',
         genero: '',
         pronombre: '',
         fecha_nacimiento: '',
@@ -7351,6 +7360,10 @@ async function handleQuickAddPatientSubmit(e) {
         farmacologia: '',
         contacto_emergencia_nombre: '',
         contacto_emergencia_parentesco: '',
+        representante_nombre: document.getElementById('qa-es-menor')?.checked ? (document.getElementById('qa-rep-nombre')?.value.trim() || '') : '',
+        representante_parentesco: document.getElementById('qa-es-menor')?.checked ? (document.getElementById('qa-rep-parentesco')?.value.trim() || '') : '',
+        representante_cedula: '',
+        representante_telefono: document.getElementById('qa-es-menor')?.checked ? (document.getElementById('qa-rep-telefono')?.value.trim() || '') : '',
         diagnostico: '',
         costo_personalizado: '',
         moneda_personalizada: 'USD',
@@ -7591,6 +7604,12 @@ async function openSummaryModal(patientId) {
                         ${p.con_quien_reside ? `<li><strong>Con quién reside:</strong> ${String(p.con_quien_reside).replace(/</g,'&lt;')}</li>` : ''}
                         ${p.nivel_academico ? `<li><strong>Nivel Académico:</strong> ${String(p.nivel_academico).replace(/</g,'&lt;')}</li>` : ''}
                         ${p.ocupacion ? `<li><strong>Ocupación:</strong> ${String(p.ocupacion).replace(/</g,'&lt;')}</li>` : ''}
+                        ${(p.representante_nombre || p.representante_telefono) ? `
+                            <li style="margin-top: 0.35rem; padding: 0.5rem 0.65rem; background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 7px; color: #0f766e;">
+                                <strong>👨‍👩‍👧 Representante Legal:</strong> ${String(p.representante_nombre || 'Sin nombre').replace(/</g,'&lt;')}${p.representante_parentesco ? ` (${String(p.representante_parentesco).replace(/</g,'&lt;')})` : ''}${p.representante_cedula ? ` · CI: ${String(p.representante_cedula).replace(/</g,'&lt;')}` : ''}
+                                ${p.representante_telefono ? `<br><strong>Tel. Representante:</strong> ${String(p.representante_telefono).replace(/</g,'&lt;')} <a href="${getWhatsAppLink(p.representante_telefono, `Hola ${p.representante_nombre || ''}, te escribimos respecto a la consulta de ${p.nombres}.`)}" target="_blank" style="margin-left:0.4rem; text-decoration:none; font-size:0.74rem; background:#25D366; color:white; padding:0.12rem 0.42rem; border-radius:4px; font-weight:600;">💬 WhatsApp</a>` : ''}
+                            </li>
+                        ` : ''}
                         ${(p.contacto_emergencia_nombre || p.contacto_emergencia_parentesco) ? `
                             <li style="margin-top: 0.35rem; padding: 0.45rem 0.6rem; background: #fff7ed; border: 1px solid #fed7aa; border-radius: 7px; color: #9a3412;">
                                 <strong>🚨 Contacto de Emergencia:</strong> ${String(p.contacto_emergencia_nombre || '').replace(/</g,'&lt;')}${p.contacto_emergencia_parentesco ? ` (${String(p.contacto_emergencia_parentesco).replace(/</g,'&lt;')})` : ''}
@@ -15129,7 +15148,22 @@ function calculateAgeFromBirthdate(birthdateVal, targetId = 'p-edad') {
         const target = document.getElementById(targetId);
         if (target) target.value = age;
     }
+    if (targetId === 'p-edad') toggleMinorRepresentanteSection();
 }
+
+function toggleMinorRepresentanteSection() {
+    const sec = document.getElementById('p-representante-section');
+    if (!sec) return;
+    const edadRaw = (document.getElementById('p-edad')?.value || '').trim();
+    const edadNum = edadRaw !== '' ? parseInt(edadRaw, 10) : NaN;
+    const hasRepData = Boolean(
+        (document.getElementById('p-rep-nombre')?.value || '').trim() ||
+        (document.getElementById('p-rep-telefono')?.value || '').trim()
+    );
+    const isMinor = (!isNaN(edadNum) && edadNum >= 0 && edadNum < 18);
+    sec.classList.toggle('hide', !(isMinor || hasRepData));
+}
+window.toggleMinorRepresentanteSection = toggleMinorRepresentanteSection;
 
 window._patientReferenceSessions = [];
 window._patientReferenceSessionIndex = 0;
@@ -16437,6 +16471,27 @@ async function loadMessageTemplates() {
         if (diasVencPkg) diasVencPkg.value = data.dias_aviso_vencimiento_paquete || "7";
         if (swReag) swReag.checked = (data.auto_reagendamiento_activo === '1');
         if (swCum) swCum.checked = (data.auto_cumpleanos_activo === '1');
+
+        // Plantillas condicionales: Menores (Representante) y Terapia de Pareja
+        if (document.getElementById('template-rep-agendada')) document.getElementById('template-rep-agendada').value = data.msg_rep_agendada || '';
+        if (document.getElementById('template-rep-confirmacion')) document.getElementById('template-rep-confirmacion').value = data.msg_rep_confirmacion || '';
+        if (document.getElementById('template-rep-recordatorio')) document.getElementById('template-rep-recordatorio').value = data.msg_rep_recordatorio || '';
+        if (document.getElementById('template-pareja-agendada')) document.getElementById('template-pareja-agendada').value = data.msg_pareja_agendada || '';
+        if (document.getElementById('template-pareja-confirmacion')) document.getElementById('template-pareja-confirmacion').value = data.msg_pareja_confirmacion || '';
+        if (document.getElementById('template-pareja-recordatorio')) document.getElementById('template-pareja-recordatorio').value = data.msg_pareja_recordatorio || '';
+
+        const bRep = document.getElementById('wa-tmpl-mode-rep');
+        const bPar = document.getElementById('wa-tmpl-mode-pareja');
+        const bGrp = document.getElementById('wa-tmpl-mode-grupal');
+        const modeBar = document.getElementById('wa-templates-mode-bar');
+        const showRep = !!data.atiende_menores;
+        const showPar = !!data.atiende_parejas;
+        if (bRep) bRep.classList.toggle('hide', !showRep);
+        if (bPar) bPar.classList.toggle('hide', !showPar);
+        if (modeBar) {
+            const showGrp = bGrp && !bGrp.classList.contains('hide');
+            if (showRep || showPar || showGrp) modeBar.classList.remove('hide');
+        }
     } catch (err) {
         console.error("Error al cargar plantillas de mensaje:", err);
     }
@@ -16511,7 +16566,13 @@ async function handleSaveMessageTemplates(e) {
                 auto_reagendamiento_activo: autoReagActivo,
                 auto_cumpleanos_activo: autoCumActivo,
                 msg_vencimiento_paquete: msgVencPaquete,
-                dias_aviso_vencimiento_paquete: diasVencPaquete
+                dias_aviso_vencimiento_paquete: diasVencPaquete,
+                msg_rep_agendada: document.getElementById('template-rep-agendada')?.value || '',
+                msg_rep_confirmacion: document.getElementById('template-rep-confirmacion')?.value || '',
+                msg_rep_recordatorio: document.getElementById('template-rep-recordatorio')?.value || '',
+                msg_pareja_agendada: document.getElementById('template-pareja-agendada')?.value || '',
+                msg_pareja_confirmacion: document.getElementById('template-pareja-confirmacion')?.value || '',
+                msg_pareja_recordatorio: document.getElementById('template-pareja-recordatorio')?.value || ''
             })
         });
         const data = await res.json();
@@ -32731,6 +32792,7 @@ async function savePublicProfileSettings() {
             sessionStorage.removeItem('cache_profile_public');
             await loadPublicProfileSettings();
             if (typeof checkParejasFeatureVisibility === 'function') checkParejasFeatureVisibility();
+            if (typeof loadMessageTemplates === 'function') loadMessageTemplates();
             alert(data.success || "¡Perfil público actualizado con éxito!");
             loadLandingPageContent();
         } else {
@@ -44691,16 +44753,23 @@ window.loadPublicProfileTalleres = loadPublicProfileTalleres;
 
 
 function switchWaTemplatesMode(mode) {
-    const isGrupal = mode === 'grupal';
-    const bInd = document.getElementById('wa-tmpl-mode-ind');
-    const bGrp = document.getElementById('wa-tmpl-mode-grupal');
-    const pInd = document.getElementById('wa-tmpl-panel-individual');
-    const pGrp = document.getElementById('wa-tmpl-panel-grupal');
-    if (bInd) { bInd.classList.toggle('btn-primary', !isGrupal); bInd.classList.toggle('btn-secondary', isGrupal); }
-    if (bGrp) { bGrp.classList.toggle('btn-primary', isGrupal); bGrp.classList.toggle('btn-secondary', !isGrupal); }
-    if (pInd) pInd.classList.toggle('hide', isGrupal);
-    if (pGrp) pGrp.classList.toggle('hide', !isGrupal);
-    if (isGrupal) loadTallerWaTemplates();
+    const modes = [
+        ['individual', 'wa-tmpl-mode-ind', 'wa-tmpl-panel-individual'],
+        ['representante', 'wa-tmpl-mode-rep', 'wa-tmpl-panel-representante'],
+        ['pareja', 'wa-tmpl-mode-pareja', 'wa-tmpl-panel-pareja'],
+        ['grupal', 'wa-tmpl-mode-grupal', 'wa-tmpl-panel-grupal']
+    ];
+    modes.forEach(([key, btnId, panelId]) => {
+        const active = (mode === key);
+        const btn = document.getElementById(btnId);
+        const panel = document.getElementById(panelId);
+        if (btn) {
+            btn.classList.toggle('btn-primary', active);
+            btn.classList.toggle('btn-secondary', !active);
+        }
+        if (panel) panel.classList.toggle('hide', !active);
+    });
+    if (mode === 'grupal') loadTallerWaTemplates();
 }
 
 async function loadTallerWaTemplates() {
