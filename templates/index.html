@@ -2521,10 +2521,6 @@
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
                     <span>Expedientes Clínicos</span>
                 </a>
-                <a href="javascript:void(0)" class="nav-item" id="nav-item-manual-confirmations" data-view="manual-confirmations" onclick="switchView('manual-confirmations')">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/><polyline points="16 2 18 4 22 2"/></svg>
-                    <span>Centro de Confirmaciones</span>
-                </a>
                 <a href="javascript:void(0)" class="nav-item" data-view="pizarra-visual" onclick="switchView('pizarra-visual')">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/><path d="M3 9h18"/><path d="M3 15h18"/></svg>
                     <span>Pizarra Terapéutica</span>
@@ -4158,6 +4154,14 @@
                         </div>
                     </div>
 
+                    <div id="pizarra-selected-patient-bar" class="hide" style="display: none; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; padding: 0.75rem 1rem; background: var(--card-bg); border: 1.5px solid var(--border-color); border-radius: 12px; box-shadow: var(--shadow-sm);">
+                        <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-secondary btn-sm" onclick="pizarraBackToPatients()" style="font-weight: 700; border-radius: 999px; padding: 0.4rem 0.9rem;">← Todos los pacientes</button>
+                            <strong id="pizarra-selected-patient-name" style="font-size: 1.05rem; color: var(--text-dark);"></strong>
+                        </div>
+                        <span id="pizarra-selected-patient-count" style="font-size: 0.82rem; font-weight: 600; color: var(--text-muted);"></span>
+                    </div>
+
                     <div id="pizarra-updates-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1.25rem;">
                         <!-- Cargando dinámicamente -->
                     </div>
@@ -4255,56 +4259,6 @@
                                     </tbody>
                                 </table>
                             </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- VISTA: CENTRO DE CONFIRMACIONES Y RECORDATORIOS (MANUAL WA.ME) -->
-                <section id="view-manual-confirmations" class="app-view hide">
-                    <div class="view-header-row" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; margin-bottom: 1.25rem;">
-                        <div>
-                            <h2 style="font-family: var(--font-title); font-weight: 700; color: var(--primary-color); margin: 0; display: flex; align-items: center; gap: 0.5rem;">
-                                📲 Centro de Confirmaciones
-                            </h2>
-                            <p class="text-secondary" style="font-size: 0.88rem; margin-top: 0.2rem;">Gestión rápida de confirmaciones y recordatorios por WhatsApp en 1 Clic para tus próximas citas.</p>
-                        </div>
-                        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;" id="mc-filter-btn-group">
-                            <button type="button" class="btn btn-primary btn-sm" id="mc-filter-hoy" onclick="filterManualConfirmations('hoy')" style="font-weight: 700;">📅 Hoy</button>
-                            <button type="button" class="btn btn-secondary btn-sm" id="mc-filter-manana" onclick="filterManualConfirmations('manana')" style="font-weight: 600;">☀️ Mañana</button>
-                            <button type="button" class="btn btn-secondary btn-sm" id="mc-filter-semana" onclick="filterManualConfirmations('semana')" style="font-weight: 600;">🗓️ Próximos 7 días</button>
-                            <button type="button" class="btn btn-secondary btn-sm" id="mc-filter-todas" onclick="filterManualConfirmations('todas')" style="font-weight: 600;">📋 Todas las Citas</button>
-                        </div>
-                    </div>
-
-                    <!-- Tarjetas de Resumen y Estadísticas -->
-                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-                        <div style="background: white; border: 1.5px solid #bfdbfe; border-radius: var(--radius-md); padding: 1rem; display: flex; align-items: center; gap: 0.85rem; box-shadow: var(--shadow-sm);">
-                            <div style="font-size: 2.2rem;">⏳</div>
-                            <div>
-                                <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 700; display: block;">Pendientes por Confirmar</span>
-                                <strong id="mc-stat-pendientes" style="font-size: 1.4rem; color: #1e40af; font-weight: 800;">0</strong>
-                            </div>
-                        </div>
-                        <div style="background: white; border: 1.5px solid #a7f3d0; border-radius: var(--radius-md); padding: 1rem; display: flex; align-items: center; gap: 0.85rem; box-shadow: var(--shadow-sm);">
-                            <div style="font-size: 2.2rem;">✅</div>
-                            <div>
-                                <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 700; display: block;">Citas Confirmadas</span>
-                                <strong id="mc-stat-confirmadas" style="font-size: 1.4rem; color: #047857; font-weight: 800;">0</strong>
-                            </div>
-                        </div>
-                        <div style="background: white; border: 1.5px solid #fed7aa; border-radius: var(--radius-md); padding: 1rem; display: flex; align-items: center; gap: 0.85rem; box-shadow: var(--shadow-sm);">
-                            <div style="font-size: 2.2rem;">📱</div>
-                            <div>
-                                <span style="font-size: 0.8rem; color: var(--text-muted); font-weight: 700; display: block;">Envío en 1 Clic</span>
-                                <span style="font-size: 0.85rem; color: #c2410c; font-weight: 700;">Sin Servidores / Sin QR</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Contenedor Dinámico de Tarjetas de Citas -->
-                    <div id="manual-confirmations-list" style="display: grid; gap: 1rem;">
-                        <div class="text-center py-8" style="background: white; border-radius: var(--radius-md); border: 1.5px solid var(--border-color); padding: 2rem;">
-                            <p class="text-muted">Cargando consultas para confirmación...</p>
                         </div>
                     </div>
                 </section>
@@ -5421,20 +5375,6 @@
                     </div>
 
                     <div id="set-card-whatsapp" class="settings-tab-content hide">
-                        <!-- Configuración del Módulo 'Centro de Confirmaciones' (Solo SuperAdmin / Admin) -->
-                        <div id="card-toggle-manual-confirmations-module" class="card mb-4 hide" style="border: 1.5px solid #bfdbfe; background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);">
-                            <div class="card-body" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; padding: 1rem 1.25rem;">
-                                <div>
-                                    <h4 style="margin: 0 0 0.25rem 0; font-size: 0.95rem; font-weight: 700; color: #1e40af;">📲 Módulo "Centro de Confirmaciones" en Menú Lateral</h4>
-                                    <p style="margin: 0; font-size: 0.82rem; color: #3b82f6;">Activa o desactiva la función guiada de confirmaciones y recordatorios manuales por WhatsApp en el menú del psicólogo.</p>
-                                </div>
-                                <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 700; font-size: 0.88rem; background: white; padding: 0.5rem 0.85rem; border-radius: 8px; border: 1.5px solid #93c5fd; box-shadow: var(--shadow-sm);">
-                                    <input type="checkbox" id="toggle-manual-confirmations-module" onchange="toggleManualConfirmationsModule(this.checked)" checked style="width: 18px; height: 18px; accent-color: #2563eb;">
-                                    <span id="lbl-toggle-manual-confirmations">Módulo Activado ✅</span>
-                                </label>
-                            </div>
-                        </div>
-
                         <!-- Conexión a WhatsApp Web por Código QR -->
                         <div class="card mb-4">
                             <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
@@ -5483,9 +5423,10 @@
                         <div class="card">
                             <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                                 <h3>Automatización de Mensajes y Monitoreo</h3>
-                                <div style="display: flex; gap: 0.35rem; background: var(--border-color); padding: 3px; border-radius: 8px;">
+                                <div style="display: flex; gap: 0.35rem; background: var(--border-color); padding: 3px; border-radius: 8px; flex-wrap: wrap;">
                                     <button type="button" id="wa-tab-btn-templates" class="btn btn-sm btn-primary" onclick="switchWaSubTab('templates')" style="font-weight: 700; border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.82rem;">📝 Plantillas</button>
                                     <button type="button" id="wa-tab-btn-monitoring" class="btn btn-sm btn-secondary" onclick="switchWaSubTab('monitoring')" style="font-weight: 700; border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.82rem;">📊 Monitoreo</button>
+                                    <button type="button" id="wa-tab-btn-confirmations" class="btn btn-sm btn-secondary" onclick="switchWaSubTab('confirmations')" style="font-weight: 700; border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.82rem;">📲 Confirmaciones</button>
                                     <button type="button" id="wa-tab-btn-tokens" class="btn btn-sm btn-secondary hide" onclick="switchWaSubTab('tokens')" style="font-weight: 700; border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.82rem;">🔑 Tokens</button>
                                 </div>
                             </div>
@@ -5901,6 +5842,54 @@
                                         <div style="display: flex; gap: 0.4rem;">
                                             <button type="button" id="wa-tokens-prev-btn" class="btn btn-sm btn-secondary" onclick="changeWaTokensPage(-1)" disabled style="font-size: 0.8rem; font-weight: 600; padding: 0.3rem 0.75rem;">⬅ Anterior</button>
                                             <button type="button" id="wa-tokens-next-btn" class="btn btn-sm btn-secondary" onclick="changeWaTokensPage(1)" disabled style="font-size: 0.8rem; font-weight: 600; padding: 0.3rem 0.75rem;">Siguiente ➡</button>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- PESTAÑA 4: CENTRO DE CONFIRMACIONES MANUALES (WA.ME) -->
+                                <div id="wa-subtab-confirmations" class="hide">
+                                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem;">
+                                        <div>
+                                            <h4 style="margin: 0; font-size: 1rem; font-weight: 700; color: var(--primary-color);">📲 Centro de Confirmaciones</h4>
+                                            <p class="text-secondary" style="font-size: 0.84rem; margin: 0.2rem 0 0 0;">Envío manual de confirmaciones y recordatorios por WhatsApp en 1 clic.</p>
+                                        </div>
+                                        <div style="display: flex; gap: 0.4rem; flex-wrap: wrap;" id="mc-filter-btn-group">
+                                            <button type="button" class="btn btn-primary btn-sm" id="mc-filter-hoy" onclick="filterManualConfirmations('hoy')" style="font-weight: 700;">📅 Hoy</button>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="mc-filter-manana" onclick="filterManualConfirmations('manana')" style="font-weight: 600;">☀️ Mañana</button>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="mc-filter-semana" onclick="filterManualConfirmations('semana')" style="font-weight: 600;">🗓️ Próximos 7 días</button>
+                                            <button type="button" class="btn btn-secondary btn-sm" id="mc-filter-todas" onclick="filterManualConfirmations('todas')" style="font-weight: 600;">📋 Todas las Citas</button>
+                                        </div>
+                                    </div>
+
+                                    <!-- Tarjetas de Resumen y Estadísticas -->
+                                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.85rem; margin-bottom: 1.25rem;">
+                                        <div style="background: white; border: 1.5px solid #bfdbfe; border-radius: var(--radius-md); padding: 0.85rem; display: flex; align-items: center; gap: 0.75rem; box-shadow: var(--shadow-sm);">
+                                            <div style="font-size: 1.85rem;">⏳</div>
+                                            <div>
+                                                <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; display: block;">Pendientes por Confirmar</span>
+                                                <strong id="mc-stat-pendientes" style="font-size: 1.3rem; color: #1e40af; font-weight: 800;">0</strong>
+                                            </div>
+                                        </div>
+                                        <div style="background: white; border: 1.5px solid #a7f3d0; border-radius: var(--radius-md); padding: 0.85rem; display: flex; align-items: center; gap: 0.75rem; box-shadow: var(--shadow-sm);">
+                                            <div style="font-size: 1.85rem;">✅</div>
+                                            <div>
+                                                <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; display: block;">Citas Confirmadas</span>
+                                                <strong id="mc-stat-confirmadas" style="font-size: 1.3rem; color: #047857; font-weight: 800;">0</strong>
+                                            </div>
+                                        </div>
+                                        <div style="background: white; border: 1.5px solid #fed7aa; border-radius: var(--radius-md); padding: 0.85rem; display: flex; align-items: center; gap: 0.75rem; box-shadow: var(--shadow-sm);">
+                                            <div style="font-size: 1.85rem;">📱</div>
+                                            <div>
+                                                <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 700; display: block;">Envío en 1 Clic</span>
+                                                <span style="font-size: 0.82rem; color: #c2410c; font-weight: 700;">Sin Servidores / Sin QR</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Contenedor Dinámico de Tarjetas de Citas -->
+                                    <div id="manual-confirmations-list" style="display: grid; gap: 0.85rem;">
+                                        <div class="text-center py-8" style="background: white; border-radius: var(--radius-md); border: 1.5px solid var(--border-color); padding: 1.5rem;">
+                                            <p class="text-muted">Cargando consultas para confirmación...</p>
                                         </div>
                                     </div>
                                 </div>

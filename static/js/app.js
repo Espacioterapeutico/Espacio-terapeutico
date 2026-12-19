@@ -2195,7 +2195,10 @@ function switchView(viewId, fromPopState = false) {
         switchTherapistToolsTab('asignar');
         loadTherapistToolsCatalog();
     } else if (viewId === 'manual-confirmations') {
-        renderManualConfirmationsView();
+        switchView('settings', true);
+        if (typeof switchSettingsTab === 'function') switchSettingsTab('whatsapp');
+        if (typeof switchWaSubTab === 'function') switchWaSubTab('confirmations');
+        return;
     } else if (viewId === 'superadmin-dashboard') {
         loadSuperadminData();
     }
@@ -6105,13 +6108,54 @@ async function loadPizarraVisual() {
     }
 }
 
+function openPatientPizarra(pacienteId, pacienteNombre) {
+    const filterSelect = document.getElementById('pizarra-patient-filter');
+    if (filterSelect) {
+        const idStr = String(pacienteId);
+        let exists = Array.from(filterSelect.options).some(opt => opt.value === idStr);
+        if (!exists && pacienteId) {
+            const opt = document.createElement('option');
+            opt.value = idStr;
+            opt.textContent = pacienteNombre || `Paciente #${idStr}`;
+            filterSelect.appendChild(opt);
+        }
+        filterSelect.value = idStr;
+    }
+    currentPizarraPage = 1;
+    loadPizarraVisual();
+}
+window.openPatientPizarra = openPatientPizarra;
+
+function pizarraBackToPatients() {
+    const filterSelect = document.getElementById('pizarra-patient-filter');
+    if (filterSelect) filterSelect.value = '';
+    currentPizarraPage = 1;
+    loadPizarraVisual();
+}
+window.pizarraBackToPatients = pizarraBackToPatients;
+
 function renderPizarraVisual() {
     const grid = document.getElementById('pizarra-updates-grid');
     if (!grid) return;
 
+    const filterSelect = document.getElementById('pizarra-patient-filter');
+    const selectedPatientId = filterSelect ? filterSelect.value : '';
+    const selectedBar = document.getElementById('pizarra-selected-patient-bar');
+    const selectedNameEl = document.getElementById('pizarra-selected-patient-name');
+    const selectedCountEl = document.getElementById('pizarra-selected-patient-count');
+
     grid.innerHTML = '';
 
     if (currentPizarraUpdates.length === 0) {
+        if (selectedBar) {
+            selectedBar.classList.toggle('hide', !selectedPatientId);
+            selectedBar.style.display = selectedPatientId ? 'flex' : 'none';
+            if (selectedPatientId && selectedNameEl && filterSelect) {
+                const opt = filterSelect.options[filterSelect.selectedIndex];
+                selectedNameEl.textContent = opt ? opt.textContent : '';
+            }
+            if (selectedCountEl) selectedCountEl.textContent = '0 actualizaciones';
+        }
         grid.innerHTML = `
             <div style="grid-column: 1 / -1; text-align: center; padding: 3rem; background: var(--bg-light); border-radius: var(--radius-md); border: 1.5px dashed var(--border-color);">
                 <p class="text-secondary" style="font-style: italic;">No hay actualizaciones registradas en la pizarra terapéutica para los criterios seleccionados.</p>
@@ -6119,6 +6163,141 @@ function renderPizarraVisual() {
         `;
         renderPizarraPaginationControls(0, 1);
         return;
+    }
+
+    // MODO RESUMEN: Una tarjeta por paciente con su última actualización
+    if (!selectedPatientId) {
+        if (selectedBar) {
+            selectedBar.classList.add('hide');
+            selectedBar.style.display = 'none';
+        }
+
+        const byPatient = new Map();
+        currentPizarraUpdates.forEach(upd => {
+            const key = String(upd.paciente_id || upd.paciente_nombre || 'sin_id');
+            const parsedDate = upd.fecha ? new Date(upd.fecha.replace(/-/g, '/')) : null;
+            const ts = (parsedDate && !isNaN(parsedDate.getTime())) ? parsedDate.getTime() : 0;
+
+            if (!byPatient.has(key)) {
+                byPatient.set(key, {
+                    paciente_id: upd.paciente_id,
+                    paciente_nombre: upd.paciente_nombre || 'Paciente',
+                    lastDateRaw: upd.fecha || '',
+                    lastTs: ts,
+                    total: 0,
+                    unanswered: 0
+                });
+            }
+            const entry = byPatient.get(key);
+            entry.total += 1;
+            if (!upd.respuesta_psicologo) entry.unanswered += 1;
+            if (ts > entry.lastTs) {
+                entry.lastTs = ts;
+                entry.lastDateRaw = upd.fecha || '';
+            }
+        });
+
+        const patientsList = Array.from(byPatient.values()).sort((a, b) => b.lastTs - a.lastTs);
+
+        patientsList.forEach(p => {
+            const card = document.createElement('div');
+            card.className = 'pizarra-patient-summary-card';
+            card.style.cssText = 'background: var(--card-bg, #ffffff); border: 1.5px solid var(--border-color, #e2e8f0); border-left: 5px solid var(--primary-color, #702e5e); border-radius: 14px; padding: 1.15rem 1.25rem; cursor: pointer; transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease; box-shadow: 0 2px 8px rgba(0,0,0,0.03); display: flex; flex-direction: column; gap: 0.75rem;';
+            card.addEventListener('mouseenter', () => {
+                card.style.transform = 'translateY(-2px)';
+                card.style.boxShadow = '0 8px 20px rgba(112, 46, 94, 0.12)';
+                card.style.borderColor = 'var(--primary-color, #702e5e)';
+            });
+            card.addEventListener('mouseleave', () => {
+                card.style.transform = 'none';
+                card.style.boxShadow = '0 2px 8px rgba(0,0,0,0.03)';
+                card.style.borderColor = 'var(--border-color, #e2e8f0)';
+                card.style.borderLeftColor = 'var(--primary-color, #702e5e)';
+            });
+            card.addEventListener('click', () => openPatientPizarra(p.paciente_id, p.paciente_nombre));
+
+            const initials = (p.paciente_nombre || 'P')
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map(w => w[0] ? w[0].toUpperCase() : '')
+                .join('');
+
+            const dObj = p.lastDateRaw ? new Date(p.lastDateRaw.replace(/-/g, '/')) : null;
+            const formattedLast = (dObj && !isNaN(dObj.getTime()))
+                ? dObj.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' })
+                : (p.lastDateRaw || 'Sin fecha');
+
+            const topRow = document.createElement('div');
+            topRow.style.cssText = 'display: flex; align-items: center; gap: 0.85rem;';
+
+            const avatar = document.createElement('div');
+            avatar.style.cssText = 'width: 44px; height: 44px; border-radius: 50%; background: rgba(112, 46, 94, 0.1); color: var(--primary-color, #702e5e); font-weight: 800; font-size: 0.95rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0;';
+            avatar.textContent = initials || 'P';
+
+            const info = document.createElement('div');
+            info.style.cssText = 'flex: 1; min-width: 0;';
+
+            const nameEl = document.createElement('div');
+            nameEl.style.cssText = 'font-weight: 800; font-size: 1rem; color: var(--text-dark, #1e293b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;';
+            nameEl.textContent = p.paciente_nombre;
+
+            const dateEl = document.createElement('div');
+            dateEl.style.cssText = 'font-size: 0.8rem; color: var(--text-muted, #64748b); margin-top: 0.15rem;';
+            dateEl.textContent = `Última actualización: ${formattedLast}`;
+
+            info.appendChild(nameEl);
+            info.appendChild(dateEl);
+            topRow.appendChild(avatar);
+            topRow.appendChild(info);
+
+            const bottomRow = document.createElement('div');
+            bottomRow.style.cssText = 'display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px solid rgba(0,0,0,0.06);';
+
+            const badgesWrap = document.createElement('div');
+            badgesWrap.style.cssText = 'display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap;';
+
+            const totalBadge = document.createElement('span');
+            totalBadge.style.cssText = 'font-size: 0.76rem; font-weight: 700; padding: 0.22rem 0.6rem; border-radius: 999px; background: #f1f5f9; color: #475569;';
+            totalBadge.textContent = p.total === 1 ? '1 entrada' : `${p.total} entradas`;
+            badgesWrap.appendChild(totalBadge);
+
+            if (p.unanswered > 0) {
+                const pendBadge = document.createElement('span');
+                pendBadge.style.cssText = 'font-size: 0.76rem; font-weight: 700; padding: 0.22rem 0.6rem; border-radius: 999px; background: #fef3c7; color: #b45309;';
+                pendBadge.textContent = `${p.unanswered} sin responder`;
+                badgesWrap.appendChild(pendBadge);
+            }
+
+            const openHint = document.createElement('span');
+            openHint.style.cssText = 'font-size: 0.8rem; font-weight: 700; color: var(--primary-color, #702e5e); white-space: nowrap;';
+            openHint.textContent = 'Ver pizarras ›';
+
+            bottomRow.appendChild(badgesWrap);
+            bottomRow.appendChild(openHint);
+
+            card.appendChild(topRow);
+            card.appendChild(bottomRow);
+            grid.appendChild(card);
+        });
+
+        renderPizarraPaginationControls(0, 1);
+        return;
+    }
+
+    // MODO DETALLE DE PACIENTE: Mostrar barra Volver y todas sus pizarras
+    if (selectedBar) {
+        selectedBar.classList.remove('hide');
+        selectedBar.style.display = 'flex';
+        const firstUpd = currentPizarraUpdates[0];
+        if (selectedNameEl) {
+            selectedNameEl.textContent = (firstUpd && firstUpd.paciente_nombre) ? firstUpd.paciente_nombre : '';
+        }
+        if (selectedCountEl) {
+            selectedCountEl.textContent = currentPizarraUpdates.length === 1
+                ? '1 actualización'
+                : `${currentPizarraUpdates.length} actualizaciones`;
+        }
     }
 
     const totalPages = Math.ceil(currentPizarraUpdates.length / PIZARRA_PER_PAGE);
@@ -16723,34 +16902,40 @@ async function handleSendSMTPTest() {
 function switchWaSubTab(tabName) {
     const btnTmpl = document.getElementById('wa-tab-btn-templates');
     const btnMon = document.getElementById('wa-tab-btn-monitoring');
+    const btnConf = document.getElementById('wa-tab-btn-confirmations');
     const btnTok = document.getElementById('wa-tab-btn-tokens');
     const secTmpl = document.getElementById('wa-subtab-templates');
     const secMon = document.getElementById('wa-subtab-monitoring');
+    const secConf = document.getElementById('wa-subtab-confirmations');
     const secTok = document.getElementById('wa-subtab-tokens');
 
+    [btnTmpl, btnMon, btnConf, btnTok].forEach(b => {
+        if (b) {
+            b.classList.remove('btn-primary');
+            b.classList.add('btn-secondary');
+        }
+    });
+    [secTmpl, secMon, secConf, secTok].forEach(s => {
+        if (s) s.classList.add('hide');
+    });
+
     if (tabName === 'tokens') {
-        if (btnTmpl) btnTmpl.className = 'btn btn-sm btn-secondary';
-        if (btnMon) btnMon.className = 'btn btn-sm btn-secondary';
-        if (btnTok) btnTok.className = 'btn btn-sm btn-primary';
-        if (secTmpl) secTmpl.classList.add('hide');
-        if (secMon) secMon.classList.add('hide');
+        if (btnTok) { btnTok.classList.remove('btn-secondary'); btnTok.classList.add('btn-primary'); }
         if (secTok) secTok.classList.remove('hide');
         loadWhatsAppTokensHistory(1);
     } else if (tabName === 'monitoring') {
-        if (btnTmpl) btnTmpl.className = 'btn btn-sm btn-secondary';
-        if (btnMon) btnMon.className = 'btn btn-sm btn-primary';
-        if (btnTok) btnTok.className = 'btn btn-sm btn-secondary';
-        if (secTmpl) secTmpl.classList.add('hide');
+        if (btnMon) { btnMon.classList.remove('btn-secondary'); btnMon.classList.add('btn-primary'); }
         if (secMon) secMon.classList.remove('hide');
-        if (secTok) secTok.classList.add('hide');
         loadWhatsAppMonitoringQueue();
+    } else if (tabName === 'confirmations') {
+        if (btnConf) { btnConf.classList.remove('btn-secondary'); btnConf.classList.add('btn-primary'); }
+        if (secConf) secConf.classList.remove('hide');
+        if (typeof renderManualConfirmationsView === 'function') {
+            renderManualConfirmationsView();
+        }
     } else {
-        if (btnTmpl) btnTmpl.className = 'btn btn-sm btn-primary';
-        if (btnMon) btnMon.className = 'btn btn-sm btn-secondary';
-        if (btnTok) btnTok.className = 'btn btn-sm btn-secondary';
+        if (btnTmpl) { btnTmpl.classList.remove('btn-secondary'); btnTmpl.classList.add('btn-primary'); }
         if (secTmpl) secTmpl.classList.remove('hide');
-        if (secMon) secMon.classList.add('hide');
-        if (secTok) secTok.classList.add('hide');
     }
 }
 window.switchWaSubTab = switchWaSubTab;
