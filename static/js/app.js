@@ -5755,6 +5755,7 @@ async function loadPizarraHistory() {
                     const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(upd.archivo_adjunto);
                     const fileUrl = (upd.archivo_adjunto.startsWith('/') || upd.archivo_adjunto.startsWith('http')) ? upd.archivo_adjunto : `/uploads/${upd.archivo_adjunto}`;
                     
+                    const fileLabel = upd.archivo_nombre || 'Ver Archivo / Libro Adjunto';
                     if (isAudio) {
                         fileHtml = `
                             <div style="margin-top: 0.6rem; width: 100%;">
@@ -5767,7 +5768,7 @@ async function loadPizarraHistory() {
                             <div style="margin-top: 0.5rem; font-size: 0.8rem; padding: 0.35rem 0.6rem; border-radius: 6px; background-color: rgba(255,255,255,0.85); display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--border-color);">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px; color: var(--primary-color);"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
                                 <a href="#" onclick="openFilePreview('${upd.archivo_adjunto}'); return false;" style="color: var(--primary-color); text-decoration: none; font-weight: 700;">
-                                    Ver Imagen Adjunta
+                                    ${upd.archivo_nombre || 'Ver Imagen Adjunta'}
                                 </a>
                             </div>
                         `;
@@ -5775,12 +5776,31 @@ async function loadPizarraHistory() {
                         fileHtml = `
                             <div style="margin-top: 0.5rem; font-size: 0.8rem; padding: 0.35rem 0.6rem; border-radius: 6px; background-color: rgba(255,255,255,0.85); display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid var(--border-color);">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px; color: var(--primary-color);"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                                <a href="#" onclick="openFilePreview('${upd.archivo_adjunto}'); return false;" style="color: var(--primary-color); text-decoration: none; font-weight: 700;">
-                                    Ver Documento Adjunto
+                                <a href="${fileUrl}" target="_blank" rel="noopener noreferrer" onclick="if(/\\.pdf$/i.test('${upd.archivo_adjunto}')){openFilePreview('${upd.archivo_adjunto}'); return false;}" style="color: var(--primary-color); text-decoration: none; font-weight: 700;">
+                                    📚 ${fileLabel}
                                 </a>
                             </div>
                         `;
                     }
+                }
+
+                if (upd.origen === 'psicologo') {
+                    const therapistPostBubble = document.createElement('div');
+                    therapistPostBubble.className = 'chat-bubble-therapist';
+                    if (upd.leida_paciente === 0) {
+                        therapistPostBubble.style.borderLeft = '5px solid #dc2626';
+                    }
+                    therapistPostBubble.innerHTML = `
+                        <div class="chat-bubble-header">
+                            <span class="chat-author-tag therapist">🩺 Tu Psicólogo/a</span>
+                            <span class="chat-time-tag">${dateStr} ${timeStr}</span>
+                        </div>
+                        ${upd.contenido ? `<div class="chat-bubble-body">${upd.contenido}</div>` : ''}
+                        ${fileHtml}
+                    `;
+                    thread.appendChild(therapistPostBubble);
+                    historyList.appendChild(thread);
+                    return;
                 }
 
                 patientBubble.innerHTML = `
@@ -6134,6 +6154,101 @@ function pizarraBackToPatients() {
 }
 window.pizarraBackToPatients = pizarraBackToPatients;
 
+function onPizarraTherapistFileChange(input) {
+    const pill = document.getElementById('pizarra-therapist-file-pill');
+    const nameEl = document.getElementById('pizarra-therapist-file-name');
+    if (input && input.files && input.files[0]) {
+        if (nameEl) nameEl.textContent = input.files[0].name;
+        if (pill) {
+            pill.classList.remove('hide');
+            pill.style.display = 'inline-flex';
+        }
+    } else {
+        clearPizarraTherapistFile();
+    }
+}
+window.onPizarraTherapistFileChange = onPizarraTherapistFileChange;
+
+function clearPizarraTherapistFile() {
+    const input = document.getElementById('pizarra-therapist-file');
+    const pill = document.getElementById('pizarra-therapist-file-pill');
+    const nameEl = document.getElementById('pizarra-therapist-file-name');
+    if (input) input.value = '';
+    if (nameEl) nameEl.textContent = '';
+    if (pill) {
+        pill.classList.add('hide');
+        pill.style.display = 'none';
+    }
+}
+window.clearPizarraTherapistFile = clearPizarraTherapistFile;
+
+async function submitTherapistPizarraPost() {
+    const filterSelect = document.getElementById('pizarra-patient-filter');
+    const patientId = filterSelect ? filterSelect.value : '';
+    const msgEl = document.getElementById('pizarra-therapist-msg');
+    const fileInput = document.getElementById('pizarra-therapist-file');
+    const btn = document.getElementById('btn-send-pizarra-therapist');
+
+    if (!patientId) {
+        alert('Selecciona un paciente primero.');
+        return;
+    }
+
+    const contenido = msgEl ? msgEl.value.trim() : '';
+    const file = (fileInput && fileInput.files && fileInput.files[0]) ? fileInput.files[0] : null;
+    if (!contenido && !file) {
+        alert('Escribe un mensaje o adjunta un archivo o libro.');
+        return;
+    }
+
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Enviando...';
+    }
+
+    try {
+        let archivo_adjunto = null;
+        let archivo_nombre = null;
+
+        if (file) {
+            const fd = new FormData();
+            fd.append('file', file);
+            const upRes = await fetch('/api/upload', { method: 'POST', body: fd });
+            const upData = await upRes.json();
+            if (!upRes.ok) throw new Error(upData.error || 'Error al subir archivo');
+            archivo_adjunto = upData.filename;
+            archivo_nombre = upData.original_name || file.name;
+        }
+
+        const res = await fetch('/api/admin/pizarra', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                patient_id: patientId,
+                contenido,
+                archivo_adjunto,
+                archivo_nombre
+            })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error al publicar en pizarra');
+
+        if (msgEl) msgEl.value = '';
+        clearPizarraTherapistFile();
+        SwrCache.remove(`pizarra_${patientId}`);
+        SwrCache.remove('pizarra_all');
+        loadPizarraVisual();
+    } catch (err) {
+        alert(err.message || 'No se pudo enviar a la pizarra.');
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '📤 Enviar a Pizarra';
+        }
+    }
+}
+window.submitTherapistPizarraPost = submitTherapistPizarraPost;
+
 function renderPizarraVisual() {
     const grid = document.getElementById('pizarra-updates-grid');
     if (!grid) return;
@@ -6141,8 +6256,14 @@ function renderPizarraVisual() {
     const filterSelect = document.getElementById('pizarra-patient-filter');
     const selectedPatientId = filterSelect ? filterSelect.value : '';
     const selectedBar = document.getElementById('pizarra-selected-patient-bar');
+    const composerBar = document.getElementById('pizarra-therapist-composer');
     const selectedNameEl = document.getElementById('pizarra-selected-patient-name');
     const selectedCountEl = document.getElementById('pizarra-selected-patient-count');
+
+    if (composerBar) {
+        composerBar.classList.toggle('hide', !selectedPatientId);
+        composerBar.style.display = selectedPatientId ? 'block' : 'none';
+    }
 
     grid.innerHTML = '';
 
@@ -6190,7 +6311,7 @@ function renderPizarraVisual() {
             }
             const entry = byPatient.get(key);
             entry.total += 1;
-            if (!upd.respuesta_psicologo) entry.unanswered += 1;
+            if (upd.origen !== 'psicologo' && !upd.respuesta_psicologo) entry.unanswered += 1;
             if (ts > entry.lastTs) {
                 entry.lastTs = ts;
                 entry.lastDateRaw = upd.fecha || '';
@@ -6338,16 +6459,18 @@ function renderPizarraVisual() {
         userPart.style.display = 'flex';
         userPart.style.flexDirection = 'column';
         
+        const isTherapistPost = (upd.origen === 'psicologo');
+
         const nameSpan = document.createElement('span');
         nameSpan.style.fontWeight = '700';
-        nameSpan.style.color = 'var(--text-dark)';
+        nameSpan.style.color = isTherapistPost ? 'var(--primary-color, #702e5e)' : 'var(--text-dark)';
         nameSpan.style.fontSize = '0.95rem';
-        nameSpan.textContent = upd.paciente_nombre;
+        nameSpan.textContent = isTherapistPost ? '🩺 Tú (Terapeuta)' : upd.paciente_nombre;
         
         const roleSpan = document.createElement('span');
         roleSpan.style.fontSize = '0.75rem';
         roleSpan.style.color = 'var(--text-muted)';
-        roleSpan.textContent = 'Paciente';
+        roleSpan.textContent = isTherapistPost ? `Para ${upd.paciente_nombre}` : 'Paciente';
         
         userPart.appendChild(nameSpan);
         userPart.appendChild(roleSpan);
@@ -6390,23 +6513,24 @@ function renderPizarraVisual() {
             const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(upd.archivo_adjunto);
             const fileUrl = (upd.archivo_adjunto.startsWith('/') || upd.archivo_adjunto.startsWith('http')) ? upd.archivo_adjunto : `/uploads/${upd.archivo_adjunto}`;
             
+            const fileLabel = upd.archivo_nombre || 'Ver Archivo / Libro Adjunto';
             if (isAudio) {
                 fileDiv.innerHTML = `
-                    <div style="font-size: 0.78rem; font-weight: 700; color: #702e5e; margin-bottom: 0.2rem;">🎙️ Nota de Voz del Consultante:</div>
+                    <div style="font-size: 0.78rem; font-weight: 700; color: #702e5e; margin-bottom: 0.2rem;">🎙️ ${isTherapistPost ? 'Audio Adjunto:' : 'Nota de Voz del Consultante:'}</div>
                     <audio controls preload="metadata" src="${fileUrl}" style="width: 100%; max-width: 380px; height: 38px; border-radius: 8px; outline: none;"></audio>
                 `;
             } else if (isImage) {
                 fileDiv.innerHTML = `
                     <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px; color: var(--primary-color);"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
-                        <a href="#" onclick="openFilePreview('${upd.archivo_adjunto}'); return false;" style="color: var(--primary-color); text-decoration: none; font-weight: 700;">Ver Imagen Adjunta</a>
+                        <a href="#" onclick="openFilePreview('${upd.archivo_adjunto}'); return false;" style="color: var(--primary-color); text-decoration: none; font-weight: 700;">${upd.archivo_nombre || 'Ver Imagen Adjunta'}</a>
                     </div>
                 `;
             } else {
                 fileDiv.innerHTML = `
                     <div style="display: inline-flex; align-items: center; gap: 0.35rem;">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px; color: var(--primary-color);"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-                        <a href="#" onclick="openFilePreview('${upd.archivo_adjunto}'); return false;" style="color: var(--primary-color); text-decoration: none; font-weight: 700;">Ver Documento Adjunto</a>
+                        <a href="${fileUrl}" target="_blank" rel="noopener noreferrer" onclick="if(/\\.pdf$/i.test('${upd.archivo_adjunto}')){openFilePreview('${upd.archivo_adjunto}'); return false;}" style="color: var(--primary-color); text-decoration: none; font-weight: 700;">📚 ${fileLabel}</a>
                     </div>
                 `;
             }
@@ -6415,40 +6539,42 @@ function renderPizarraVisual() {
 
         card.id = `pizarra-card-${upd.id}`;
 
-        const respContainer = document.createElement('div');
-        respContainer.id = `pizarra-resp-container-${upd.id}`;
-        if (upd.respuesta_psicologo) {
-            respContainer.style.marginTop = '0.75rem';
-            respContainer.style.padding = '0.65rem 0.85rem';
-            respContainer.style.borderRadius = 'var(--radius-sm)';
-            respContainer.style.backgroundColor = 'rgba(126, 34, 206, 0.06)';
-            respContainer.style.borderLeft = '3px solid var(--primary-color)';
-            respContainer.innerHTML = `
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
-                    <strong style="font-size:0.82rem; color:var(--primary-color); display:inline-flex; align-items:center; gap:5px;">💬 Tu Respuesta: <span style="font-size:0.68rem; background:#dcfce7; color:#15803d; padding:1px 6px; border-radius:10px; font-weight:700;">✓ Guardada</span></strong>
-                    <span style="font-size:0.72rem; color:var(--text-muted);">${upd.fecha_respuesta || ''}</span>
+        if (!isTherapistPost) {
+            const respContainer = document.createElement('div');
+            respContainer.id = `pizarra-resp-container-${upd.id}`;
+            if (upd.respuesta_psicologo) {
+                respContainer.style.marginTop = '0.75rem';
+                respContainer.style.padding = '0.65rem 0.85rem';
+                respContainer.style.borderRadius = 'var(--radius-sm)';
+                respContainer.style.backgroundColor = 'rgba(126, 34, 206, 0.06)';
+                respContainer.style.borderLeft = '3px solid var(--primary-color)';
+                respContainer.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.25rem;">
+                        <strong style="font-size:0.82rem; color:var(--primary-color); display:inline-flex; align-items:center; gap:5px;">💬 Tu Respuesta: <span style="font-size:0.68rem; background:#dcfce7; color:#15803d; padding:1px 6px; border-radius:10px; font-weight:700;">✓ Guardada</span></strong>
+                        <span style="font-size:0.72rem; color:var(--text-muted);">${upd.fecha_respuesta || ''}</span>
+                    </div>
+                    <div style="font-size:0.85rem; color:var(--text-dark); line-height:1.4;">${upd.respuesta_psicologo}</div>
+                `;
+            } else {
+                respContainer.style.display = 'none';
+            }
+            card.appendChild(respContainer);
+            
+            const replyContainer = document.createElement('div');
+            replyContainer.id = `reply-container-${upd.id}`;
+            replyContainer.style.marginTop = '1rem';
+            replyContainer.style.borderTop = '1px dashed rgba(0,0,0,0.06)';
+            replyContainer.style.paddingTop = '0.75rem';
+            
+            replyContainer.innerHTML = `
+                <div style="display: flex; gap: 0.5rem; align-items: center;">
+                    <input type="text" placeholder="${upd.respuesta_psicologo ? 'Enviar nueva respuesta...' : 'Escribe un comentario o respuesta...'}" style="flex: 1; padding: 0.4rem 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color); font-size: 0.8rem; background-color: var(--card-bg);" id="reply-input-${upd.id}" onkeydown="if(event.key==='Enter'){event.preventDefault();submitPizarraReply(${upd.paciente_id}, ${upd.id});}">
+                    <button type="button" id="btn-reply-pizarra-${upd.id}" class="btn btn-primary btn-sm" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; cursor: pointer; border-radius: var(--radius-sm); white-space: nowrap;" onclick="submitPizarraReply(${upd.paciente_id}, ${upd.id})">${upd.respuesta_psicologo ? 'Actualizar' : 'Enviar'}</button>
                 </div>
-                <div style="font-size:0.85rem; color:var(--text-dark); line-height:1.4;">${upd.respuesta_psicologo}</div>
+                <div id="reply-feedback-${upd.id}" style="font-size: 0.75rem; margin-top: 0.35rem; display: none;"></div>
             `;
-        } else {
-            respContainer.style.display = 'none';
+            card.appendChild(replyContainer);
         }
-        card.appendChild(respContainer);
-        
-        const replyContainer = document.createElement('div');
-        replyContainer.id = `reply-container-${upd.id}`;
-        replyContainer.style.marginTop = '1rem';
-        replyContainer.style.borderTop = '1px dashed rgba(0,0,0,0.06)';
-        replyContainer.style.paddingTop = '0.75rem';
-        
-        replyContainer.innerHTML = `
-            <div style="display: flex; gap: 0.5rem; align-items: center;">
-                <input type="text" placeholder="${upd.respuesta_psicologo ? 'Enviar nueva respuesta...' : 'Escribe un comentario o respuesta...'}" style="flex: 1; padding: 0.4rem 0.6rem; border-radius: var(--radius-sm); border: 1.5px solid var(--border-color); font-size: 0.8rem; background-color: var(--card-bg);" id="reply-input-${upd.id}" onkeydown="if(event.key==='Enter'){event.preventDefault();submitPizarraReply(${upd.paciente_id}, ${upd.id});}">
-                <button type="button" id="btn-reply-pizarra-${upd.id}" class="btn btn-primary btn-sm" style="padding: 0.4rem 0.8rem; font-size: 0.8rem; cursor: pointer; border-radius: var(--radius-sm); white-space: nowrap;" onclick="submitPizarraReply(${upd.paciente_id}, ${upd.id})">${upd.respuesta_psicologo ? 'Actualizar' : 'Enviar'}</button>
-            </div>
-            <div id="reply-feedback-${upd.id}" style="font-size: 0.75rem; margin-top: 0.35rem; display: none;"></div>
-        `;
-        card.appendChild(replyContainer);
         
         grid.appendChild(card);
     });

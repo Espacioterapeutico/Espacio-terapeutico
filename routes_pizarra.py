@@ -68,6 +68,10 @@ def _ensure_pizarra_columns(cursor):
                 cursor.execute("ALTER TABLE pizarra_terapeutica ADD COLUMN fecha_respuesta TEXT")
             if 'leida_paciente' not in cols:
                 cursor.execute("ALTER TABLE pizarra_terapeutica ADD COLUMN leida_paciente INTEGER DEFAULT 1")
+            if 'origen' not in cols:
+                cursor.execute("ALTER TABLE pizarra_terapeutica ADD COLUMN origen TEXT DEFAULT 'paciente'")
+            if 'archivo_nombre' not in cols:
+                cursor.execute("ALTER TABLE pizarra_terapeutica ADD COLUMN archivo_nombre TEXT")
     except Exception as _e:
         print("Error al asegurar columnas de pizarra:", _e)
 
@@ -82,7 +86,7 @@ def patient_pizarra_marcar_leidas():
         cursor.execute("""
             UPDATE pizarra_terapeutica
             SET leida_paciente = 1
-            WHERE paciente_id = ? AND respuesta_psicologo IS NOT NULL AND leida_paciente = 0
+            WHERE paciente_id = ? AND leida_paciente = 0 AND (respuesta_psicologo IS NOT NULL OR origen = 'psicologo')
         """, (patient_id,))
         db.commit()
         return jsonify({'success': 'Respuestas marcadas como leídas.'})
@@ -170,7 +174,7 @@ def patient_pizarra():
     elif request.method == 'GET':
         try:
             cursor.execute("""
-                SELECT id, fecha, contenido, archivo_adjunto, estado_animo, comentario_animo, emoji_animo, respuesta_psicologo, fecha_respuesta, leida_paciente FROM pizarra_terapeutica
+                SELECT id, fecha, contenido, archivo_adjunto, archivo_nombre, origen, estado_animo, comentario_animo, emoji_animo, respuesta_psicologo, fecha_respuesta, leida_paciente FROM pizarra_terapeutica
                 WHERE paciente_id = ?
                 ORDER BY fecha DESC
             """, (patient_id,))
@@ -179,7 +183,9 @@ def patient_pizarra():
             unread_count = 0
             for r in rows:
                 r_keys = r.keys() if hasattr(r, 'keys') else []
-                is_unread = (('respuesta_psicologo' in r_keys and r['respuesta_psicologo']) and ('leida_paciente' in r_keys and r['leida_paciente'] == 0))
+                origen_val = (r['origen'] if 'origen' in r_keys and r['origen'] else 'paciente')
+                has_therapist_msg = (('respuesta_psicologo' in r_keys and r['respuesta_psicologo']) or origen_val == 'psicologo')
+                is_unread = (has_therapist_msg and ('leida_paciente' in r_keys and r['leida_paciente'] == 0))
                 if is_unread:
                     unread_count += 1
                 updates.append({
@@ -187,6 +193,8 @@ def patient_pizarra():
                     'fecha': r['fecha'],
                     'contenido': r['contenido'],
                     'archivo_adjunto': r['archivo_adjunto'] if 'archivo_adjunto' in r_keys else None,
+                    'archivo_nombre': r['archivo_nombre'] if 'archivo_nombre' in r_keys else None,
+                    'origen': origen_val,
                     'estado_animo': r['estado_animo'] if 'estado_animo' in r_keys else None,
                     'comentario_animo': r['comentario_animo'] if 'comentario_animo' in r_keys else None,
                     'emoji_animo': r['emoji_animo'] if 'emoji_animo' in r_keys else None,
@@ -198,20 +206,72 @@ def patient_pizarra():
         except Exception as e:
             return jsonify({'error': f'Error al obtener pizarra: {str(e)}'}), 500
 
-@pizarra_bp.route('/api/admin/pizarra', methods=['GET'])
+@pizarra_bp.route('/api/admin/pizarra', methods=['GET', 'POST'])
 @login_required
 def admin_pizarra():
-    patient_id = request.args.get('patient_id')
     db = get_db()
     cursor = db.cursor()
     _ensure_pizarra_columns(cursor)
     psic_id = get_psicologo_id_filter()
-    
+
+    if request.method == 'POST':
+        data = request.json or {}
+        patient_id = data.get('patient_id')
+        contenido = (data.get('contenido') or '').strip()
+        archivo_adjunto = data.get('archivo_adjunto') or None
+        archivo_nombre = (data.get('archivo_nombre') or '').strip() or None
+
+        if not patient_id:
+            return jsonify({'error': 'Debes seleccionar un paciente.'}), 400
+        if not contenido and not archivo_adjunto:
+            return jsonify({'error': 'Escribe un mensaje o adjunta un archivo/libro.'}), 400
+
+        try:
+            if psic_id is not None and psic_id != -1:
+                cursor.execute("SELECT id, nombres, apellidos FROM pacientes WHERE id = ? AND psicologo_id = ?", (patient_id, psic_id))
+            else:
+                cursor.execute("SELECT id, nombres, apellidos FROM pacientes WHERE id = ?", (patient_id,))
+            pac = cursor.fetchone()
+            if not pac:
+                return jsonify({'error': 'Paciente no encontrado.'}), 404
+
+            fecha_actual = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            cursor.execute("""
+                INSERT INTO pizarra_terapeutica (paciente_id, fecha, contenido, archivo_adjunto, archivo_nombre, origen, leida_paciente)
+                VALUES (?, ?, ?, ?, ?, 'psicologo', 0)
+            """, (patient_id, fecha_actual, contenido, archivo_adjunto, archivo_nombre))
+            db.commit()
+
+            try:
+                from app import notify_patient
+                if archivo_adjunto:
+                    titulo_n = "📚 Nuevo material en tu Pizarra Terapéutica"
+                    msg_n = f'Tu psicólogo/a te compartió "{archivo_nombre or "un archivo"}"' + (f': {contenido[:70]}' if contenido else '.')
+                else:
+                    titulo_n = "💬 Nuevo mensaje en tu Pizarra Terapéutica"
+                    snippet = (contenido[:80] + '...') if len(contenido) > 80 else contenido
+                    msg_n = f'Tu psicólogo/a dejó un mensaje: "{snippet}"'
+                notify_patient(
+                    patient_id=patient_id,
+                    titulo=titulo_n,
+                    mensaje=msg_n,
+                    link="/#patient-home",
+                    icon="📚" if archivo_adjunto else "💬",
+                    tipo="pizarra"
+                )
+            except Exception as _epiz:
+                print("Error notificando mensaje de terapeuta en pizarra:", _epiz)
+
+            return jsonify({'success': 'Publicado en la pizarra del paciente.', 'fecha': fecha_actual})
+        except Exception as e:
+            return jsonify({'error': f'Error al publicar en pizarra: {str(e)}'}), 500
+
+    patient_id = request.args.get('patient_id')
     try:
         if patient_id:
-            if psic_id is not None:
+            if psic_id is not None and psic_id != -1:
                 cursor.execute("""
-                    SELECT p.id, p.paciente_id, p.fecha, p.contenido, p.archivo_adjunto, p.estado_animo, p.comentario_animo, p.emoji_animo, p.respuesta_psicologo, p.fecha_respuesta, pac.nombres, pac.apellidos
+                    SELECT p.id, p.paciente_id, p.fecha, p.contenido, p.archivo_adjunto, p.archivo_nombre, p.origen, p.estado_animo, p.comentario_animo, p.emoji_animo, p.respuesta_psicologo, p.fecha_respuesta, pac.nombres, pac.apellidos
                     FROM pizarra_terapeutica p
                     JOIN pacientes pac ON p.paciente_id = pac.id
                     WHERE p.paciente_id = ? AND pac.psicologo_id = ?
@@ -219,16 +279,16 @@ def admin_pizarra():
                 """, (patient_id, psic_id))
             else:
                 cursor.execute("""
-                    SELECT p.id, p.paciente_id, p.fecha, p.contenido, p.archivo_adjunto, p.estado_animo, p.comentario_animo, p.emoji_animo, p.respuesta_psicologo, p.fecha_respuesta, pac.nombres, pac.apellidos
+                    SELECT p.id, p.paciente_id, p.fecha, p.contenido, p.archivo_adjunto, p.archivo_nombre, p.origen, p.estado_animo, p.comentario_animo, p.emoji_animo, p.respuesta_psicologo, p.fecha_respuesta, pac.nombres, pac.apellidos
                     FROM pizarra_terapeutica p
                     JOIN pacientes pac ON p.paciente_id = pac.id
                     WHERE p.paciente_id = ?
                     ORDER BY p.fecha DESC
                 """, (patient_id,))
         else:
-            if psic_id is not None:
+            if psic_id is not None and psic_id != -1:
                 cursor.execute("""
-                    SELECT p.id, p.paciente_id, p.fecha, p.contenido, p.archivo_adjunto, p.estado_animo, p.comentario_animo, p.emoji_animo, p.respuesta_psicologo, p.fecha_respuesta, pac.nombres, pac.apellidos
+                    SELECT p.id, p.paciente_id, p.fecha, p.contenido, p.archivo_adjunto, p.archivo_nombre, p.origen, p.estado_animo, p.comentario_animo, p.emoji_animo, p.respuesta_psicologo, p.fecha_respuesta, pac.nombres, pac.apellidos
                     FROM pizarra_terapeutica p
                     JOIN pacientes pac ON p.paciente_id = pac.id
                     WHERE pac.psicologo_id = ?
@@ -236,7 +296,7 @@ def admin_pizarra():
                 """, (psic_id,))
             else:
                 cursor.execute("""
-                    SELECT p.id, p.paciente_id, p.fecha, p.contenido, p.archivo_adjunto, p.estado_animo, p.comentario_animo, p.emoji_animo, p.respuesta_psicologo, p.fecha_respuesta, pac.nombres, pac.apellidos
+                    SELECT p.id, p.paciente_id, p.fecha, p.contenido, p.archivo_adjunto, p.archivo_nombre, p.origen, p.estado_animo, p.comentario_animo, p.emoji_animo, p.respuesta_psicologo, p.fecha_respuesta, pac.nombres, pac.apellidos
                     FROM pizarra_terapeutica p
                     JOIN pacientes pac ON p.paciente_id = pac.id
                     ORDER BY p.fecha DESC
@@ -252,6 +312,8 @@ def admin_pizarra():
                 'fecha': r['fecha'],
                 'contenido': r['contenido'],
                 'archivo_adjunto': r['archivo_adjunto'] if 'archivo_adjunto' in r_keys else None,
+                'archivo_nombre': r['archivo_nombre'] if 'archivo_nombre' in r_keys else None,
+                'origen': (r['origen'] if 'origen' in r_keys and r['origen'] else 'paciente'),
                 'estado_animo': r['estado_animo'] if 'estado_animo' in r_keys else None,
                 'comentario_animo': r['comentario_animo'] if 'comentario_animo' in r_keys else None,
                 'emoji_animo': r['emoji_animo'] if 'emoji_animo' in r_keys else None,
