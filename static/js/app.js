@@ -2100,7 +2100,8 @@ function switchView(viewId, fromPopState = false) {
     }
 
     // Activar item de menú correspondiente
-    const activeItem = document.querySelector(`.nav-item[data-view="${viewId}"]`);
+    const activeItem = document.querySelector(`.nav-item[data-view="${viewId}"]`)
+        || (viewId === 'examen-mental' ? document.getElementById('nav-item-evaluacion') : null);
     if (activeItem) {
         activeItem.classList.add('active');
     }
@@ -26954,9 +26955,10 @@ function switchSettingsTab(tabName, opts = {}) {
 
     if (tabName === 'contrasena') tabName = 'password';
     if (tabName === 'suscripcion' && isDemoGoogle) tabName = 'password';
+    if (tabName === 'perfil') tabName = 'identificacion';
 
     const groupOfTab = {
-        perfil: 'perfil', apariencia: 'perfil',
+        identificacion: 'perfil', conoceme: 'perfil', servicios: 'perfil', faq: 'perfil', contacto: 'perfil', apariencia: 'perfil',
         horarios: 'horarios',
         pagos: 'pagos',
         preentrevista: 'pacientes', consentimientos: 'pacientes', nominas: 'pacientes', enlaces: 'pacientes', terminos: 'pacientes',
@@ -26995,10 +26997,11 @@ function switchSettingsTab(tabName, opts = {}) {
         subBar.style.display = visibleSubCount > 0 ? 'flex' : 'none';
     }
 
+    const isPerfilSubtab = (tabName === 'identificacion' || tabName === 'conoceme' || tabName === 'servicios' || tabName === 'faq' || tabName === 'contacto');
     const isPacientesFormSubtab = (tabName === 'preentrevista' || tabName === 'consentimientos' || tabName === 'nominas');
-    const activeCardName = isPacientesFormSubtab ? 'preentrevista' : tabName;
+    const activeCardName = isPerfilSubtab ? 'perfil' : (isPacientesFormSubtab ? 'preentrevista' : tabName);
 
-    const tabs = ['perfil', 'apariencia', 'equipo', 'suscripcion', 'backup', 'google', 'whatsapp', 'horarios', 'pagos', 'firebase', 'enlaces', 'password', 'contrasena', 'terminos', 'preentrevista', 'consentimientos', 'nominas', 'soporte'];
+    const tabs = ['perfil', 'identificacion', 'conoceme', 'servicios', 'faq', 'contacto', 'apariencia', 'equipo', 'suscripcion', 'backup', 'google', 'whatsapp', 'horarios', 'pagos', 'firebase', 'enlaces', 'password', 'contrasena', 'terminos', 'preentrevista', 'consentimientos', 'nominas', 'soporte'];
     tabs.forEach(t => {
         const btn = document.getElementById(`set-tab-${t}`);
         const card = document.getElementById(`set-card-${t}`);
@@ -27026,9 +27029,18 @@ function switchSettingsTab(tabName, opts = {}) {
     if (tabName === 'apariencia') {
         syncThemeCardsUI();
     }
-    if (tabName === 'preentrevista') {
+    if (isPerfilSubtab) {
+        if (typeof switchProfileEditorSubtab === 'function') {
+            switchProfileEditorSubtab(tabName);
+        }
+        if (typeof loadPublicProfileSettings === 'function' && !window._publicProfileSettingsLoadedOnce) {
+            window._publicProfileSettingsLoadedOnce = true;
+            loadPublicProfileSettings();
+        }
+    }
+    if (tabName === 'preentrevista' || tabName === 'enlaces') {
         loadPreentrevistaConfigForSettings();
-        if (typeof switchPacientesSettingsSubTab === 'function') {
+        if (tabName === 'preentrevista' && typeof switchPacientesSettingsSubTab === 'function') {
             switchPacientesSettingsSubTab('preentrevista');
         }
     } else if (tabName === 'consentimientos' || tabName === 'nominas') {
@@ -27108,7 +27120,12 @@ const SETTINGS_GROUP_LABELS = {
 };
 
 const SETTINGS_TAB_LABELS = {
-    perfil: 'Perfil público',
+    perfil: 'Identificación',
+    identificacion: 'Identificación',
+    conoceme: 'Conóceme',
+    servicios: 'Servicios',
+    faq: 'FAQ y Blog',
+    contacto: 'Contacto',
     apariencia: 'Apariencia',
     horarios: 'Horarios de atención',
     preentrevista: 'Pre-entrevista',
@@ -27148,21 +27165,21 @@ function getSettingsMobileGroupItems(group) {
 
     if (group === 'perfil') {
         return [
-            { label: '🪪 Identificación', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Identificación' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('identificacion'); } },
-            { label: '👤 Conóceme', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Conóceme' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('conoceme'); } },
-            { label: '🌐 Servicios', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Servicios' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('servicios'); } },
-            { label: '❓ Preguntas Frecuentes & Blog', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Preguntas Frecuentes & Blog' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('faq'); } },
-            { label: '📲 Contacto', action: () => { switchSettingsTab('perfil', { mobileDetailLabel: 'Contacto' }); if (typeof switchProfileEditorSubtab === 'function') switchProfileEditorSubtab('contacto'); } },
+            { label: '🪪 Identificación', action: () => { switchSettingsTab('identificacion', { mobileDetailLabel: 'Identificación' }); } },
+            { label: '👤 Conóceme', action: () => { switchSettingsTab('conoceme', { mobileDetailLabel: 'Conóceme' }); } },
+            { label: '🌐 Servicios', action: () => { switchSettingsTab('servicios', { mobileDetailLabel: 'Servicios' }); } },
+            { label: '❓ FAQ y Blog', action: () => { switchSettingsTab('faq', { mobileDetailLabel: 'FAQ y Blog' }); } },
+            { label: '📲 Contacto', action: () => { switchSettingsTab('contacto', { mobileDetailLabel: 'Contacto' }); } },
             { label: '🎨 Apariencia', action: () => { switchSettingsTab('apariencia', { mobileDetailLabel: 'Apariencia' }); } }
         ];
     }
 
     if (group === 'horarios') {
         const items = [
-            { label: 'Asignar Horarios y Bloques', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Asignar Horarios y Bloques' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('dias'); } },
+            { label: 'Horarios y bloques', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horarios y bloques' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('dias'); } },
             { label: '🗓️ Horarios por Periodo', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Horarios por Periodo' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('periodos'); } },
             { label: 'Bloqueo de Espacios', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Bloqueo de Espacios' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('bloqueos'); } },
-            { label: 'Configuración y Reglas de Agenda', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Configuración y Reglas' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('config'); } },
+            { label: 'Reglas de agenda', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Reglas de agenda' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('config'); } },
             { label: 'Fuera de Jornada', action: () => { switchSettingsTab('horarios', { mobileDetailLabel: 'Fuera de Jornada' }); if (typeof switchHorariosSubtab === 'function') switchHorariosSubtab('personal'); if (typeof switchHorariosMode === 'function') switchHorariosMode('fuera_jornada'); } }
         ];
         const equipoBar = document.getElementById('horarios-subtabs-bar');

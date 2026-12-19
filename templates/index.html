@@ -2519,19 +2519,15 @@
                 </a>
                 <a href="javascript:void(0)" class="nav-item" data-view="expedientes-clinicos" onclick="switchView('expedientes-clinicos')">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                    <span>Expedientes Clínicos</span>
+                    <span>Expedientes</span>
                 </a>
                 <a href="javascript:void(0)" class="nav-item" data-view="pizarra-visual" onclick="switchView('pizarra-visual')">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/><path d="M3 9h18"/><path d="M3 15h18"/></svg>
                     <span>Pizarra Terapéutica</span>
                 </a>
-                <a href="javascript:void(0)" class="nav-item" data-view="examen-mental" onclick="switchView('examen-mental')">
-                    <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
-                    <span>Examen Mental</span>
-                </a>
-                <a href="javascript:void(0)" class="nav-item" data-view="tests-psicologicos" onclick="switchView('tests-psicologicos')">
+                <a href="javascript:void(0)" class="nav-item" id="nav-item-evaluacion" data-view="tests-psicologicos" onclick="switchView('tests-psicologicos')">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-                    <span>Tests Psicológicos</span>
+                    <span>Evaluación</span>
                 </a>
                 <a href="javascript:void(0)" class="nav-item" data-view="therapist-tools" onclick="switchView('therapist-tools')">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
@@ -2547,7 +2543,7 @@
                 </a>
                 <a href="javascript:void(0)" class="nav-item" data-view="finance" onclick="switchView('finance')">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
-                    <span>Control de Finanzas</span>
+                    <span>Finanzas</span>
                 </a>
                 <a href="javascript:void(0)" class="nav-item" data-view="settings" onclick="switchView('settings')">
                     <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -4350,13 +4346,13 @@
                     <div class="view-header-row settings-main-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
                         <h2 style="margin: 0;">Ajustes</h2>
                         <button type="button" class="btn btn-sm btn-primary" onclick="openOnboardingWizard(1)" style="font-weight: 700; padding: 0.45rem 0.95rem; border-radius: 999px; display: inline-flex; align-items: center; gap: 0.4rem;">
-                            🚀 Asistente de Configuración
+                            🚀 Asistente
                         </button>
                     </div>
 
                     <!-- Menú de Sub-módulos (7 Pestañas Principales de Ajustes) -->
                     <div class="sub-nav-tabs settings-main-tabs">
-                        <button type="button" id="set-grp-perfil" class="btn btn-sm btn-primary" onclick="onSettingsGroupClick('perfil', 'perfil')">Mi perfil</button>
+                        <button type="button" id="set-grp-perfil" class="btn btn-sm btn-primary" onclick="onSettingsGroupClick('perfil', 'identificacion')">Mi perfil</button>
                         <button type="button" id="set-grp-horarios" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('horarios', 'horarios')">Horarios</button>
                         <button type="button" id="set-grp-pacientes" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('pacientes', 'preentrevista')">Pacientes</button>
                         <button type="button" id="set-grp-conexiones" class="btn btn-sm btn-secondary" onclick="onSettingsGroupClick('conexiones', 'whatsapp')">Conexiones</button>
@@ -4367,8 +4363,12 @@
 
                     <!-- Sub-pestañas contextuales según el grupo seleccionado (PC) -->
                     <div id="settings-sub-bar" class="settings-sub-bar">
-                        <!-- Grupo Mi perfil -->
-                        <button type="button" id="set-tab-perfil" data-settings-group="perfil" class="btn btn-sm btn-primary" onclick="switchSettingsTab('perfil')">Perfil público</button>
+                        <!-- Grupo Mi perfil (unificado en una sola línea en PC) -->
+                        <button type="button" id="set-tab-identificacion" data-settings-group="perfil" class="btn btn-sm btn-primary" onclick="switchSettingsTab('identificacion')">Identificación</button>
+                        <button type="button" id="set-tab-conoceme" data-settings-group="perfil" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('conoceme')">Conóceme</button>
+                        <button type="button" id="set-tab-servicios" data-settings-group="perfil" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('servicios')">Servicios</button>
+                        <button type="button" id="set-tab-faq" data-settings-group="perfil" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('faq')">FAQ y Blog</button>
+                        <button type="button" id="set-tab-contacto" data-settings-group="perfil" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('contacto')">Contacto</button>
                         <button type="button" id="set-tab-apariencia" data-settings-group="perfil" class="btn btn-sm btn-secondary" onclick="switchSettingsTab('apariencia')">Apariencia</button>
 
                         <!-- Grupo Pacientes -->
@@ -4803,8 +4803,8 @@
                                 <p class="text-secondary text-sm">Personaliza la información de tu perfil público y modalidades de atención.</p>
                             </div>
                             <div class="card-body" style="display: flex; flex-direction: column; gap: 1.2rem;">
-                                <!-- BARRA DE PESTAÑAS DEL EDITOR DE PERFIL -->
-                                <div class="prof-editor-subtabs-nav">
+                                <!-- BARRA DE PESTAÑAS DEL EDITOR DE PERFIL (unificada arriba en una sola línea) -->
+                                <div class="prof-editor-subtabs-nav hide" style="display: none !important;">
                                     <button type="button" class="prof-editor-tab-btn active" data-subtab="identificacion" onclick="switchProfileEditorSubtab('identificacion')">
                                         <span>🪪</span> Identificación
                                     </button>
@@ -4815,7 +4815,7 @@
                                         <span>🌐</span> Servicios
                                     </button>
                                     <button type="button" class="prof-editor-tab-btn" data-subtab="faq" onclick="switchProfileEditorSubtab('faq')">
-                                        <span>❓</span> Preguntas Frecuentes & Blog
+                                        <span>❓</span> FAQ y Blog
                                     </button>
                                     <button type="button" class="prof-editor-tab-btn" data-subtab="contacto" onclick="switchProfileEditorSubtab('contacto')">
                                         <span>📲</span> Contacto
@@ -5356,8 +5356,26 @@
                                     </div>
                                 </div>
 
+                                <!-- 3. Enlace Fijo de Pre-entrevista -->
+                                <div class="form-group mb-4" style="background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: var(--radius-md); padding: 1rem;">
+                                    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 0.5rem;">
+                                        <label style="margin: 0; font-weight: 700; color: #065f46; font-size: 0.92rem;">3. Enlace Fijo de Pre-entrevista</label>
+                                        <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; font-weight: 700; color: #065f46; cursor: pointer;">
+                                            <input type="checkbox" id="pe-cfg-enlace-activo" onchange="if(typeof savePreentrevistaConfigFromUI==='function') savePreentrevistaConfigFromUI()" checked style="width: 16px; height: 16px; accent-color: #059669;"> Enlace Activo
+                                        </label>
+                                    </div>
+                                    <p style="margin: 0 0 0.6rem 0; font-size: 0.82rem; color: #047857;">Comparte este enlace con tus consultantes antes de su primera sesión. Si ya existen por cédula, completan su historia sin crear duplicados.</p>
+                                    <div class="patient-link-card-row" style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                                        <input type="text" id="pe-cfg-fixed-url" class="patient-link-input" readonly value="" style="flex: 1; min-width: 220px; border: 1px solid #6ee7b7; background: #ffffff; font-weight: 700; color: #0f172a;">
+                                        <div style="display: flex; gap: 0.35rem;">
+                                            <button type="button" class="btn btn-sm btn-primary" onclick="copyFixedPreentrevistaLink()" style="padding: 0.6rem 0.9rem; font-weight: 700; white-space: nowrap;">📋 Copiar</button>
+                                            <a id="pe-cfg-wa-link" href="#" target="_blank" class="btn btn-sm" style="background: #25D366; color: #ffffff; padding: 0.6rem 0.85rem; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">💬 WhatsApp</a>
+                                        </div>
+                                    </div>
+                                </div>
+
                                 <div class="form-group mb-4" style="background-color: var(--bg-light); padding: 1rem; border-radius: var(--radius-md); border: 1.5px solid var(--border-color);">
-                                    <label style="font-weight: 700; color: var(--primary-color);">3. Identificador Personalizado (Slug)</label>
+                                    <label style="font-weight: 700; color: var(--primary-color);">4. Identificador Personalizado (Slug)</label>
                                     <p class="text-secondary text-sm mb-2" style="font-size:0.85rem;">Personaliza el identificador amigable de tus enlaces (ej: <code>psic.paulomora</code>). Tus enlaces de registro y agenda se actualizarán automáticamente.</p>
                                     <div class="patient-link-card-row">
                                         <input type="text" id="psychologist-slug-input" class="patient-link-input" placeholder="ej: psic.paulomora">
@@ -5936,7 +5954,7 @@
                                     <!-- Selector de Modo: Asignar Horarios vs Bloqueo de Espacios vs Configuración y Reglas -->
                                     <div class="horarios-mode-switcher mb-4">
                                         <button type="button" id="btn-mode-horarios-dias" class="horarios-mode-btn active" onclick="switchHorariosMode('dias')">
-                                            Asignar Horarios y Bloques
+                                            Horarios y bloques
                                         </button>
                                         <button type="button" id="btn-mode-horarios-periodos" class="horarios-mode-btn" onclick="switchHorariosMode('periodos')">
                                             🗓️ Horarios por Periodo
@@ -5945,7 +5963,7 @@
                                             Bloqueo de Espacios
                                         </button>
                                         <button type="button" id="btn-mode-horarios-config" class="horarios-mode-btn" onclick="switchHorariosMode('config')">
-                                            Configuración y Reglas de Agenda
+                                            Reglas de agenda
                                         </button>
                                         <button type="button" id="btn-mode-horarios-fuera-jornada" class="horarios-mode-btn" onclick="switchHorariosMode('fuera_jornada')">
                                             Fuera de Jornada
@@ -6747,22 +6765,6 @@
                                 <button type="button" class="btn btn-primary btn-sm" onclick="savePreentrevistaConfigFromUI()" style="font-weight: 700; padding: 0.5rem 1.1rem;">💾 Guardar Pre-entrevista</button>
                             </div>
                             <div class="card-body">
-                                <!-- Tu Enlace Fijo de Pre-entrevista -->
-                                <div style="background: #ecfdf5; border: 1.5px solid #a7f3d0; border-radius: 12px; padding: 1rem; margin-bottom: 1.25rem;">
-                                    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.65rem; margin-bottom: 0.5rem;">
-                                        <strong style="color: #065f46; font-size: 0.92rem;">🔗 Tu Enlace Fijo de Pre-entrevista</strong>
-                                        <label style="display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.8rem; font-weight: 700; color: #065f46; cursor: pointer;">
-                                            <input type="checkbox" id="pe-cfg-enlace-activo" checked style="width: 16px; height: 16px; accent-color: #059669;"> Enlace Activo
-                                        </label>
-                                    </div>
-                                    <p style="margin: 0 0 0.6rem 0; font-size: 0.8rem; color: #047857;">Comparte este enlace con tus consultantes antes de su primera sesión. Si ya existen por cédula, completan su historia sin crear duplicados y el sistema te avisa.</p>
-                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
-                                        <input type="text" id="pe-cfg-fixed-url" readonly value="" style="flex: 1; min-width: 220px; padding: 0.48rem 0.65rem; border-radius: 8px; border: 1px solid #6ee7b7; background: #ffffff; font-size: 0.82rem; font-weight: 700; color: #0f172a;">
-                                        <button type="button" class="btn btn-sm btn-primary" onclick="copyFixedPreentrevistaLink()" style="font-weight: 700;">📋 Copiar Enlace</button>
-                                        <a id="pe-cfg-wa-link" href="#" target="_blank" class="btn btn-sm" style="background: #25D366; color: #ffffff; font-weight: 700; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">💬 WhatsApp</a>
-                                    </div>
-                                </div>
-
                                 <div class="form-row" style="margin-bottom: 1rem;">
                                     <div class="form-group col-12">
                                         <label for="pe-cfg-titulo" style="font-weight: 700; display: block; margin-bottom: 0.25rem;">Título del formulario</label>
@@ -6954,10 +6956,17 @@
                 <!-- 4c. VISTA EXAMEN MENTAL ESTRUCTURADO (MSE) -->
                 <section id="view-examen-mental" class="app-view hide">
                     <div class="view-header-row mb-2">
-                        <div>
-                            <h2 style="margin: 0; font-size: 1.25rem; font-family: var(--font-title); font-weight: 700;">🧠 Examen Mental</h2>
-                            <p class="text-secondary text-sm" style="margin-top: 2px; font-size: 0.82rem; line-height: 1.3;">Evaluación estandarizada del estado mental, historial clínico y exportación a PDF o Word.</p>
-                        </div>
+                        <h2 style="margin: 0;">Evaluación</h2>
+                    </div>
+
+                    <!-- Pestañas principales de Evaluación: Tests Psicológicos vs Examen Mental -->
+                    <div class="horarios-mode-switcher mb-3" style="max-width: 520px;">
+                        <button type="button" class="horarios-mode-btn" onclick="switchView('tests-psicologicos')">
+                            🧪 Tests Psicológicos
+                        </button>
+                        <button type="button" class="horarios-mode-btn active" onclick="switchView('examen-mental')">
+                            🧠 Examen Mental
+                        </button>
                     </div>
 
                     <!-- PESTAÑAS DE NAVEGACIÓN SUB-MENÚ (PILL STYLE MODERNO) -->
@@ -7097,9 +7106,18 @@
                 <!-- VISTA DEDICADA DE TESTS PSICOLÓGICOS -->
                                 <!-- VISTA: TESTS Y EVALUACIONES PSICOLÓGICAS -->
                 <section id="view-tests-psicologicos" class="app-view hide">
-                    <div class="view-header-row">
-                        <h2>Tests y Evaluaciones Psicológicas</h2>
-                        <span class="text-secondary">Catálogo e historial de pruebas psicométricas estandarizadas con autocorrección inmediata, baremos y asignación multicanal.</span>
+                    <div class="view-header-row mb-2">
+                        <h2 style="margin: 0;">Evaluación</h2>
+                    </div>
+
+                    <!-- Pestañas principales de Evaluación: Tests Psicológicos vs Examen Mental -->
+                    <div class="horarios-mode-switcher mb-3" style="max-width: 520px;">
+                        <button type="button" class="horarios-mode-btn active" onclick="switchView('tests-psicologicos')">
+                            🧪 Tests Psicológicos
+                        </button>
+                        <button type="button" class="horarios-mode-btn" onclick="switchView('examen-mental')">
+                            🧠 Examen Mental
+                        </button>
                     </div>
 
                     <!-- BOTONES PESTAÑAS PRINCIPALES: APLICAR TEST vs HISTORIAL -->
