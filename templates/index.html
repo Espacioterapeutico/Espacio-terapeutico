@@ -10750,6 +10750,38 @@
                             </div>
                         </div>
 
+                        <!-- PACIENTE RECURRENTE (Semanal / Quincenal) -->
+                        <div id="e-recurrence-box" class="mb-3" style="background: #faf5ff; border: 1.5px solid #e9d5ff; border-radius: 10px; padding: 0.75rem 0.9rem;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                                <label for="e-recurrencia-frecuencia" style="margin: 0; font-weight: 700; font-size: 0.84rem; color: #6b21a8;">🔁 Repetir Cita (Paciente Recurrente)</label>
+                                <select id="e-recurrencia-frecuencia" onchange="toggleEventRecurrenceUI()" style="padding: 0.35rem 0.6rem; border-radius: 7px; border: 1.5px solid #d8b4fe; font-size: 0.82rem; font-weight: 700; color: #581c87; background: #ffffff; cursor: pointer;">
+                                    <option value="ninguna">No repetir (cita única)</option>
+                                    <option value="semanal">Semanal (cada 7 días)</option>
+                                    <option value="quincenal">Quincenal (cada 14 días)</option>
+                                </select>
+                            </div>
+                            <div id="e-recurrencia-opts" class="hide" style="margin-top: 0.65rem; padding-top: 0.65rem; border-top: 1px dashed #d8b4fe; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 0.6rem;">
+                                <div>
+                                    <label for="e-recurrencia-modo" style="font-size: 0.76rem; font-weight: 700; color: #6b21a8; display: block; margin-bottom: 0.25rem;">Duración de la serie</label>
+                                    <select id="e-recurrencia-modo" onchange="toggleEventRecurrenceUI()" style="width: 100%; padding: 0.4rem 0.55rem; border-radius: 7px; border: 1.5px solid #d8b4fe; font-size: 0.8rem; font-weight: 600; background: #ffffff;">
+                                        <option value="cantidad">Por cantidad de sesiones</option>
+                                        <option value="continua">Continua (reserva próximas 8 sem.)</option>
+                                    </select>
+                                </div>
+                                <div id="e-recurrencia-cantidad-wrap">
+                                    <label for="e-recurrencia-cantidad" style="font-size: 0.76rem; font-weight: 700; color: #6b21a8; display: block; margin-bottom: 0.25rem;">Cantidad total de citas</label>
+                                    <input type="number" id="e-recurrencia-cantidad" value="4" min="2" max="52" style="width: 100%; padding: 0.4rem 0.55rem; border-radius: 7px; border: 1.5px solid #d8b4fe; font-size: 0.82rem; font-weight: 700;">
+                                </div>
+                            </div>
+                            <small id="e-recurrencia-help" class="hide" style="display: block; margin-top: 0.45rem; font-size: 0.74rem; color: #7e22ce; line-height: 1.35;">Las fechas que coincidan con un bloqueo o choque de horario se omitirán automáticamente y te avisaremos.</small>
+                        </div>
+
+                        <!-- BANNER DE SERIE RECURRENTE ACTIVA (AL EDITAR) -->
+                        <div id="e-recurrencia-active-banner" class="hide mb-3" style="background: #faf5ff; border: 1.5px solid #c084fc; border-radius: 10px; padding: 0.7rem 0.9rem; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap;">
+                            <span id="e-recurrencia-active-text" style="font-size: 0.82rem; font-weight: 700; color: #6b21a8;">🔁 Serie recurrente activa</span>
+                            <button type="button" class="btn btn-sm btn-outline-danger" onclick="stopEventRecurrenceSeries()" style="font-size: 0.76rem; font-weight: 700; padding: 0.3rem 0.65rem; border-radius: 7px;">⏹️ Detener serie futura</button>
+                        </div>
+
                         <!-- Horas sugeridas disponibles según reglas de agenda -->
                         <div id="e-suggested-hours-container" class="hide mb-3" style="background: rgba(16, 185, 129, 0.05); padding: 0.65rem 0.75rem; border-radius: var(--radius-sm); border: 1.5px solid rgba(16, 185, 129, 0.25);">
                             <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.45rem; flex-wrap: wrap;">

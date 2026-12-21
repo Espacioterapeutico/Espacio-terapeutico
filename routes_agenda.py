@@ -1221,6 +1221,167 @@ def get_agenda_disponibilidad():
         "psicologo_timezone": "America/Caracas"
     })
 
+def ensure_recurrencias_schema(cursor, db=None):
+    try:
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS citas_recurrentes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                psicologo_id INTEGER NOT NULL,
+                paciente_id INTEGER NOT NULL,
+                pareja_id INTEGER,
+                frecuencia TEXT NOT NULL,
+                hora TEXT NOT NULL,
+                hora_paciente TEXT,
+                tipo_consulta TEXT NOT NULL,
+                monto REAL DEFAULT 0,
+                moneda TEXT DEFAULT 'USD',
+                consultorio_nombre TEXT,
+                modo_fin TEXT DEFAULT 'cantidad',
+                total_sesiones INTEGER,
+                fecha_inicio TEXT NOT NULL,
+                ultima_fecha_generada TEXT,
+                activa INTEGER DEFAULT 1,
+                creado_en DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cursor.execute("PRAGMA table_info(agenda_finanzas)")
+        cols_af = {c[1] for c in cursor.fetchall()}
+        if 'recurrencia_id' not in cols_af:
+            cursor.execute("ALTER TABLE agenda_finanzas ADD COLUMN recurrencia_id INTEGER")
+        if db is not None:
+            db.commit()
+    except Exception as _re_sch:
+        print("[RECURRENCIAS] Error asegurando esquema:", _re_sch)
+
+
+def _is_occurrence_blocked(cursor, psicologo_id, fecha_str, hora_str, tipo_consulta, pareja_id=None):
+    """Retorna True si la fecha/hora cae en un bloqueo personal o excede la capacidad del turno."""
+    try:
+        cursor.execute("""
+            SELECT hora_inicio, hora_fin, todo_el_dia
+            FROM bloqueos_agenda_especificos
+            WHERE psicologo_id = ?
+              AND (fecha = ? OR (fecha_fin IS NOT NULL AND fecha_fin != '' AND fecha <= ? AND fecha_fin >= ?))
+        """, (int(psicologo_id), fecha_str, fecha_str, fecha_str))
+        h_clean = normalize_time_str(hora_str)
+        h_dt = datetime.strptime(h_clean, "%H:%M")
+        for blk in cursor.fetchall():
+            if blk['todo_el_dia'] == 1:
+                return True
+            b_in = normalize_time_str(blk['hora_inicio'] or '')
+            b_fi = normalize_time_str(blk['hora_fin'] or '')
+            if b_in and b_fi and b_in != '00:00' and b_fi != '00:00':
+                if datetime.strptime(b_in, "%H:%M") <= h_dt < datetime.strptime(b_fi, "%H:%M"):
+                    return True
+    except Exception:
+        pass
+    try:
+        if check_appointment_interval_collision(cursor, psicologo_id, fecha_str, hora_str, tipo_consulta, pareja_id=pareja_id):
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def replenish_continuous_recurrences(cursor, db, psicologo_id):
+    """Mantiene las series recurrentes continuas abastecidas con las próximas 8 semanas."""
+    try:
+        ensure_recurrencias_schema(cursor, db)
+        today_dt = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
+        horizon_dt = today_dt + timedelta(days=56)  # 8 semanas adelante
+        cursor.execute("""
+            SELECT * FROM citas_recurrentes
+            WHERE psicologo_id = ? AND activa = 1 AND modo_fin = 'continua'
+        """, (int(psicologo_id),))
+        series_list = cursor.fetchall()
+        changed = False
+        for s in series_list:
+            step_days = 14 if s['frecuencia'] == 'quincenal' else 7
+            last_str = s['ultima_fecha_generada'] or s['fecha_inicio']
+            try:
+                cur_dt = datetime.strptime(normalize_date_str(last_str), "%Y-%m-%d")
+            except Exception:
+                continue
+            new_last = last_str
+            while cur_dt + timedelta(days=step_days) <= horizon_dt:
+                cur_dt = cur_dt + timedelta(days=step_days)
+                f_str = cur_dt.strftime("%Y-%m-%d")
+                new_last = f_str
+                if cur_dt < today_dt:
+                    continue
+                if _is_occurrence_blocked(cursor, psicologo_id, f_str, s['hora'], s['tipo_consulta'], pareja_id=s['pareja_id']):
+                    continue
+                ref_lbl = f"🔁 Recurrente {'Quincenal' if step_days == 14 else 'Semanal'} (Serie #{s['id']})"
+                cursor.execute("""
+                    INSERT INTO agenda_finanzas (
+                        paciente_id, fecha, hora, hora_paciente, tipo_consulta, monto, moneda,
+                        estado_pago, control_uso, google_event_id, cantidad_sesiones, referencia,
+                        creado_por_user_id, confirmada, consultorio_nombre, pareja_id, recurrencia_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Agendada', 'No consumida', NULL, 1, ?, ?, 0, ?, ?, ?)
+                """, (
+                    s['paciente_id'], f_str, s['hora'], s['hora_paciente'], s['tipo_consulta'],
+                    s['monto'], s['moneda'], ref_lbl, psicologo_id, s['consultorio_nombre'],
+                    s['pareja_id'], s['id']
+                ))
+                changed = True
+            if new_last != last_str:
+                cursor.execute("UPDATE citas_recurrentes SET ultima_fecha_generada = ? WHERE id = ?", (new_last, s['id']))
+                changed = True
+        if changed:
+            db.commit()
+    except Exception as _rep_err:
+        print("[RECURRENCIAS] Error reabasteciendo series continuas:", _rep_err)
+
+
+@agenda_bp.route('/api/agenda/recurrencia/<int:rec_id>/detener', methods=['POST'])
+@login_required
+def stop_agenda_recurrence(rec_id):
+    """Detiene una serie recurrente y cancela/elimina las sesiones futuras no pagadas."""
+    db = get_db()
+    cursor = db.cursor()
+    ensure_recurrencias_schema(cursor, db)
+    user_id = session.get('user_id')
+    today_str = datetime.now().strftime("%Y-%m-%d")
+
+    cursor.execute("SELECT * FROM citas_recurrentes WHERE id = ?", (rec_id,))
+    rec = cursor.fetchone()
+    if not rec:
+        return jsonify({'error': 'Serie recurrente no encontrada.'}), 404
+
+    cursor.execute("UPDATE citas_recurrentes SET activa = 0 WHERE id = ?", (rec_id,))
+    cursor.execute("""
+        SELECT id, google_event_id FROM agenda_finanzas
+        WHERE recurrencia_id = ?
+          AND fecha >= ?
+          AND (estado_pago IS NULL OR estado_pago IN ('Agendada', 'Pendiente'))
+    """, (rec_id, today_str))
+    future_rows = cursor.fetchall()
+
+    gcal_service = None
+    try:
+        from routes_admin import get_calendar_service, delete_calendar_event
+        gcal_service = get_calendar_service(rec['psicologo_id'] or user_id, db=db)
+    except Exception:
+        gcal_service = None
+
+    removed = 0
+    for fr in future_rows:
+        if gcal_service and fr['google_event_id']:
+            try:
+                delete_calendar_event(gcal_service, fr['google_event_id'])
+            except Exception:
+                pass
+        cursor.execute("UPDATE sesiones SET agenda_id = NULL WHERE agenda_id = ?", (fr['id'],))
+        cursor.execute("DELETE FROM agenda_finanzas WHERE id = ?", (fr['id'],))
+        removed += 1
+
+    db.commit()
+    return jsonify({
+        'success': f'Recurrencia detenida. Se eliminaron {removed} citas futuras sin afectar tu historial pasado.',
+        'removed_count': removed
+    })
+
+
 @agenda_bp.route('/api/agenda', methods=['GET'])
 @login_required
 def get_agenda():
@@ -1248,6 +1409,12 @@ def get_agenda():
         pass
 
     psic_id = get_psicologo_id_filter()
+    try:
+        ensure_recurrencias_schema(cursor, db)
+        if psic_id is not None:
+            replenish_continuous_recurrences(cursor, db, int(psic_id))
+    except Exception:
+        pass
     if psic_id is not None:
         try:
             psic_id = int(psic_id)
@@ -1256,6 +1423,7 @@ def get_agenda():
         cursor.execute("""
             SELECT af.*, p.nombres, p.apellidos, p.cedula, p.telefono, p.telefono as paciente_telefono,
                    pr.nombre_pareja, pr.paciente_1_id as pareja_p1_id, pr.paciente_2_id as pareja_p2_id,
+                   cr.frecuencia as recurrencia_frecuencia, cr.modo_fin as recurrencia_modo, cr.activa as recurrencia_activa,
                    (CASE WHEN EXISTS (
                        SELECT 1 FROM sesiones s 
                        WHERE (s.agenda_id = af.id OR (s.paciente_id = af.paciente_id AND s.fecha = af.fecha))
@@ -1264,6 +1432,7 @@ def get_agenda():
             FROM agenda_finanzas af
             JOIN pacientes p ON af.paciente_id = p.id
             LEFT JOIN parejas pr ON af.pareja_id = pr.id
+            LEFT JOIN citas_recurrentes cr ON af.recurrencia_id = cr.id
             WHERE (af.hora != '00:00' AND af.hora != '' AND af.hora IS NOT NULL)
               AND (
                   p.psicologo_id = ? 
@@ -1703,11 +1872,83 @@ def add_agenda_event():
     except Exception as _wa_err:
         print("[WA-BOOKING] Error al despachar notificación de agendamiento:", _wa_err)
 
+    # 3. Generación de citas recurrentes (Semanal / Quincenal) si fue solicitada
+    rec_freq = (data.get('recurrencia_frecuencia') or 'ninguna').strip().lower()
+    rec_modo = (data.get('recurrencia_modo') or 'cantidad').strip().lower()
+    try:
+        rec_cant = max(2, min(52, int(data.get('recurrencia_cantidad') or 4)))
+    except Exception:
+        rec_cant = 4
+
+    recurrencia_id = None
+    rec_creadas = 1
+    rec_omitidas = []
+
+    if rec_freq in ('semanal', 'quincenal') and paciente_id and fecha and hora and hora != '00:00':
+        try:
+            ensure_recurrencias_schema(cursor, db)
+            step_days = 14 if rec_freq == 'quincenal' else 7
+            start_dt_rec = datetime.strptime(normalize_date_str(fecha), "%Y-%m-%d")
+            cursor.execute("""
+                INSERT INTO citas_recurrentes (
+                    psicologo_id, paciente_id, pareja_id, frecuencia, hora, hora_paciente,
+                    tipo_consulta, monto, moneda, consultorio_nombre, modo_fin, total_sesiones,
+                    fecha_inicio, ultima_fecha_generada, activa
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            """, (
+                target_psic_id, paciente_id, pareja_id, rec_freq, hora, hora_paciente,
+                tipo_consulta, monto, moneda, consultorio_nombre, rec_modo,
+                rec_cant if rec_modo == 'cantidad' else None,
+                normalize_date_str(fecha), normalize_date_str(fecha)
+            ))
+            recurrencia_id = cursor.lastrowid
+            cursor.execute("UPDATE agenda_finanzas SET recurrencia_id = ? WHERE id = ?", (recurrencia_id, event_id))
+
+            # Calcular cuántas ocurrencias futuras generar ahora
+            max_extra = (rec_cant - 1) if rec_modo == 'cantidad' else (4 if rec_freq == 'quincenal' else 8)
+            last_gen_str = normalize_date_str(fecha)
+            cur_dt = start_dt_rec
+            ref_tag = f"🔁 Recurrente {'Quincenal' if rec_freq == 'quincenal' else 'Semanal'} (Serie #{recurrencia_id})"
+            for _ in range(max_extra):
+                cur_dt = cur_dt + timedelta(days=step_days)
+                f_next = cur_dt.strftime("%Y-%m-%d")
+                last_gen_str = f_next
+                if _is_occurrence_blocked(cursor, target_psic_id, f_next, hora, tipo_consulta, pareja_id=pareja_id):
+                    rec_omitidas.append(f_next)
+                    continue
+                cursor.execute("""
+                    INSERT INTO agenda_finanzas (
+                        paciente_id, fecha, hora, tipo_consulta, monto, moneda,
+                        estado_pago, control_uso, google_event_id, cantidad_sesiones,
+                        referencia, metodo_pago, fecha_pago, confirmada, consultorio_nombre,
+                        creado_por_user_id, hora_paciente, pareja_id, recurrencia_id
+                    ) VALUES (?, ?, ?, ?, ?, ?, 'Agendada', 'No consumida', NULL, 1, ?, NULL, NULL, 0, ?, ?, ?, ?, ?)
+                """, (
+                    paciente_id, f_next, hora, tipo_consulta, monto, moneda,
+                    ref_tag, consultorio_nombre, target_psic_id, hora_paciente, pareja_id, recurrencia_id
+                ))
+                rec_creadas += 1
+
+            cursor.execute("UPDATE citas_recurrentes SET ultima_fecha_generada = ? WHERE id = ?", (last_gen_str, recurrencia_id))
+            db.commit()
+        except Exception as _rec_err:
+            print("[RECURRENCIAS] Error generando serie recurrente:", _rec_err)
+
+    success_msg = 'Cita agendada exitosamente.'
+    if recurrencia_id:
+        lbl_f = 'quincenales' if rec_freq == 'quincenal' else 'semanales'
+        success_msg = f'🔁 Serie recurrente creada: {rec_creadas} citas {lbl_f} agendadas.'
+        if rec_omitidas:
+            success_msg += f" Se omitieron {len(rec_omitidas)} fecha(s) por bloqueo o choque: {', '.join(rec_omitidas)}."
+
     return jsonify({
-        'success': 'Cita agendada exitosamente.',
-        'message': 'Cita agendada exitosamente.',
+        'success': success_msg,
+        'message': success_msg,
         'google_synced': bool(google_event_id),
-        'id': event_id
+        'id': event_id,
+        'recurrencia_id': recurrencia_id,
+        'recurrencia_creadas': rec_creadas,
+        'recurrencia_omitidas': rec_omitidas
     })
 
 @agenda_bp.route('/api/agenda/<int:event_id>', methods=['PUT', 'POST'])

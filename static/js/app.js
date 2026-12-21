@@ -11195,6 +11195,14 @@ async function openNewEventModal(defaultPaid = false, initialType = 'consulta') 
         document.getElementById('e-finance-fields').classList.add('hide');
         document.getElementById('event-modal-title').textContent = (initialType === 'bloqueo') ? "Registrar Evento Personal / Bloqueo" : "Registrar Cita en Agenda";
     }
+    const recBoxNew = document.getElementById('e-recurrence-box');
+    const recBannerNew = document.getElementById('e-recurrencia-active-banner');
+    const recFreqNew = document.getElementById('e-recurrencia-frecuencia');
+    window._editingRecurrenceId = null;
+    if (recFreqNew) recFreqNew.value = 'ninguna';
+    if (recBoxNew) recBoxNew.classList.remove('hide');
+    if (recBannerNew) recBannerNew.classList.add('hide');
+    if (typeof toggleEventRecurrenceUI === 'function') toggleEventRecurrenceUI();
     
     document.getElementById('e-cant-sesiones').value = 1;
     document.getElementById('e-fecha-pago').value = '';
@@ -11318,6 +11326,20 @@ async function openEditEventModal(eventId) {
         }
         
         document.getElementById('event-modal-title').textContent = "Editar Cita / Transacción";
+        const recBoxEdit = document.getElementById('e-recurrence-box');
+        if (recBoxEdit) recBoxEdit.classList.add('hide');
+        const recBanner = document.getElementById('e-recurrencia-active-banner');
+        const recBannerTxt = document.getElementById('e-recurrencia-active-text');
+        window._editingRecurrenceId = e.recurrencia_id || null;
+        if (recBanner) {
+            if (e.recurrencia_id) {
+                const fLbl = e.recurrencia_frecuencia === 'quincenal' ? 'Quincenal' : 'Semanal';
+                if (recBannerTxt) recBannerTxt.textContent = `🔁 Parte de una serie recurrente (${fLbl})`;
+                recBanner.classList.remove('hide');
+            } else {
+                recBanner.classList.add('hide');
+            }
+        }
         openModal('event-modal');
         setTimeout(() => {
             updateEventTimezoneConversion();
@@ -11788,7 +11810,10 @@ async function handleEventSubmit(e) {
         fecha_pago: document.getElementById('e-fecha-pago').value,
         metodo_pago: document.getElementById('e-metodo').value,
         referencia: document.getElementById('e-referencia').value,
-        confirmada: (tipoRegistro === 'pago') ? 1 : (document.getElementById('e-confirmada').checked ? 1 : 0)
+        confirmada: (tipoRegistro === 'pago') ? 1 : (document.getElementById('e-confirmada').checked ? 1 : 0),
+        recurrencia_frecuencia: (!id && tipoRegistro === 'consulta') ? (document.getElementById('e-recurrencia-frecuencia')?.value || 'ninguna') : 'ninguna',
+        recurrencia_modo: document.getElementById('e-recurrencia-modo')?.value || 'cantidad',
+        recurrencia_cantidad: parseInt(document.getElementById('e-recurrencia-cantidad')?.value || '4', 10) || 4
     };
 
     // Calcular hora_paciente en formato HH:MM 24h usando el convertidor de zona horaria
@@ -11855,6 +11880,43 @@ async function cancelEvent(eventId) {
         return openCancelAppointmentModal(eventId);
     }
 }
+
+function toggleEventRecurrenceUI() {
+    const freq = document.getElementById('e-recurrencia-frecuencia')?.value || 'ninguna';
+    const opts = document.getElementById('e-recurrencia-opts');
+    const help = document.getElementById('e-recurrencia-help');
+    const modo = document.getElementById('e-recurrencia-modo')?.value || 'cantidad';
+    const cantWrap = document.getElementById('e-recurrencia-cantidad-wrap');
+    const isActive = (freq === 'semanal' || freq === 'quincenal');
+    if (opts) opts.classList.toggle('hide', !isActive);
+    if (help) help.classList.toggle('hide', !isActive);
+    if (cantWrap) cantWrap.classList.toggle('hide', modo !== 'cantidad');
+}
+window.toggleEventRecurrenceUI = toggleEventRecurrenceUI;
+
+async function stopEventRecurrenceSeries() {
+    const recId = window._editingRecurrenceId;
+    if (!recId) return;
+    if (!confirm('¿Detener esta serie recurrente?\n\nSe cancelarán únicamente las citas futuras pendientes de esta serie. El historial de sesiones pasadas y evoluciones NO se tocará.')) {
+        return;
+    }
+    try {
+        const res = await fetch(`/api/agenda/recurrencia/${recId}/detener`, { method: 'POST' });
+        const d = await res.json();
+        if (res.ok) {
+            alert(d.success || 'Serie recurrente detenida.');
+            closeModal('event-modal');
+            if (typeof renderFullCalendar === 'function') renderFullCalendar();
+            if (typeof loadAgenda === 'function') loadAgenda();
+            if (typeof loadDashboardStats === 'function') loadDashboardStats();
+        } else {
+            alert(d.error || 'No se pudo detener la serie.');
+        }
+    } catch (e) {
+        alert('Error de conexión al detener la serie recurrente.');
+    }
+}
+window.stopEventRecurrenceSeries = stopEventRecurrenceSeries;
 
 // ==========================================
 // CONFIGURACIÓN DE DISPONIBILIDAD DEL PSICÓLOGO
