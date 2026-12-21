@@ -313,45 +313,91 @@ def get_psicologo_id_filter():
         
     return user_id if user_id else 1
 
-def get_appointment_duration_and_recess(tipo_consulta, perfiles, default_duracion=60, default_receso=0):
+def get_appointment_duration_and_recess(tipo_consulta, perfiles, default_duracion=60, default_receso=0, is_couple=False, couple_duracion=None):
     tipo_clean = (tipo_consulta or '').strip().lower()
-    if not tipo_clean:
-        return default_duracion, default_receso
+    dur_res = default_duracion
+    rec_res = default_receso
 
-    # 1. Coincidencia exacta (por ID único de perfil, nombre o modalidad)
+    if tipo_clean:
+        matched = False
+        # 1. Coincidencia exacta (por ID único de perfil, nombre o modalidad)
+        for p in perfiles:
+            p_id = str(p.get('id') or '').strip().lower()
+            p_name = (p.get('nombre') or p.get('modalidad') or '').strip().lower()
+            p_mod = (p.get('modalidad') or p.get('nombre') or '').strip().lower()
+            if (p_id and tipo_clean == p_id) or tipo_clean == p_name or tipo_clean == p_mod:
+                try:
+                    dur_res = int(p.get('duracion')) if p.get('duracion') is not None and str(p.get('duracion')).strip() != '' else default_duracion
+                except: dur_res = default_duracion
+                try:
+                    rec_res = int(p.get('receso')) if p.get('receso') is not None and str(p.get('receso')).strip() != '' else default_receso
+                except: rec_res = default_receso
+                matched = True
+                break
+
+        # 2. Coincidencia secundaria si no hubo exacta
+        if not matched:
+            for p in perfiles:
+                p_id = str(p.get('id') or '').strip().lower()
+                p_name = (p.get('nombre') or p.get('modalidad') or '').strip().lower()
+                p_mod = (p.get('modalidad') or p.get('nombre') or '').strip().lower()
+                if (tipo_clean in p_name or p_name in tipo_clean or tipo_clean in p_mod or p_mod in tipo_clean):
+                    try:
+                        dur_res = int(p.get('duracion')) if p.get('duracion') is not None and str(p.get('duracion')).strip() != '' else default_duracion
+                    except: dur_res = default_duracion
+                    try:
+                        rec_res = int(p.get('receso')) if p.get('receso') is not None and str(p.get('receso')).strip() != '' else default_receso
+                    except: rec_res = default_receso
+                    break
+
+    # Si es consulta de pareja y el profesional definió duración específica para pareja, aplicarla
+    if is_couple and couple_duracion is not None and str(couple_duracion).strip() != '':
+        try:
+            c_dur = int(couple_duracion)
+            if c_dur >= 15:
+                dur_res = c_dur
+        except Exception:
+            pass
+
+    return dur_res, rec_res
+
+def get_profile_capacity(tipo_consulta, perfiles, default_capacidad=1):
+    try:
+        base_cap = max(1, int(default_capacidad or 1))
+    except Exception:
+        base_cap = 1
+    tipo_clean = (tipo_consulta or '').strip().lower()
+    if not tipo_clean or not perfiles:
+        return base_cap
+
     for p in perfiles:
         p_id = str(p.get('id') or '').strip().lower()
         p_name = (p.get('nombre') or p.get('modalidad') or '').strip().lower()
         p_mod = (p.get('modalidad') or p.get('nombre') or '').strip().lower()
         if (p_id and tipo_clean == p_id) or tipo_clean == p_name or tipo_clean == p_mod:
-            try:
-                dur = int(p.get('duracion')) if p.get('duracion') is not None and str(p.get('duracion')).strip() != '' else default_duracion
-            except: dur = default_duracion
-            try:
-                rec = int(p.get('receso')) if p.get('receso') is not None and str(p.get('receso')).strip() != '' else default_receso
-            except: rec = default_receso
-            return dur, rec
+            raw_c = p.get('capacidad_turno')
+            if raw_c is not None and str(raw_c).strip() != '':
+                try: return max(1, int(raw_c))
+                except: pass
+            return base_cap
 
-    # 2. Coincidencia secundaria si no hubo exacta
     for p in perfiles:
-        p_id = str(p.get('id') or '').strip().lower()
         p_name = (p.get('nombre') or p.get('modalidad') or '').strip().lower()
         p_mod = (p.get('modalidad') or p.get('nombre') or '').strip().lower()
         if (tipo_clean in p_name or p_name in tipo_clean or tipo_clean in p_mod or p_mod in tipo_clean):
-            try:
-                dur = int(p.get('duracion')) if p.get('duracion') is not None and str(p.get('duracion')).strip() != '' else default_duracion
-            except: dur = default_duracion
-            try:
-                rec = int(p.get('receso')) if p.get('receso') is not None and str(p.get('receso')).strip() != '' else default_receso
-            except: rec = default_receso
-            return dur, rec
-    return default_duracion, default_receso
+            raw_c = p.get('capacidad_turno')
+            if raw_c is not None and str(raw_c).strip() != '':
+                try: return max(1, int(raw_c))
+                except: pass
+            return base_cap
 
-def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo_consulta, exclude_appt_id=None, duracion_override=None):
+    return base_cap
+
+def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo_consulta, exclude_appt_id=None, duracion_override=None, pareja_id=None):
     """
-    Verifica si una consulta a programarse colisiona en horario (por coincidencia exacta o solapamiento de intervalos)
-    con cualquier otra consulta activa del psicólogo.
-    Retorna True si hay colisión, False si el espacio está libre.
+    Verifica si una consulta a programarse excede la capacidad del turno o colisiona en horario
+    con otras consultas activas del profesional.
+    Retorna True si hay colisión (cupo lleno), False si el espacio tiene cupo disponible.
     """
     if not fecha or not hora:
         return False
@@ -374,6 +420,8 @@ def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo
     cfg_perfiles = []
     cfg_dur = 60
     cfg_rec = 0
+    cfg_cap = 1
+    cfg_dur_pareja = None
     if u_row:
         raw_cfg = u_row['configuracion_horarios_visual'] if (isinstance(u_row, dict) or hasattr(u_row, 'keys')) else u_row[0]
         if raw_cfg:
@@ -381,6 +429,8 @@ def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo
                 cfg = json.loads(raw_cfg)
                 cfg_dur = int(cfg.get('duracion', 60))
                 cfg_rec = int(cfg.get('receso', 0))
+                cfg_cap = max(1, int(cfg.get('capacidad_turno') or 1))
+                cfg_dur_pareja = cfg.get('duracion_pareja')
                 raw_p = cfg.get('perfiles', [])
                 if isinstance(raw_p, dict):
                     cfg_perfiles = list(raw_p.values())
@@ -388,12 +438,17 @@ def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo
                     cfg_perfiles = raw_p
             except: pass
 
+    is_req_couple = bool(pareja_id)
     if duracion_override:
         req_dur = int(duracion_override)
         req_rec = cfg_rec
     else:
-        req_dur, req_rec = get_appointment_duration_and_recess(tipo_consulta, cfg_perfiles, cfg_dur, cfg_rec)
+        req_dur, req_rec = get_appointment_duration_and_recess(
+            tipo_consulta, cfg_perfiles, cfg_dur, cfg_rec,
+            is_couple=is_req_couple, couple_duracion=cfg_dur_pareja
+        )
 
+    req_cap = get_profile_capacity(tipo_consulta, cfg_perfiles, cfg_cap)
     req_end = req_start + timedelta(minutes=req_dur)
     req_busy_until = req_end + timedelta(minutes=req_rec)
 
@@ -409,7 +464,7 @@ def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo
         except: pass
 
     query = """
-        SELECT af.id, af.fecha, af.hora, af.tipo_consulta, af.cantidad_sesiones
+        SELECT af.id, af.fecha, af.hora, af.tipo_consulta, af.cantidad_sesiones, af.pareja_id
         FROM agenda_finanzas af
         LEFT JOIN pacientes p ON af.paciente_id = p.id
         WHERE (af.fecha = ? OR af.fecha = ? OR TRIM(af.fecha) = ? OR TRIM(af.fecha) = ?)
@@ -419,6 +474,7 @@ def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo
     cursor.execute(query, (f_norm, alt_f, f_norm, alt_f, psic_id_int, psic_id_int, psic_id_int))
     existing = cursor.fetchall()
 
+    overlap_count = 0
     for ea in existing:
         if exclude_appt_id and ea['id'] == exclude_appt_id:
             continue
@@ -430,7 +486,11 @@ def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo
             continue
         try:
             ea_start = datetime.strptime(ea_h_clean, "%H:%M")
-            ea_dur, ea_rec = get_appointment_duration_and_recess(ea['tipo_consulta'], cfg_perfiles, cfg_dur, cfg_rec)
+            ea_is_couple = bool(ea['pareja_id']) if ('pareja_id' in ea.keys()) else False
+            ea_dur, ea_rec = get_appointment_duration_and_recess(
+                ea['tipo_consulta'], cfg_perfiles, cfg_dur, cfg_rec,
+                is_couple=ea_is_couple, couple_duracion=cfg_dur_pareja
+            )
             ea_cant = int(ea['cantidad_sesiones'] or 1)
             ea_total_dur = ea_dur * ea_cant
             ea_end = ea_start + timedelta(minutes=ea_total_dur)
@@ -438,7 +498,9 @@ def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo
 
             # Colisión: solapamiento directo del intervalo de sesión y receso
             if req_start < ea_busy_until and req_busy_until > ea_start:
-                return True
+                overlap_count += 1
+                if overlap_count >= req_cap:
+                    return True
         except Exception as _e_ea:
             pass
 
@@ -577,6 +639,10 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
     try:
         antelacion = int(config.get('antelacion') or 24)
     except: antelacion = 24
+    try:
+        capacidad_turno = max(1, int(config.get('capacidad_turno') or 1))
+    except: capacidad_turno = 1
+    duracion_pareja = config.get('duracion_pareja')
     raw_perfiles = config.get('perfiles', [])
     perfiles = []
     if isinstance(raw_perfiles, dict):
@@ -612,7 +678,7 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
     except: pass
 
     query_busy = """
-        SELECT af.hora, af.id, af.tipo_consulta, af.cantidad_sesiones FROM agenda_finanzas af
+        SELECT af.hora, af.id, af.tipo_consulta, af.cantidad_sesiones, af.pareja_id FROM agenda_finanzas af
         LEFT JOIN pacientes p ON af.paciente_id = p.id
         WHERE (af.fecha = ? OR af.fecha = ? OR TRIM(af.fecha) = ? OR TRIM(af.fecha) = ?)
           AND (p.psicologo_id = ? OR af.creado_por_user_id = ? OR (p.psicologo_id IS NULL AND af.creado_por_user_id IS NULL) OR ? IS NULL)
@@ -621,7 +687,8 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
     cursor.execute(query_busy, (target_date_str, alt_date_str, target_date_str, alt_date_str, psic_id_int, psic_id_int, psic_id_int))
     busy_rows = cursor.fetchall()
 
-    base_busy_intervals = []
+    appt_busy_intervals = []
+    hard_busy_intervals = []
     for br in busy_rows:
         if exclude_appt_id and br['id'] == exclude_appt_id:
             continue
@@ -633,12 +700,16 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
             continue
         try:
             b_start = datetime.strptime(h_norm, "%H:%M")
-            b_dur, b_rec = get_appointment_duration_and_recess(br['tipo_consulta'], perfiles, duracion, receso)
+            b_is_couple = bool(br['pareja_id']) if ('pareja_id' in br.keys()) else False
+            b_dur, b_rec = get_appointment_duration_and_recess(
+                br['tipo_consulta'], perfiles, duracion, receso,
+                is_couple=b_is_couple, couple_duracion=duracion_pareja
+            )
             b_cant = int(br['cantidad_sesiones'] or 1)
             b_total_dur = b_dur * b_cant
             b_end = b_start + timedelta(minutes=b_total_dur)
             b_busy_until = b_end + timedelta(minutes=b_rec)
-            base_busy_intervals.append({
+            appt_busy_intervals.append({
                 'start': b_start,
                 'end': b_end,
                 'busy_until': b_busy_until,
@@ -647,7 +718,7 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
         except Exception:
             pass
 
-    # 1.B Bloqueo automático por Talleres, Conferencias y Grupos activos del psicólogo
+    # 1.B Bloqueo automático por Talleres, Conferencias y Grupos activos del psicólogo (siempre bloquean todo el turno)
     try:
         from routes_talleres import get_talleres_busy_intervals
         for t_in, t_fi, t_title in get_talleres_busy_intervals(cursor, psic_id_int, target_date_str):
@@ -655,7 +726,7 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
                 t_start = datetime.strptime(normalize_time_str(t_in), "%H:%M")
                 t_end = datetime.strptime(normalize_time_str(t_fi), "%H:%M")
                 if t_end > t_start:
-                    base_busy_intervals.append({
+                    hard_busy_intervals.append({
                         'start': t_start,
                         'end': t_end,
                         'busy_until': t_end,
@@ -756,6 +827,7 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
         p_dur = perf.get('duracion')
         p_rec = perf.get('receso')
         p_ant = perf.get('antelacion')
+        p_cap = perf.get('capacidad_turno')
         
         try:
             perf_duracion = int(p_dur) if p_dur is not None and str(p_dur).strip() != '' else duracion
@@ -771,6 +843,11 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
             perf_antelacion = int(p_ant) if p_ant is not None and str(p_ant).strip() != '' else antelacion
         except:
             perf_antelacion = antelacion
+
+        try:
+            perf_capacidad = max(1, int(p_cap)) if p_cap is not None and str(p_cap).strip() != '' else capacidad_turno
+        except:
+            perf_capacidad = capacidad_turno
 
         duration_td = timedelta(minutes=perf_duracion)
         recess_td = timedelta(minutes=perf_receso)
@@ -842,9 +919,12 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
                         duration_td = timedelta(minutes=perf_duracion)
                         recess_td = timedelta(minutes=perf_receso)
 
-                        # Recolectar intervalos ocupados que intersecten con este rango laboral
+                        # Recolectar intervalos bloqueantes que intersecten con este rango laboral
+                        # Si capacidad_turno == 1, citas + talleres + bloqueos bloquean completamente.
+                        # Si capacidad_turno > 1, solo talleres + bloqueos bloquean completamente y cada slot cuenta cupos ocupados.
+                        blocking_sources = (appt_busy_intervals + hard_busy_intervals) if perf_capacidad <= 1 else hard_busy_intervals
                         raw_busy = []
-                        for bi in base_busy_intervals:
+                        for bi in blocking_sources:
                             if bi['busy_until'] <= start_time or bi['start'] >= end_time:
                                 continue
                             raw_busy.append({
@@ -876,44 +956,22 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
                                 else:
                                     merged_busy.append(b)
 
-                        # Generar turnos en ventanas libres según duración y receso del perfil
-                        curr_free_start = start_time
-                        for b in merged_busy:
-                            curr = curr_free_start
-                            # En ventana previa a una cita ocupada, la sesión + receso debe culminar antes de la cita
-                            while curr + duration_td + recess_td <= b['start']:
-                                h_str = curr.strftime("%H:%M")
-                                h_fin_str = (curr + duration_td).strftime("%H:%M")
-                                mod_label = perf_nombre or perf_modalidad or 'Online'
-                                slot_key = (h_str, mod_label)
-                                if slot_key not in seen_keys:
-                                    seen_keys.add(slot_key)
-                                    candidate_slots.append({
-                                        'id': perf.get('id'),
-                                        'perfil_id': perf.get('id'),
-                                        'hora_literal': h_str,
-                                        'hora_inicio': h_str,
-                                        'hora_fin': h_fin_str,
-                                        'modalidad': mod_label,
-                                        'modalidades': [mod_label],
-                                        'perfil': perf_nombre,
-                                        'antelacion': perf_antelacion,
-                                        'duracion': perf_duracion,
-                                        'receso': perf_receso
-                                    })
-                                curr = curr + duration_td + recess_td
-                            curr_free_start = max(curr_free_start, b['actual_busy_until'])
-
-                        # Ventana libre final hasta el cierre del rango laboral
-                        curr = curr_free_start
-                        while curr + duration_td <= end_time and curr + duration_td + recess_td <= end_time + timedelta(minutes=5):
-                            h_str = curr.strftime("%H:%M")
-                            h_fin_str = (curr + duration_td).strftime("%H:%M")
+                        def _try_add_slot(slot_curr):
+                            occ_cnt = 0
+                            if perf_capacidad > 1:
+                                slot_busy_end = slot_curr + duration_td + recess_td
+                                for ai in appt_busy_intervals:
+                                    if slot_curr < ai['busy_until'] and slot_busy_end > ai['start']:
+                                        occ_cnt += 1
+                                if occ_cnt >= perf_capacidad:
+                                    return
+                            h_str = slot_curr.strftime("%H:%M")
+                            h_fin_str = (slot_curr + duration_td).strftime("%H:%M")
                             mod_label = perf_nombre or perf_modalidad or 'Online'
                             slot_key = (h_str, mod_label)
                             if slot_key not in seen_keys:
                                 seen_keys.add(slot_key)
-                                candidate_slots.append({
+                                slot_obj = {
                                     'id': perf.get('id'),
                                     'perfil_id': perf.get('id'),
                                     'hora_literal': h_str,
@@ -924,8 +982,27 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
                                     'perfil': perf_nombre,
                                     'antelacion': perf_antelacion,
                                     'duracion': perf_duracion,
-                                    'receso': perf_receso
-                                })
+                                    'receso': perf_receso,
+                                    'capacidad_turno': perf_capacidad,
+                                    'cupos_ocupados': occ_cnt,
+                                    'cupos_disponibles': max(0, perf_capacidad - occ_cnt)
+                                }
+                                candidate_slots.append(slot_obj)
+
+                        # Generar turnos en ventanas libres según duración y receso del perfil
+                        curr_free_start = start_time
+                        for b in merged_busy:
+                            curr = curr_free_start
+                            # En ventana previa a un bloque ocupado, la sesión + receso debe culminar antes del bloque
+                            while curr + duration_td + recess_td <= b['start']:
+                                _try_add_slot(curr)
+                                curr = curr + duration_td + recess_td
+                            curr_free_start = max(curr_free_start, b['actual_busy_until'])
+
+                        # Ventana libre final hasta el cierre del rango laboral
+                        curr = curr_free_start
+                        while curr + duration_td <= end_time and curr + duration_td + recess_td <= end_time + timedelta(minutes=5):
+                            _try_add_slot(curr)
                             curr = curr + duration_td + recess_td
 
                     except Exception as _re:
@@ -1347,9 +1424,9 @@ def add_agenda_event():
             'error': 'Tu suscripción o período de prueba ha finalizado. Tu cuenta se encuentra en modo solo lectura (consulta y descarga). No es posible agendar nuevas citas.'
         }), 403
 
-    if check_appointment_interval_collision(cursor, target_psic_id, fecha, hora, tipo_consulta):
+    if check_appointment_interval_collision(cursor, target_psic_id, fecha, hora, tipo_consulta, pareja_id=pareja_id):
         return jsonify({
-            'error': f'🚫 El psicólogo ya tiene otra consulta programada que coincide o se solapa con el horario {hora} el día {fecha}.'
+            'error': f'🚫 Se alcanzó el límite de cupos disponibles o hay un solapamiento en el horario {hora} el día {fecha}.'
         }), 400
 
     if consultorio_nombre and str(consultorio_nombre).strip():
@@ -1449,6 +1526,7 @@ def add_agenda_event():
                 _u_cfg_row = cursor.fetchone()
                 _cfg_perfiles = []
                 _cfg_dur_default = 60
+                _cfg_dur_pareja = None
                 if _u_cfg_row:
                     import json as _json
                     _raw = (_u_cfg_row['configuracion_horarios_visual'] if hasattr(_u_cfg_row, 'keys') else _u_cfg_row[0]) or ''
@@ -1456,11 +1534,15 @@ def add_agenda_event():
                         try:
                             _cfg = _json.loads(_raw)
                             _cfg_dur_default = int(_cfg.get('duracion', 60))
+                            _cfg_dur_pareja = _cfg.get('duracion_pareja')
                             _raw_p = _cfg.get('perfiles', [])
                             _cfg_perfiles = list(_raw_p.values()) if isinstance(_raw_p, dict) else _raw_p
                         except:
                             pass
-                _session_dur, _ = get_appointment_duration_and_recess(tipo_consulta, _cfg_perfiles, _cfg_dur_default)
+                _session_dur, _ = get_appointment_duration_and_recess(
+                    tipo_consulta, _cfg_perfiles, _cfg_dur_default,
+                    is_couple=bool(pareja_id), couple_duracion=_cfg_dur_pareja
+                )
                 _total_duration = _session_dur * max(1, cantidad_sesiones)
 
                 try:
@@ -2142,6 +2224,19 @@ def admin_availability():
         config['tipo_clinica'] = u_row['tipo_clinica'] if u_row else 0
         config['suscripcion_paga'] = u_row['suscripcion_paga'] if u_row else 0
         config['organizacion_nombre'] = org_name
+        if 'capacidad_turno' not in config or not config['capacidad_turno']:
+            config['capacidad_turno'] = 1
+
+        atiende_parejas = False
+        try:
+            cursor.execute("SELECT poblaciones_json FROM usuarios WHERE id = ?", (session.get('user_id'),))
+            _pob_row = cursor.fetchone()
+            _pobs = json.loads(_pob_row['poblaciones_json']) if (_pob_row and _pob_row['poblaciones_json']) else []
+            if isinstance(_pobs, list):
+                atiende_parejas = any('pareja' in str(x).lower() for x in _pobs)
+        except Exception:
+            pass
+        config['atiende_parejas'] = atiende_parejas
 
         return jsonify(config)
     else:

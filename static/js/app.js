@@ -4581,7 +4581,9 @@ async function fetchAvailableHours(dateStr) {
                         valHora: therapistHour,
                         modalidad: slotObj.modalidad || slotModList[0] || currentSelectedMod,
                         perfilId: slotObj.perfil_id || slotObj.id || '',
-                        modalidades: slotModList
+                        modalidades: slotModList,
+                        capacidadTurno: parseInt(slotObj.capacidad_turno || 1, 10) || 1,
+                        cuposDisponibles: parseInt(slotObj.cupos_disponibles || 1, 10) || 1
                     });
                 }
             });
@@ -4600,7 +4602,11 @@ async function fetchAvailableHours(dateStr) {
                 
                 const converted = convertTimeFromVETToZone(slot.valFecha, slot.valHora, targetTz);
                 const timeFormatted = format12h(converted.timeStr);
-                btn.textContent = `${timeFormatted}${converted.dayOffsetStr}`;
+                if (slot.capacidadTurno > 1) {
+                    btn.innerHTML = `${timeFormatted}${converted.dayOffsetStr} <span style="display:block; font-size:0.68rem; font-weight:700; opacity:0.85;">${slot.cuposDisponibles}/${slot.capacidadTurno} disp.</span>`;
+                } else {
+                    btn.textContent = `${timeFormatted}${converted.dayOffsetStr}`;
+                }
                 
                 btn.style.padding = '0.5rem 1rem';
                 btn.style.border = '1.5px solid #10b981';
@@ -12910,6 +12916,9 @@ function renderProfileBlock(container, profileData, availableConsultorios = null
     if (profileData.antelacion !== undefined && profileData.antelacion !== null && profileData.antelacion !== '') {
         card.setAttribute('data-antelacion', profileData.antelacion);
     }
+    if (profileData.capacidad_turno !== undefined && profileData.capacidad_turno !== null && profileData.capacidad_turno !== '') {
+        card.setAttribute('data-capacidad', profileData.capacidad_turno);
+    }
 
     // Badge de Tiempos / Parámetros de la Modalidad
     const timeBadge = document.createElement('span');
@@ -12933,23 +12942,27 @@ function renderProfileBlock(container, profileData, availableConsultorios = null
         const dVal = card.getAttribute('data-duracion');
         const rVal = card.getAttribute('data-receso');
         const aVal = card.getAttribute('data-antelacion');
+        const cVal = card.getAttribute('data-capacidad');
         const gDur = document.getElementById('avail-duracion')?.value || 60;
         const gRec = document.getElementById('avail-receso')?.value || 15;
+        const gCap = document.getElementById('avail-capacidad-turno')?.value || 1;
 
         const dur = (dVal !== null && dVal !== '') ? dVal : gDur;
         const rec = (rVal !== null && rVal !== '') ? rVal : gRec;
-        const isCustom = (dVal !== null && dVal !== '') || (rVal !== null && rVal !== '') || (aVal !== null && aVal !== '');
+        const cap = parseInt((cVal !== null && cVal !== '') ? cVal : gCap, 10) || 1;
+        const capStr = cap > 1 ? ` · 👥 ${cap}/turno` : '';
+        const isCustom = (dVal !== null && dVal !== '') || (rVal !== null && rVal !== '') || (aVal !== null && aVal !== '') || (cVal !== null && cVal !== '');
 
         if (isCustom) {
             timeBadge.style.backgroundColor = 'rgba(152,75,128,0.1)';
             timeBadge.style.border = '1px solid rgba(152,75,128,0.3)';
             timeBadge.style.color = 'var(--primary-color, #984b80)';
-            timeBadge.innerHTML = `⏱️ ${dur}m · ☕ ${rec}m <span style="font-size:0.68rem; font-weight:800; background:var(--primary-color); color:#fff; padding:1px 5px; border-radius:10px; margin-left:2px;">propio</span>`;
+            timeBadge.innerHTML = `⏱️ ${dur}m · ☕ ${rec}m${capStr} <span style="font-size:0.68rem; font-weight:800; background:var(--primary-color); color:#fff; padding:1px 5px; border-radius:10px; margin-left:2px;">propio</span>`;
         } else {
             timeBadge.style.backgroundColor = '#f1f5f9';
             timeBadge.style.border = '1px solid transparent';
             timeBadge.style.color = '#64748b';
-            timeBadge.innerHTML = `⏱️ ${dur}m · ☕ ${rec}m`;
+            timeBadge.innerHTML = `⏱️ ${dur}m · ☕ ${rec}m${capStr}`;
         }
     }
     card.updateProfileTimeBadge = updateProfileTimeBadge;
@@ -13573,11 +13586,19 @@ function toggleRulesAccordion(headerBtn) {
 window.toggleRulesAccordion = toggleRulesAccordion;
 
 function updateRulesSummaryBadges() {
-    // 1. Duración y receso
+    // 1. Duración, receso, capacidad por turno y pareja
     const dur = document.getElementById('avail-duracion')?.value || '60';
     const rec = document.getElementById('avail-receso')?.value || '15';
+    const cap = parseInt(document.getElementById('avail-capacidad-turno')?.value || '1', 10) || 1;
+    const durParWrap = document.getElementById('wrap-avail-duracion-pareja');
+    const durPar = document.getElementById('avail-duracion-pareja')?.value || '';
     const bDur = document.getElementById('badge-duracion-resumen');
-    if (bDur) bDur.textContent = `${dur} min de sesión · ${rec} min de receso`;
+    if (bDur) {
+        let txt = `${dur} min de sesión · ${rec} min de receso`;
+        if (cap > 1) txt += ` · 👥 ${cap}/turno`;
+        if (durParWrap && !durParWrap.classList.contains('hide') && durPar) txt += ` · 💑 ${durPar} min pareja`;
+        bDur.textContent = txt;
+    }
 
     // 2. Antelación
     const ant = document.getElementById('avail-antelacion')?.value || '24';
@@ -13643,7 +13664,7 @@ function updateRulesSummaryBadges() {
 
     // Sincronización de eventos para actualización reactiva
     const inputIds = [
-        'avail-duracion', 'avail-receso', 'avail-antelacion',
+        'avail-duracion', 'avail-receso', 'avail-capacidad-turno', 'avail-duracion-pareja', 'avail-antelacion',
         'avail-confirmacion-tipo', 'avail-confirmacion-num', 'avail-confirmacion-time',
         'avail-recordatorio-tipo', 'avail-recordatorio-num', 'avail-recordatorio-time',
         'avail-limite-cancelacion-tipo', 'avail-limite-cancelacion', 'avail-limite-cancelacion-time',
@@ -13786,6 +13807,15 @@ async function loadAdminAvailability() {
         if (elDur) elDur.value = data.duracion || 60;
         const elRec = document.getElementById('avail-receso');
         if (elRec) elRec.value = data.receso || 15;
+        const elCap = document.getElementById('avail-capacidad-turno');
+        if (elCap) elCap.value = Math.max(1, parseInt(data.capacidad_turno || 1, 10) || 1);
+        const elDurPar = document.getElementById('avail-duracion-pareja');
+        if (elDurPar) elDurPar.value = (data.duracion_pareja !== undefined && data.duracion_pareja !== null && data.duracion_pareja !== '') ? data.duracion_pareja : '';
+        const wrapDurPar = document.getElementById('wrap-avail-duracion-pareja');
+        if (wrapDurPar) {
+            if (data.atiende_parejas) wrapDurPar.classList.remove('hide');
+            else wrapDurPar.classList.add('hide');
+        }
         const elAnt = document.getElementById('avail-antelacion');
         if (elAnt) elAnt.value = data.antelacion !== undefined ? data.antelacion : 24;
         const elConf = document.getElementById('avail-tiempo-confirmacion');
@@ -14043,6 +14073,7 @@ function openModalityParamsModal() {
     const gDur = document.getElementById('avail-duracion')?.value || 60;
     const gRec = document.getElementById('avail-receso')?.value || 15;
     const gAnt = document.getElementById('avail-antelacion')?.value || 24;
+    const gCap = document.getElementById('avail-capacidad-turno')?.value || 1;
 
     if (cards.length === 0) {
         list.innerHTML = `
@@ -14062,7 +14093,8 @@ function openModalityParamsModal() {
         const dVal = card.getAttribute('data-duracion') || '';
         const rVal = card.getAttribute('data-receso') || '';
         const aVal = card.getAttribute('data-antelacion') || '';
-        const isCustom = Boolean(dVal || rVal || aVal);
+        const cVal = card.getAttribute('data-capacidad') || '';
+        const isCustom = Boolean(dVal || rVal || aVal || cVal);
 
         const item = document.createElement('div');
         item.className = 'modality-rule-item';
@@ -14100,6 +14132,10 @@ function openModalityParamsModal() {
                     <label style="font-size: 0.8rem; font-weight: 700; color: #475569; display: block; margin-bottom: 0.3rem;">⏳ Anticipación Mínima (horas)</label>
                     <input type="number" class="mod-antelacion" min="0" max="168" step="1" value="${aVal}" placeholder="Por defecto (${gAnt} h)" style="width: 100%; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-weight: 600; font-size: 0.9rem; background: #ffffff;">
                 </div>
+                <div>
+                    <label style="font-size: 0.8rem; font-weight: 700; color: #475569; display: block; margin-bottom: 0.3rem;">👥 Personas por Turno</label>
+                    <input type="number" class="mod-capacidad" min="1" max="30" step="1" value="${cVal}" placeholder="Por defecto (${gCap})" style="width: 100%; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-weight: 600; font-size: 0.9rem; background: #ffffff;">
+                </div>
             </div>
         `;
         list.appendChild(item);
@@ -14127,14 +14163,17 @@ function toggleModalityRuleInputs(chk) {
         const gDur = document.getElementById('avail-duracion')?.value || 60;
         const gRec = document.getElementById('avail-receso')?.value || 15;
         const gAnt = document.getElementById('avail-antelacion')?.value || 24;
+        const gCap = document.getElementById('avail-capacidad-turno')?.value || 1;
         
         const inDur = item.querySelector('.mod-duracion');
         const inRec = item.querySelector('.mod-receso');
         const inAnt = item.querySelector('.mod-antelacion');
+        const inCap = item.querySelector('.mod-capacidad');
         
         if (inDur && !inDur.value) inDur.value = gDur;
         if (inRec && !inRec.value) inRec.value = gRec;
         if (inAnt && !inAnt.value) inAnt.value = gAnt;
+        if (inCap && !inCap.value) inCap.value = gCap;
     }
 }
 window.toggleModalityRuleInputs = toggleModalityRuleInputs;
@@ -14151,10 +14190,12 @@ function saveModalityParamsModal() {
             card.removeAttribute('data-duracion');
             card.removeAttribute('data-receso');
             card.removeAttribute('data-antelacion');
+            card.removeAttribute('data-capacidad');
         } else {
             const d = item.querySelector('.mod-duracion')?.value;
             const r = item.querySelector('.mod-receso')?.value;
             const a = item.querySelector('.mod-antelacion')?.value;
+            const c = item.querySelector('.mod-capacidad')?.value;
             
             if (d !== undefined && d !== '') card.setAttribute('data-duracion', d);
             else card.removeAttribute('data-duracion');
@@ -14164,6 +14205,9 @@ function saveModalityParamsModal() {
             
             if (a !== undefined && a !== '') card.setAttribute('data-antelacion', a);
             else card.removeAttribute('data-antelacion');
+
+            if (c !== undefined && c !== '') card.setAttribute('data-capacidad', Math.max(1, parseInt(c, 10) || 1));
+            else card.removeAttribute('data-capacidad');
         }
         
         if (typeof card.updateProfileTimeBadge === 'function') {
@@ -14196,6 +14240,7 @@ function updateCustomModalitiesSummary() {
     const gDur = document.getElementById('avail-duracion')?.value || 60;
     const gRec = document.getElementById('avail-receso')?.value || 15;
     const gAnt = document.getElementById('avail-antelacion')?.value || 24;
+    const gCap = document.getElementById('avail-capacidad-turno')?.value || 1;
 
     if (cards.length === 0) {
         summaryBox.innerHTML = `
@@ -14271,6 +14316,9 @@ async function handleSaveAvailability(e) {
     
     const duracion = parseInt(document.getElementById('avail-duracion').value);
     const receso = parseInt(document.getElementById('avail-receso').value);
+    const capacidad_turno = Math.max(1, parseInt(document.getElementById('avail-capacidad-turno')?.value || '1', 10) || 1);
+    const rawDurPareja = document.getElementById('avail-duracion-pareja')?.value;
+    const duracion_pareja = (rawDurPareja !== undefined && String(rawDurPareja).trim() !== '') ? parseInt(rawDurPareja, 10) : null;
     const antelacion = parseInt(document.getElementById('avail-antelacion').value);
     
     // Alerta de confirmación personalizada
@@ -14371,10 +14419,12 @@ async function handleSaveAvailability(e) {
         const duracionAttr = card.getAttribute('data-duracion');
         const recesoAttr = card.getAttribute('data-receso');
         const antelacionAttr = card.getAttribute('data-antelacion');
+        const capacidadAttr = card.getAttribute('data-capacidad');
 
         const duracionMod = (duracionAttr !== null && duracionAttr !== '') ? parseInt(duracionAttr) : null;
         const recesoMod = (recesoAttr !== null && recesoAttr !== '') ? parseInt(recesoAttr) : null;
         const antelacionMod = (antelacionAttr !== null && antelacionAttr !== '') ? parseInt(antelacionAttr) : null;
+        const capacidadMod = (capacidadAttr !== null && capacidadAttr !== '') ? Math.max(1, parseInt(capacidadAttr)) : null;
         
         const esPareja = !!card.querySelector('.profile-es-pareja')?.checked;
 
@@ -14388,6 +14438,7 @@ async function handleSaveAvailability(e) {
             duracion: duracionMod,
             receso: recesoMod,
             antelacion: antelacionMod,
+            capacidad_turno: capacidadMod,
             dias
         });
     });
@@ -14399,6 +14450,8 @@ async function handleSaveAvailability(e) {
             body: JSON.stringify({
                 duracion,
                 receso,
+                capacidad_turno,
+                duracion_pareja,
                 perfiles,
                 antelacion,
                 alerta_confirmacion,

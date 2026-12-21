@@ -6134,12 +6134,24 @@
                                                         </div>
                                                         <div class="form-row">
                                                             <div class="form-group col-6">
-                                                                <label for="avail-duracion" style="font-weight: 600; font-size: 0.88rem;">Duración de la Sesión por Defecto (minutos)</label>
+                                                                <label for="avail-duracion" style="font-weight: 600; font-size: 0.88rem;">Duración de Sesión Individual (minutos)</label>
                                                                 <input type="number" id="avail-duracion" value="60" min="15" max="180" style="border-radius: 8px; padding: 0.6rem; border: 1.5px solid var(--border-color); width: 100%;">
                                                             </div>
                                                             <div class="form-group col-6">
-                                                                <label for="avail-receso" style="font-weight: 600; font-size: 0.88rem;">Receso entre Sesiones por Defecto (minutos)</label>
+                                                                <label for="avail-receso" style="font-weight: 600; font-size: 0.88rem;">Receso / Break entre Sesiones (minutos)</label>
                                                                 <input type="number" id="avail-receso" value="15" min="0" max="120" style="border-radius: 8px; padding: 0.6rem; border: 1.5px solid var(--border-color); width: 100%;">
+                                                            </div>
+                                                        </div>
+                                                        <div class="form-row" style="margin-top: 0.75rem;">
+                                                            <div class="form-group col-6">
+                                                                <label for="avail-capacidad-turno" style="font-weight: 600; font-size: 0.88rem;">👥 Personas por Turno (cupos simultáneos)</label>
+                                                                <input type="number" id="avail-capacidad-turno" value="1" min="1" max="30" style="border-radius: 8px; padding: 0.6rem; border: 1.5px solid var(--border-color); width: 100%;">
+                                                                <small style="display: block; margin-top: 0.3rem; font-size: 0.76rem; color: var(--text-muted); line-height: 1.35;">1 = atención individual (una pareja cuenta como 1 cupo). Aumenta si atiendes varios pacientes a la vez.</small>
+                                                            </div>
+                                                            <div class="form-group col-6 hide" id="wrap-avail-duracion-pareja">
+                                                                <label for="avail-duracion-pareja" style="font-weight: 600; font-size: 0.88rem; color: #702e5e;">💑 Duración de Consulta de Pareja (minutos)</label>
+                                                                <input type="number" id="avail-duracion-pareja" value="" placeholder="Igual que individual" min="15" max="240" style="border-radius: 8px; padding: 0.6rem; border: 1.5px solid #d8b4d0; width: 100%;">
+                                                                <small style="display: block; margin-top: 0.3rem; font-size: 0.76rem; color: var(--text-muted); line-height: 1.35;">Aplica automáticamente a citas de pareja (Presencial u Online). Si se deja vacío, usa la duración individual.</small>
                                                             </div>
                                                         </div>
                                                         <div id="avail-custom-modalities-summary" style="margin-top: 1rem; padding-top: 1rem; border-top: 1.5px dashed var(--border-color);">
