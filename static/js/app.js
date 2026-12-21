@@ -13585,7 +13585,29 @@ function toggleRulesAccordion(headerBtn) {
 }
 window.toggleRulesAccordion = toggleRulesAccordion;
 
+function syncModoAgendaUI() {
+    const isSol = !!document.getElementById('avail-modo-agenda-solicitud')?.checked;
+    const lblLib = document.getElementById('lbl-modo-agenda-libre');
+    const lblSol = document.getElementById('lbl-modo-agenda-solicitud');
+    if (lblLib) {
+        lblLib.style.border = !isSol ? '2px solid #702e5e' : '1.5px solid var(--border-color)';
+        lblLib.style.background = !isSol ? '#faf5f9' : '#ffffff';
+    }
+    if (lblSol) {
+        lblSol.style.border = isSol ? '2px solid #d97706' : '1.5px solid var(--border-color)';
+        lblSol.style.background = isSol ? '#fffbeb' : '#ffffff';
+    }
+    const badge = document.getElementById('badge-modo-agenda-resumen');
+    if (badge) {
+        badge.textContent = isSol
+            ? '📩 Agenda por Solicitud (requiere tu aprobación)'
+            : '🟢 Agenda Libre (confirmación inmediata)';
+    }
+}
+window.syncModoAgendaUI = syncModoAgendaUI;
+
 function updateRulesSummaryBadges() {
+    syncModoAgendaUI();
     // 1. Duración, receso, capacidad por turno y pareja
     const dur = document.getElementById('avail-duracion')?.value || '60';
     const rec = document.getElementById('avail-receso')?.value || '15';
@@ -13805,6 +13827,12 @@ async function loadAdminAvailability() {
 
         const elDur = document.getElementById('avail-duracion');
         if (elDur) elDur.value = data.duracion || 60;
+        const modoAg = (data.modo_agenda === 'solicitud') ? 'solicitud' : 'libre';
+        const rLib = document.getElementById('avail-modo-agenda-libre');
+        const rSol = document.getElementById('avail-modo-agenda-solicitud');
+        if (rLib) rLib.checked = (modoAg !== 'solicitud');
+        if (rSol) rSol.checked = (modoAg === 'solicitud');
+        syncModoAgendaUI();
         const elRec = document.getElementById('avail-receso');
         if (elRec) elRec.value = data.receso || 15;
         const elCap = document.getElementById('avail-capacidad-turno');
@@ -14316,6 +14344,7 @@ async function handleSaveAvailability(e) {
     
     const duracion = parseInt(document.getElementById('avail-duracion').value);
     const receso = parseInt(document.getElementById('avail-receso').value);
+    const modo_agenda = document.getElementById('avail-modo-agenda-solicitud')?.checked ? 'solicitud' : 'libre';
     const capacidad_turno = Math.max(1, parseInt(document.getElementById('avail-capacidad-turno')?.value || '1', 10) || 1);
     const rawDurPareja = document.getElementById('avail-duracion-pareja')?.value;
     const duracion_pareja = (rawDurPareja !== undefined && String(rawDurPareja).trim() !== '') ? parseInt(rawDurPareja, 10) : null;
@@ -14450,6 +14479,7 @@ async function handleSaveAvailability(e) {
             body: JSON.stringify({
                 duracion,
                 receso,
+                modo_agenda,
                 capacidad_turno,
                 duracion_pareja,
                 perfiles,
@@ -16304,6 +16334,11 @@ async function markNotificationAsRead(id, link, notifMensaje = '') {
                 if (typeof switchView === 'function') switchView('recursos');
                 if (recId && typeof openRecursoPizarra === 'function') {
                     setTimeout(() => openRecursoPizarra(recId), 240);
+                }
+            } else if (cleanLink === 'solicitudes_fuera') {
+                if (typeof switchView === 'function') switchView('agenda');
+                if (typeof openSolicitudesFueraModal === 'function') {
+                    setTimeout(() => openSolicitudesFueraModal(), 220);
                 }
             } else if (cleanLink.startsWith('agenda')) {
                 let targetFecha = '';
@@ -44170,17 +44205,24 @@ async function openSolicitudesFueraModal() {
             card.style.gap = '0.75rem';
 
             const isPendiente = s.estado === 'Pendiente';
+            const isAgendaSol = s.tipo_solicitud === 'agenda_solicitud';
+            const tipoBadge = isAgendaSol
+                ? `<span style="background: #f3e8ff; color: #702e5e; font-weight: 700; font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; border: 1px solid #d8b4d0;">📅 Solicitud de Cita</span>`
+                : `<span style="background: #fff7ed; color: #c2410c; font-weight: 700; font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; border: 1px solid #fed7aa;">🌙 Fuera de Jornada</span>`;
             const estadoBadge = isPendiente
                 ? `<span style="background: #fef3c7; color: #92400e; font-weight: 700; font-size: 0.78rem; padding: 3px 8px; border-radius: 6px;">⏳ Pendiente</span>`
                 : (s.estado === 'Aceptada'
                     ? `<span style="background: #d1fae5; color: #065f46; font-weight: 700; font-size: 0.78rem; padding: 3px 8px; border-radius: 6px;">✓ Aceptada</span>`
-                    : `<span style="background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 0.78rem; padding: 3px 8px; border-radius: 6px;">✕ Declinada</span>`);
+                    : (s.estado === 'Expirada'
+                        ? `<span style="background: #f1f5f9; color: #64748b; font-weight: 700; font-size: 0.78rem; padding: 3px 8px; border-radius: 6px;">⌛ Expirada</span>`
+                        : `<span style="background: #fee2e2; color: #991b1b; font-weight: 700; font-size: 0.78rem; padding: 3px 8px; border-radius: 6px;">✕ Declinada</span>`));
 
             card.innerHTML = `
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
                     <div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
                             <strong style="font-size: 1.05rem; color: var(--text-dark);">${s.nombres} ${s.apellidos || ''}</strong>
+                            ${tipoBadge}
                             ${estadoBadge}
                         </div>
                         <span style="font-size: 0.82rem; color: var(--text-secondary); display: block; margin-top: 2px;">

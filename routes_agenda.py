@@ -504,6 +504,36 @@ def check_appointment_interval_collision(cursor, psicologo_id, fecha, hora, tipo
         except Exception as _e_ea:
             pass
 
+    # 0. Expirar solicitudes vencidas y contar solicitudes de agenda pendientes (ocupan cupo)
+    try:
+        expire_overdue_solicitudes(cursor, None, psic_id_int)
+        cursor.execute("""
+            SELECT id, fecha, hora_inicio, duracion_minutos, tipo_consulta
+            FROM solicitudes_fuera_horario
+            WHERE psicologo_id = ?
+              AND tipo_solicitud = 'agenda_solicitud'
+              AND estado = 'Pendiente'
+              AND (fecha = ? OR fecha = ?)
+        """, (psic_id_int, f_norm, alt_f))
+        pending_reqs = cursor.fetchall()
+        for pr_row in pending_reqs:
+            pr_h = normalize_time_str(str(pr_row['hora_inicio'] or '').strip())
+            if not pr_h or pr_h == '00:00':
+                continue
+            try:
+                pr_start = datetime.strptime(pr_h, "%H:%M")
+                pr_dur = int(pr_row['duracion_minutos'] or cfg_dur)
+                _, pr_rec = get_appointment_duration_and_recess(pr_row['tipo_consulta'], cfg_perfiles, cfg_dur, cfg_rec)
+                pr_busy_until = pr_start + timedelta(minutes=pr_dur + pr_rec)
+                if req_start < pr_busy_until and req_busy_until > pr_start:
+                    overlap_count += 1
+                    if overlap_count >= req_cap:
+                        return True
+            except Exception:
+                pass
+    except Exception:
+        pass
+
     return False
 
 def ensure_horarios_periodos_table(cursor, db=None):
@@ -717,6 +747,37 @@ def generate_dynamic_slots(cursor, psicologo_id, target_date_str, requested_moda
             })
         except Exception:
             pass
+
+    # 1.A2 Solicitudes de cita pendientes (Agenda por Solicitud) — ocupan cupo hasta ser respondidas o expirar
+    try:
+        expire_overdue_solicitudes(cursor, None, psic_id_int)
+        cursor.execute("""
+            SELECT hora_inicio, duracion_minutos, tipo_consulta
+            FROM solicitudes_fuera_horario
+            WHERE psicologo_id = ?
+              AND tipo_solicitud = 'agenda_solicitud'
+              AND estado = 'Pendiente'
+              AND (fecha = ? OR fecha = ?)
+        """, (psic_id_int, target_date_str, alt_date_str))
+        for sr in cursor.fetchall():
+            sh_norm = normalize_time_str(str(sr['hora_inicio'] or '').strip())
+            if not sh_norm or sh_norm == '00:00':
+                continue
+            try:
+                s_start = datetime.strptime(sh_norm, "%H:%M")
+                s_dur = int(sr['duracion_minutos'] or duracion)
+                _, s_rec = get_appointment_duration_and_recess(sr['tipo_consulta'], perfiles, duracion, receso)
+                s_end = s_start + timedelta(minutes=s_dur)
+                appt_busy_intervals.append({
+                    'start': s_start,
+                    'end': s_end,
+                    'busy_until': s_end + timedelta(minutes=s_rec),
+                    'tipo_consulta': sr['tipo_consulta']
+                })
+            except Exception:
+                pass
+    except Exception:
+        pass
 
     # 1.B Bloqueo automático por Talleres, Conferencias y Grupos activos del psicólogo (siempre bloquean todo el turno)
     try:
@@ -2567,7 +2628,27 @@ def fast_booking_book():
         
     try:
         monto, moneda = get_appointment_fee(cursor, patient_id, psicologo_id, modalidad)
-        
+
+        # Si el profesional tiene activo "Agenda por Solicitud", crear solicitud reservando el espacio
+        if get_psychologist_modo_agenda(cursor, psicologo_id) == 'solicitud':
+            req_id, _ = create_agenda_solicitud_request(
+                cursor, db, psicologo_id, patient_id,
+                nombres, apellidos, cedula, telefono, email,
+                modalidad, fecha_norm, hora_norm, monto, moneda,
+                hora_paciente=hora_paciente, zona_horaria=zona_horaria or 'America/Caracas',
+                profile_id_used=profile_id_used
+            )
+            return jsonify({
+                'success': '📩 Tu solicitud de cita fue enviada. El horario quedó reservado mientras el especialista la aprueba.',
+                'message': '📩 Tu solicitud de cita fue enviada. El horario quedó reservado mientras el especialista la aprueba.',
+                'is_request': True,
+                'modo_agenda': 'solicitud',
+                'solicitud_id': req_id,
+                'fecha': fecha_norm,
+                'hora': hora_norm,
+                'modalidad': modalidad
+            }), 201
+
         # Citas agendadas para el mismo día se consideran confirmadas por defecto (coordinación previa directa)
         from datetime import datetime
         is_same_day = (fecha_norm == datetime.now().strftime("%Y-%m-%d"))
@@ -3847,8 +3928,132 @@ def ensure_solicitudes_fuera_horario_table(cursor):
             cursor.execute("ALTER TABLE solicitudes_fuera_horario ADD COLUMN hora_paciente TEXT")
         if 'fecha_paciente' not in cols_sfh:
             cursor.execute("ALTER TABLE solicitudes_fuera_horario ADD COLUMN fecha_paciente TEXT")
+        if 'tipo_solicitud' not in cols_sfh:
+            cursor.execute("ALTER TABLE solicitudes_fuera_horario ADD COLUMN tipo_solicitud TEXT DEFAULT 'fuera_jornada'")
     except Exception as e:
         print("[FUERA_HORARIO] Error al asegurar tabla solicitudes_fuera_horario:", e)
+
+
+def get_psychologist_modo_agenda(cursor, psicologo_id):
+    """Retorna 'solicitud' si el profesional activó Agenda por Solicitud, o 'libre' por defecto."""
+    try:
+        cursor.execute("SELECT configuracion_horarios_visual FROM usuarios WHERE id = ?", (int(psicologo_id),))
+        row = cursor.fetchone()
+        raw = (row['configuracion_horarios_visual'] if (row and hasattr(row, 'keys')) else (row[0] if row else None))
+        if raw:
+            cfg = json.loads(raw)
+            if isinstance(cfg, dict) and cfg.get('modo_agenda') == 'solicitud':
+                return 'solicitud'
+    except Exception:
+        pass
+    return 'libre'
+
+
+def expire_overdue_solicitudes(cursor, db=None, psicologo_id=None):
+    """Marca como 'Expirada' cualquier solicitud pendiente cuya fecha y hora ya pasaron."""
+    try:
+        ensure_solicitudes_fuera_horario_table(cursor)
+        now_dt = datetime.now()
+        if psicologo_id is not None:
+            cursor.execute("""
+                SELECT id, fecha, hora_inicio FROM solicitudes_fuera_horario
+                WHERE psicologo_id = ? AND estado = 'Pendiente'
+            """, (int(psicologo_id),))
+        else:
+            cursor.execute("SELECT id, fecha, hora_inicio FROM solicitudes_fuera_horario WHERE estado = 'Pendiente'")
+        expired_ids = []
+        for r in cursor.fetchall():
+            f_str = normalize_date_str(str(r['fecha'] or '').strip())
+            h_str = normalize_time_str(str(r['hora_inicio'] or '').strip())
+            if not f_str or not h_str or h_str == '00:00':
+                continue
+            try:
+                req_dt = datetime.strptime(f"{f_str} {h_str}", "%Y-%m-%d %H:%M")
+                if req_dt <= now_dt:
+                    expired_ids.append(r['id'])
+            except Exception:
+                pass
+        if expired_ids:
+            placeholders = ','.join(['?'] * len(expired_ids))
+            cursor.execute(f"""
+                UPDATE solicitudes_fuera_horario
+                SET estado = 'Expirada', respondido_en = CURRENT_TIMESTAMP
+                WHERE id IN ({placeholders})
+            """, expired_ids)
+            if db is not None:
+                db.commit()
+    except Exception as _exp_e:
+        print("[SOLICITUDES] Error expirando solicitudes vencidas:", _exp_e)
+
+
+def create_agenda_solicitud_request(
+    cursor, db, psicologo_id, patient_id, nombres, apellidos, cedula, telefono, email,
+    modalidad, fecha_norm, hora_norm, monto, moneda,
+    hora_paciente=None, zona_horaria='America/Caracas', profile_id_used=None
+):
+    """Crea una solicitud de cita en horario regular (Agenda por Solicitud) y notifica al profesional."""
+    ensure_solicitudes_fuera_horario_table(cursor)
+    dur_min = 60
+    try:
+        cursor.execute("SELECT configuracion_horarios_visual FROM usuarios WHERE id = ?", (int(psicologo_id),))
+        u_r = cursor.fetchone()
+        if u_r and u_r[0]:
+            cfg = json.loads(u_r[0])
+            def_dur = int(cfg.get('duracion') or 60)
+            def_rec = int(cfg.get('receso') or 0)
+            raw_p = cfg.get('perfiles', [])
+            perfs = list(raw_p.values()) if isinstance(raw_p, dict) else (raw_p or [])
+            dur_min, _ = get_appointment_duration_and_recess(profile_id_used or modalidad, perfs, def_dur, def_rec)
+    except Exception:
+        dur_min = 60
+
+    try:
+        st_dt = datetime.strptime(hora_norm, "%H:%M")
+        hora_fin = (st_dt + timedelta(minutes=dur_min)).strftime("%H:%M")
+    except Exception:
+        hora_fin = hora_norm
+
+    cursor.execute("""
+        INSERT INTO solicitudes_fuera_horario (
+            psicologo_id, paciente_id, nombres, apellidos, cedula, telefono, email,
+            tipo_consulta, fecha, hora_inicio, hora_fin, duracion_minutos,
+            monto, moneda, estado, zona_horaria, hora_paciente, tipo_solicitud
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pendiente', ?, ?, 'agenda_solicitud')
+    """, (
+        int(psicologo_id), patient_id, nombres or 'Paciente', apellidos or '', cedula or '',
+        telefono or '', email or '', modalidad or 'Online', fecha_norm, hora_norm, hora_fin,
+        dur_min, float(monto or 0.0), moneda or 'USD', zona_horaria or 'America/Caracas',
+        hora_paciente or hora_norm
+    ))
+    req_id = cursor.lastrowid
+
+    pac_nombre = f"{nombres or ''} {apellidos or ''}".strip() or 'Paciente'
+    fecha_notif = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    notif_titulo = "📩 Nueva Solicitud de Cita"
+    notif_mensaje = f"{pac_nombre} solicita una cita ({modalidad}) para el {fecha_norm} a las {hora_norm}. Revisa y aprueba o rechaza desde tu Agenda."
+
+    try:
+        cursor.execute("""
+            INSERT INTO notificaciones (user_id, tipo, titulo, mensaje, fecha, leida, link)
+            VALUES (?, 'solicitud_fuera_horario', ?, ?, ?, 0, 'solicitudes_fuera')
+        """, (int(psicologo_id), notif_titulo, notif_mensaje, fecha_notif))
+    except Exception as _ne:
+        print("[AGENDA_SOLICITUD] Error creando notificación:", _ne)
+
+    db.commit()
+
+    try:
+        from app import send_webpush_notification
+        send_webpush_notification(
+            user_id=int(psicologo_id),
+            title=notif_titulo,
+            body=f"{pac_nombre} solicita turno el {fecha_norm} a las {hora_norm} ({modalidad}).",
+            url="/#agenda"
+        )
+    except Exception as _pe:
+        print("[AGENDA_SOLICITUD] Error enviando push:", _pe)
+
+    return req_id, dur_min
 
 @agenda_bp.route('/api/public/solicitar-fuera-horario/<path:slug>', methods=['POST'])
 def solicitar_fuera_horario(slug):
@@ -4156,11 +4361,12 @@ def solicitar_fuera_horario(slug):
 @agenda_bp.route('/api/admin/solicitudes-fuera-horario', methods=['GET'])
 @login_required
 def admin_get_solicitudes_fuera_horario():
-    """Retorna las solicitudes fuera de jornada del psicólogo logueado."""
+    """Retorna las solicitudes de cita y solicitudes fuera de jornada del psicólogo logueado."""
     db = get_db()
     cursor = db.cursor()
     ensure_solicitudes_fuera_horario_table(cursor)
     user_id = session.get('user_id')
+    expire_overdue_solicitudes(cursor, db, user_id)
     
     cursor.execute("""
         SELECT s.*, p.nombres AS pac_nombres, p.apellidos AS pac_apellidos, p.telefono AS pac_telefono
@@ -4262,6 +4468,7 @@ def admin_responder_solicitud_fuera_horario(req_id):
 
     agenda_id = None
     wa_text = ""
+    es_agenda_sol = (sol.get('tipo_solicitud') == 'agenda_solicitud')
 
     if accion == 'aceptar':
         import secrets
@@ -4275,6 +4482,7 @@ def admin_responder_solicitud_fuera_horario(req_id):
         if not sol.get('hora_paciente') and sol.get('zona_horaria') and sol.get('zona_horaria') != 'America/Caracas':
             hora_pac_sol = convert_time_vet_to_tz(sol['fecha'], sol['hora_inicio'], sol['zona_horaria'])
 
+        ref_text = f"Solicitud de cita aprobada #SOL-{sol['id']}" if es_agenda_sol else f"Solicitud fuera de jornada aprobada #SFH-{sol['id']}"
         cursor.execute("""
             INSERT INTO agenda_finanzas (
                 paciente_id, fecha, hora, hora_paciente, tipo_consulta, monto, moneda,
@@ -4291,7 +4499,7 @@ def admin_responder_solicitud_fuera_horario(req_id):
             user_id,
             confirmada_val,
             token_conf,
-            f"Solicitud fuera de jornada aprobada #SFH-{sol['id']}"
+            ref_text
         ))
         agenda_id = cursor.lastrowid
         
@@ -4312,11 +4520,16 @@ def admin_responder_solicitud_fuera_horario(req_id):
                 en_obj = st_obj + timedelta(minutes=dur_m)
                 start_dt = f"{sol['fecha']}T{sol['hora_inicio']}:00-04:00"
                 end_dt = f"{sol['fecha']}T{en_obj.strftime('%H:%M')}:00-04:00"
-                summary_text = f"🟠 Consulta {sol['tipo_consulta']} (Personalizada) - {sol.get('nombres','')} {sol.get('apellidos','')}".strip()
+                if es_agenda_sol:
+                    summary_text = f"Consulta {sol['tipo_consulta']} - {sol.get('nombres','')} {sol.get('apellidos','')}".strip()
+                    desc_text = f"Modalidad: {sol['tipo_consulta']}\nProfesional: {psicologo_nombre}\nCita aprobada por solicitud."
+                else:
+                    summary_text = f"🟠 Consulta {sol['tipo_consulta']} (Personalizada) - {sol.get('nombres','')} {sol.get('apellidos','')}".strip()
+                    desc_text = f"Modalidad: {sol['tipo_consulta']}\nPsicólogo: {psicologo_nombre}\nTarifa especial fuera de jornada: {sol['monto']} {sol['moneda']}"
                 event_body = {
                     'summary': summary_text,
-                    'colorId': '6',
-                    'description': f"Modalidad: {sol['tipo_consulta']}\nPsicólogo: {psicologo_nombre}\nTarifa especial fuera de jornada: {sol['monto']} {sol['moneda']}",
+                    'colorId': '2' if es_agenda_sol else '6',
+                    'description': desc_text,
                     'start': {'dateTime': start_dt, 'timeZone': 'America/Caracas'},
                     'end': {'dateTime': end_dt, 'timeZone': 'America/Caracas'},
                     'guestsCanInviteOthers': False
@@ -4328,24 +4541,27 @@ def admin_responder_solicitud_fuera_horario(req_id):
                     cursor.execute("UPDATE agenda_finanzas SET google_event_id = ? WHERE id = ?", (g_event.get('id'), agenda_id))
                     db.commit()
         except Exception as _gerr:
-            print("Error sincronizando solicitud fuera de jornada a Google Calendar:", _gerr)
-
-        # La notificación de WhatsApp se despacha abajo con la plantilla dedicada de fuera de jornada (wa_text)
+            print("Error sincronizando solicitud a Google Calendar:", _gerr)
 
         from routes_notificaciones import get_public_base_url
         domain_host = get_public_base_url()
         link_confirmacion = f"{domain_host}/cita/confirmar/{token_conf}"
         
-        psic_key = f"msg_fuera_jornada_aceptada_{user_id}"
-        cursor.execute("SELECT valor FROM configuracion WHERE clave = ?", (psic_key,))
-        cfg_r = cursor.fetchone()
-        if not cfg_r or not cfg_r['valor']:
-            cursor.execute("SELECT valor FROM configuracion WHERE clave = 'msg_fuera_jornada_aceptada'")
+        if es_agenda_sol:
+            raw_tmpl = (
+                "Hola {nombre}, he aceptado tu solicitud de cita para el *{fecha}* a las *{hora}* ({modalidad}).\n\n"
+                "Puedes confirmar tu asistencia ingresando en este enlace:\n{link_confirmacion}\n\n¡Nos vemos pronto!"
+            )
+        else:
+            psic_key = f"msg_fuera_jornada_aceptada_{user_id}"
+            cursor.execute("SELECT valor FROM configuracion WHERE clave = ?", (psic_key,))
             cfg_r = cursor.fetchone()
-            
-        raw_tmpl = (cfg_r['valor'] if cfg_r and cfg_r['valor'] else "") or (
-            "Hola {nombre}, he revisado y aceptado tu solicitud de consulta personalizada para el *{fecha}* a las *{hora}* ({modalidad}). Monto: *{monto} {moneda}*.\n\nPuedes confirmar tu asistencia ingresando en este enlace:\n{link_confirmacion}\n\n¡Nos vemos pronto!"
-        )
+            if not cfg_r or not cfg_r['valor']:
+                cursor.execute("SELECT valor FROM configuracion WHERE clave = 'msg_fuera_jornada_aceptada'")
+                cfg_r = cursor.fetchone()
+            raw_tmpl = (cfg_r['valor'] if cfg_r and cfg_r['valor'] else "") or (
+                "Hola {nombre}, he revisado y aceptado tu solicitud de consulta personalizada para el *{fecha}* a las *{hora}* ({modalidad}). Monto: *{monto} {moneda}*.\n\nPuedes confirmar tu asistencia ingresando en este enlace:\n{link_confirmacion}\n\n¡Nos vemos pronto!"
+            )
         
         wa_text = raw_tmpl.replace('{nombre}', sol.get('nombres', '')).replace('{fecha}', sol.get('fecha', '')).replace('{hora}', sol.get('hora_inicio', '')).replace('{modalidad}', sol.get('tipo_consulta', '')).replace('{monto}', str(sol.get('monto', '0'))).replace('{moneda}', sol.get('moneda', 'USD')).replace('{psicologo}', psicologo_nombre).replace('{link_confirmacion}', link_confirmacion)
         if '{link_confirmacion}' not in raw_tmpl and confirmada_val == 0:
@@ -4383,16 +4599,22 @@ def admin_responder_solicitud_fuera_horario(req_id):
             WHERE id = ?
         """, (motivo, req_id))
         
-        psic_key = f"msg_fuera_jornada_declinada_{user_id}"
-        cursor.execute("SELECT valor FROM configuracion WHERE clave = ?", (psic_key,))
-        cfg_r = cursor.fetchone()
-        if not cfg_r or not cfg_r['valor']:
-            cursor.execute("SELECT valor FROM configuracion WHERE clave = 'msg_fuera_jornada_declinada'")
+        if es_agenda_sol:
+            raw_tmpl = (
+                "Hola {nombre}, lamentablemente no me es posible aprobar tu solicitud de cita para el *{fecha}* a las *{hora}*."
+                + (f" Motivo: {motivo}." if motivo else "")
+                + "\n\nTe invito a elegir otro horario disponible aquí:\n{link_agendar}"
+            )
+        else:
+            psic_key = f"msg_fuera_jornada_declinada_{user_id}"
+            cursor.execute("SELECT valor FROM configuracion WHERE clave = ?", (psic_key,))
             cfg_r = cursor.fetchone()
-            
-        raw_tmpl = (cfg_r['valor'] if cfg_r and cfg_r['valor'] else "") or (
-            "Hola {nombre}, lamentablemente no me es posible atender tu solicitud de cita fuera de jornada para el *{fecha}* a las *{hora}*. Te invito a agendar en mis horarios regulares disponibles en:\n{link_agendar}"
-        )
+            if not cfg_r or not cfg_r['valor']:
+                cursor.execute("SELECT valor FROM configuracion WHERE clave = 'msg_fuera_jornada_declinada'")
+                cfg_r = cursor.fetchone()
+            raw_tmpl = (cfg_r['valor'] if cfg_r and cfg_r['valor'] else "") or (
+                "Hola {nombre}, lamentablemente no me es posible atender tu solicitud de cita fuera de jornada para el *{fecha}* a las *{hora}*. Te invito a agendar en mis horarios regulares disponibles en:\n{link_agendar}"
+            )
         
         wa_text = raw_tmpl.replace('{nombre}', sol.get('nombres', '')).replace('{fecha}', sol.get('fecha', '')).replace('{hora}', sol.get('hora_inicio', '')).replace('{motivo}', motivo or '').replace('{psicologo}', psicologo_nombre).replace('{link_agendar}', link_agendar)
 

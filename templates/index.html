@@ -3514,10 +3514,10 @@
                             <div class="modal-header" style="background: linear-gradient(135deg, #b45309 0%, #78350f 100%); color: white; padding: 1.15rem 1.4rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
                                 <div>
                                     <h3 style="margin: 0; font-size: 1.25rem; font-weight: 800; display: flex; align-items: center; gap: 8px;">
-                                        <span>🔔</span> Solicitudes de Consulta Fuera de Jornada
+                                        <span>🔔</span> Solicitudes de Cita y Fuera de Jornada
                                     </h3>
                                     <p style="margin: 0.25rem 0 0 0; font-size: 0.85rem; opacity: 0.9;">
-                                        Revisa las solicitudes especiales de consultantes fuera del horario habitual y decide si aceptas o declinas cada una.
+                                        Revisa las solicitudes de citas pendientes de aprobación y decide si aceptas o declinas cada una.
                                     </p>
                                 </div>
                                 <button type="button" class="close" onclick="closeModal('modal-solicitudes-fuera-horario')" style="color: white; font-size: 1.5rem; border: none; background: transparent; cursor: pointer;">&times;</button>
@@ -4193,7 +4193,7 @@
                         <h2>Agenda</h2>
                         <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
                             <button type="button" class="btn btn-outline-warning" id="btn-open-solicitudes-fuera" onclick="openSolicitudesFueraModal()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 700; border: 1.5px solid #f59e0b; color: #b45309; background: #fffbeb; border-radius: 8px; padding: 0.55rem 0.85rem;">
-                                🔔 Solicitudes Especiales <span id="badge-solicitudes-fuera" class="badge" style="background: #f59e0b; color: white; border-radius: 9999px; padding: 2px 7px; font-size: 0.75rem; margin-left: 4px;">0</span>
+                                🔔 Solicitudes <span id="badge-solicitudes-fuera" class="badge" style="background: #f59e0b; color: white; border-radius: 9999px; padding: 2px 7px; font-size: 0.75rem; margin-left: 4px;">0</span>
                             </button>
                             <button type="button" class="btn btn-secondary" onclick="syncGoogleCalendar()" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 700;">
                                 📅 Sincronizar Google Calendar
@@ -6111,6 +6111,43 @@
 
                                             <div style="display: flex; flex-direction: column; gap: 1.25rem; margin-bottom: 1.5rem;">
                                                 
+                                                <!-- 0. Modo de Agendamiento: Agenda Libre vs Agenda por Solicitud -->
+                                                <div class="rules-accordion-item" style="background: white; border: 1.5px solid var(--border-color); border-radius: 12px; overflow: hidden; transition: all 0.2s;">
+                                                    <button type="button" class="rules-accordion-header" onclick="toggleRulesAccordion(this)" style="width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.15rem; background: var(--bg-body, #fafafa); border: none; cursor: pointer; text-align: left; font-family: inherit;">
+                                                        <div style="display: flex; align-items: center; gap: 0.65rem;">
+                                                            <span style="font-size: 1.15rem;">📩</span>
+                                                            <div>
+                                                                <span style="font-weight: 700; font-size: 0.92rem; color: var(--text-dark); display: block;">Modo de Agendamiento</span>
+                                                                <span id="badge-modo-agenda-resumen" style="font-size: 0.78rem; color: var(--text-muted); font-weight: 500;">🟢 Agenda Libre (confirmación inmediata)</span>
+                                                            </div>
+                                                        </div>
+                                                        <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                                            <span class="rules-accordion-arrow" style="font-size: 0.85rem; color: var(--text-muted); transition: transform 0.25s ease;">▼</span>
+                                                        </div>
+                                                    </button>
+                                                    <div class="rules-accordion-body hide" style="padding: 1.15rem; border-top: 1px solid var(--border-color); background: white;">
+                                                        <p style="font-size: 0.82rem; color: var(--text-muted); margin: 0 0 0.85rem 0; line-height: 1.45;">
+                                                            Elige cómo reservan cita tus pacientes en tus horarios disponibles:
+                                                        </p>
+                                                        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0.75rem;">
+                                                            <label id="lbl-modo-agenda-libre" style="display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.85rem 1rem; border-radius: 10px; border: 2px solid #702e5e; background: #faf5f9; cursor: pointer; transition: all 0.2s;">
+                                                                <input type="radio" name="avail-modo-agenda" id="avail-modo-agenda-libre" value="libre" checked onchange="syncModoAgendaUI()" style="margin-top: 3px; accent-color: #702e5e;">
+                                                                <div>
+                                                                    <strong style="display: block; font-size: 0.9rem; color: #1e293b;">🟢 Agenda Libre</strong>
+                                                                    <span style="font-size: 0.77rem; color: #64748b; line-height: 1.35; display: block; margin-top: 2px;">El paciente elige un horario disponible y su cita queda agendada de inmediato.</span>
+                                                                </div>
+                                                            </label>
+                                                            <label id="lbl-modo-agenda-solicitud" style="display: flex; align-items: flex-start; gap: 0.6rem; padding: 0.85rem 1rem; border-radius: 10px; border: 1.5px solid var(--border-color); background: #ffffff; cursor: pointer; transition: all 0.2s;">
+                                                                <input type="radio" name="avail-modo-agenda" id="avail-modo-agenda-solicitud" value="solicitud" onchange="syncModoAgendaUI()" style="margin-top: 3px; accent-color: #702e5e;">
+                                                                <div>
+                                                                    <strong style="display: block; font-size: 0.9rem; color: #1e293b;">📩 Agenda por Solicitud</strong>
+                                                                    <span style="font-size: 0.77rem; color: #64748b; line-height: 1.35; display: block; margin-top: 2px;">El paciente solicita un horario disponible, el espacio se reserva y queda pendiente hasta que tú aceptes o rechaces (o pase la hora).</span>
+                                                                </div>
+                                                            </label>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
                                                 <!-- 1. Duración de Consulta y Recesos -->
                                                 <div class="rules-accordion-item" style="background: white; border: 1.5px solid var(--border-color); border-radius: 12px; overflow: hidden; transition: all 0.2s;">
                                                     <button type="button" class="rules-accordion-header" onclick="toggleRulesAccordion(this)" style="width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.15rem; background: var(--bg-body, #fafafa); border: none; cursor: pointer; text-align: left; font-family: inherit;">

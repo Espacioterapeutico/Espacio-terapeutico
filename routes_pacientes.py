@@ -1549,6 +1549,29 @@ def patient_add_appointment():
             service = None
         
         monto, moneda = get_appointment_fee(cursor, patient_id, psicologo_id, tipo_consulta)
+
+        from routes_agenda import get_psychologist_modo_agenda, create_agenda_solicitud_request
+        if get_psychologist_modo_agenda(cursor, psicologo_id) == 'solicitud':
+            req_id, _ = create_agenda_solicitud_request(
+                cursor, db, psicologo_id, patient_id,
+                paciente['nombres'], paciente['apellidos'] or '',
+                paciente['cedula'] or '', paciente['telefono'] or '',
+                paciente['email'] or '', tipo_consulta,
+                fecha_norm, hora_norm, monto, moneda,
+                hora_paciente=hora_paciente,
+                zona_horaria=(paciente['zona_horaria'] if 'zona_horaria' in paciente.keys() else 'America/Caracas') or 'America/Caracas',
+                profile_id_used=profile_id_used
+            )
+            return jsonify({
+                'success': '📩 Tu solicitud de cita fue enviada. El horario quedó reservado mientras el especialista la aprueba.',
+                'message': '📩 Tu solicitud de cita fue enviada. El horario quedó reservado mientras el especialista la aprueba.',
+                'is_request': True,
+                'modo_agenda': 'solicitud',
+                'solicitud_id': req_id,
+                'fecha': fecha_norm,
+                'hora': hora_norm,
+                'modalidad': tipo_consulta
+            }), 201
         
         cursor.execute("""
             INSERT INTO agenda_finanzas (
