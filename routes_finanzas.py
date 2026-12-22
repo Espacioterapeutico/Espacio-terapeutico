@@ -6,6 +6,7 @@ abonos rápidos, configuración de honorarios personalizados por consultante y l
 """
 
 import os
+import re
 import json
 import sqlite3
 import datetime
