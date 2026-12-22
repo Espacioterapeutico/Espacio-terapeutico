@@ -261,6 +261,129 @@ def superadmin_reset_therapist_2fa(user_id):
     return jsonify({'success': '✅ Verificación en 2 pasos restablecida para este profesional.'})
 
 # =============================================================================
+# BLOQUEO RÁPIDO DE PANTALLA TIPO BANCO (AUTO-LOCK + PIN + BIOMETRÍA OPCIONAL)
+# =============================================================================
+_app_lock_attempts = {}
+
+def ensure_app_lock_columns(cursor, db=None):
+    try:
+        cursor.execute("PRAGMA table_info(usuarios)")
+        cols = {c[1] for c in cursor.fetchall()}
+        changed = False
+        if 'app_lock_enabled' not in cols:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN app_lock_enabled INTEGER DEFAULT 0")
+            changed = True
+        if 'app_lock_pin_hash' not in cols:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN app_lock_pin_hash TEXT")
+            changed = True
+        if 'app_lock_minutes' not in cols:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN app_lock_minutes INTEGER DEFAULT 15")
+            changed = True
+        if 'app_lock_biometric' not in cols:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN app_lock_biometric INTEGER DEFAULT 0")
+            changed = True
+        if changed and db is not None:
+            db.commit()
+    except Exception as _eal:
+        print("[APP_LOCK] Error asegurando columnas:", _eal)
+
+@admin_bp.route('/api/account/app-lock/status', methods=['GET'])
+@login_required
+def account_app_lock_status():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_app_lock_columns(cursor, db)
+    uid = session.get('user_id')
+    cursor.execute("SELECT app_lock_enabled, app_lock_minutes, app_lock_biometric, app_lock_pin_hash FROM usuarios WHERE id = ?", (uid,))
+    r = cursor.fetchone()
+    return jsonify({
+        'enabled': bool(r and r['app_lock_enabled'] == 1 and r['app_lock_pin_hash']),
+        'minutes': int(r['app_lock_minutes']) if (r and r['app_lock_minutes'] is not None) else 15,
+        'biometric': bool(r and r['app_lock_biometric'] == 1),
+        'has_pin': bool(r and r['app_lock_pin_hash'])
+    })
+
+@admin_bp.route('/api/account/app-lock/save', methods=['POST'])
+@login_required
+def account_app_lock_save():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_app_lock_columns(cursor, db)
+    uid = session.get('user_id')
+    data = request.json or {}
+    enabled = 1 if data.get('enabled') else 0
+    try:
+        minutes = int(data.get('minutes', 15))
+        if minutes not in (0, 5, 10, 15, 30, 60):
+            minutes = 15
+    except Exception:
+        minutes = 15
+    biometric = 1 if data.get('biometric') else 0
+    pin = re.sub(r'[^0-9]', '', str(data.get('pin') or ''))
+
+    cursor.execute("SELECT app_lock_pin_hash FROM usuarios WHERE id = ?", (uid,))
+    r = cursor.fetchone()
+    existing_hash = (r['app_lock_pin_hash'] if r else None) or ''
+
+    if enabled:
+        if pin:
+            if len(pin) < 4 or len(pin) > 6:
+                return jsonify({'error': 'El PIN debe tener entre 4 y 6 dígitos numéricos.'}), 400
+            pin_hash = generate_password_hash(pin)
+        elif existing_hash:
+            pin_hash = existing_hash
+        else:
+            return jsonify({'error': 'Debes crear un PIN de 4 a 6 dígitos para activar el bloqueo.'}), 400
+    else:
+        pin_hash = existing_hash
+
+    cursor.execute("""
+        UPDATE usuarios
+        SET app_lock_enabled = ?, app_lock_pin_hash = ?, app_lock_minutes = ?, app_lock_biometric = ?
+        WHERE id = ?
+    """, (enabled, pin_hash, minutes, biometric, uid))
+    db.commit()
+    return jsonify({
+        'success': True,
+        'enabled': bool(enabled),
+        'minutes': minutes,
+        'biometric': bool(biometric),
+        'message': '🛡️ Bloqueo rápido de pantalla guardado correctamente.' if enabled else 'Bloqueo rápido desactivado.'
+    })
+
+@admin_bp.route('/api/account/app-lock/verify', methods=['POST'])
+@login_required
+def account_app_lock_verify():
+    import time as _t
+    uid = session.get('user_id')
+    now_ts = _t.time()
+    st = _app_lock_attempts.get(uid, {'count': 0, 'locked_until': 0})
+    if st.get('locked_until', 0) > now_ts:
+        mins = max(1, int((st['locked_until'] - now_ts + 59) // 60))
+        return jsonify({'error': f'Demasiados intentos. Espera {mins} min o cierra sesión para entrar con tu contraseña.'}), 429
+
+    db = get_db()
+    cursor = db.cursor()
+    ensure_app_lock_columns(cursor, db)
+    cursor.execute("SELECT app_lock_pin_hash FROM usuarios WHERE id = ?", (uid,))
+    r = cursor.fetchone()
+    if not r or not r['app_lock_pin_hash']:
+        return jsonify({'success': True})
+
+    data = request.json or {}
+    pin = re.sub(r'[^0-9]', '', str(data.get('pin') or ''))
+    if pin and check_password_hash(r['app_lock_pin_hash'], pin):
+        _app_lock_attempts.pop(uid, None)
+        return jsonify({'success': True})
+
+    new_cnt = int(st.get('count', 0)) + 1
+    if new_cnt >= 5:
+        _app_lock_attempts[uid] = {'count': 0, 'locked_until': now_ts + 300}
+        return jsonify({'error': 'PIN incorrecto. Bloqueado por 5 minutos (puedes cerrar sesión y entrar con tu contraseña).'}), 429
+    _app_lock_attempts[uid] = {'count': new_cnt, 'locked_until': 0}
+    return jsonify({'error': f'PIN incorrecto. Te quedan {5 - new_cnt} intento(s).'}), 403
+
+# =============================================================================
 # CANDADO DE CLAVE SECUNDARIA PARA SUPERADMIN (Doble Capa + Anti Fuerza Bruta)
 # =============================================================================
 _sa_pin_attempts = {}  # { user_id: { 'count': int, 'locked_until': float } }

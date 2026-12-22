@@ -27736,6 +27736,9 @@ function switchSettingsTab(tabName, opts = {}) {
         if (typeof loadAccount2FAStatus === 'function') {
             loadAccount2FAStatus();
         }
+        if (typeof loadAccountAppLockStatus === 'function') {
+            loadAccountAppLockStatus();
+        }
     }
 
     if (window.innerWidth <= 768 && !(opts && opts.skipMobileNav)) {
@@ -27933,6 +27936,304 @@ async function submitLogin2FA(e) {
     }
 }
 window.submitLogin2FA = submitLogin2FA;
+
+// =========================================================================
+// BLOQUEO RÁPIDO TIPO BANCO (AUTO-LOCK + PIN + HUELLA / FACEID WEBAUTHN)
+// =========================================================================
+window._appLockConfig = { enabled: false, minutes: 15, biometric: false, has_pin: false };
+window._appLockLastActivity = Date.now();
+window._appLockHiddenAt = null;
+window._appLockIsLocked = false;
+window._appLockTimerStarted = false;
+
+function _bufToB64Url(buf) {
+    const bytes = new Uint8Array(buf);
+    let bin = '';
+    bytes.forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function _b64UrlToBuf(b64) {
+    const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+    const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+    const arr = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+    return arr.buffer;
+}
+
+function _getBioStorageKey() {
+    const uid = window.currentUserId || sessionStorage.getItem('user_id') || 'self';
+    return `et_biometric_cred_${uid}`;
+}
+
+async function _isPlatformBiometricSupported() {
+    try {
+        if (!window.PublicKeyCredential || !PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable) return false;
+        return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    } catch (e) {
+        return false;
+    }
+}
+
+async function _registerDeviceBiometric() {
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+    const uidBytes = new TextEncoder().encode(String(window.currentUserId || 'therapist'));
+    const uname = document.getElementById('header-user-name')?.textContent || 'Profesional';
+    const cred = await navigator.credentials.create({
+        publicKey: {
+            challenge,
+            rp: { name: 'Espacio Terapéutico' },
+            user: { id: uidBytes, name: uname, displayName: uname },
+            pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+            timeout: 60000
+        }
+    });
+    if (cred && cred.rawId) {
+        localStorage.setItem(_getBioStorageKey(), _bufToB64Url(cred.rawId));
+        return true;
+    }
+    return false;
+}
+
+async function loadAccountAppLockStatus() {
+    try {
+        const res = await fetch('/api/account/app-lock/status?_t=' + Date.now());
+        if (!res.ok) return;
+        const d = await res.json();
+        window._appLockConfig = {
+            enabled: !!d.enabled,
+            minutes: (d.minutes !== undefined && d.minutes !== null) ? parseInt(d.minutes, 10) : 15,
+            biometric: !!d.biometric,
+            has_pin: !!d.has_pin
+        };
+
+        const badge = document.getElementById('acc-lock-status-badge');
+        const minSel = document.getElementById('acc-lock-minutes');
+        const bioWrap = document.getElementById('acc-lock-biometric-wrap');
+        const bioChk = document.getElementById('acc-lock-biometric');
+        const btnNow = document.getElementById('btn-acc-lock-now');
+        const btnDis = document.getElementById('btn-acc-lock-disable');
+
+        if (minSel) minSel.value = String(window._appLockConfig.minutes);
+        if (badge) {
+            if (window._appLockConfig.enabled) {
+                badge.textContent = window._appLockConfig.minutes === 0 ? '🟢 Activo (al volver)' : `🟢 Activo (${window._appLockConfig.minutes} min)`;
+                badge.style.background = '#dcfce7';
+                badge.style.color = '#166534';
+            } else {
+                badge.textContent = '⚪ Desactivado';
+                badge.style.background = '#f1f5f9';
+                badge.style.color = '#64748b';
+            }
+        }
+        if (btnNow) btnNow.classList.toggle('hide', !window._appLockConfig.enabled);
+        if (btnDis) btnDis.classList.toggle('hide', !window._appLockConfig.enabled);
+
+        const bioOk = await _isPlatformBiometricSupported();
+        if (bioWrap) bioWrap.classList.toggle('hide', !bioOk);
+        if (bioChk) bioChk.checked = window._appLockConfig.biometric && !!localStorage.getItem(_getBioStorageKey());
+
+        initAppLockListeners();
+    } catch (e) {}
+}
+window.loadAccountAppLockStatus = loadAccountAppLockStatus;
+
+async function saveAccountAppLock(enableFlag) {
+    const minutes = parseInt(document.getElementById('acc-lock-minutes')?.value ?? '15', 10);
+    const pin = (document.getElementById('acc-lock-pin')?.value || '').trim();
+    const wantBio = enableFlag && !!document.getElementById('acc-lock-biometric')?.checked;
+    const msgEl = document.getElementById('acc-lock-status-msg');
+    const showMsg = (txt, isErr) => {
+        if (!msgEl) return;
+        msgEl.textContent = txt;
+        msgEl.style.color = isErr ? '#b91c1c' : '#166534';
+        msgEl.classList.remove('hide');
+    };
+    if (msgEl) msgEl.classList.add('hide');
+
+    let bioRegistered = false;
+    if (wantBio) {
+        try {
+            if (!localStorage.getItem(_getBioStorageKey())) {
+                bioRegistered = await _registerDeviceBiometric();
+            } else {
+                bioRegistered = true;
+            }
+        } catch (bioErr) {
+            showMsg('No se pudo activar la huella/FaceID en este dispositivo. Se guardará usando solo PIN.', true);
+            bioRegistered = false;
+        }
+    } else if (!enableFlag) {
+        try { localStorage.removeItem(_getBioStorageKey()); } catch (e) {}
+    }
+
+    try {
+        const res = await fetch('/api/account/app-lock/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: !!enableFlag, minutes, pin, biometric: bioRegistered })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showMsg(d.error || 'No se pudo guardar la configuración.', true);
+            return;
+        }
+        const pinEl = document.getElementById('acc-lock-pin');
+        if (pinEl) pinEl.value = '';
+        showMsg(d.message || 'Guardado correctamente.', false);
+        await loadAccountAppLockStatus();
+    } catch (err) {
+        showMsg('Error de conexión.', true);
+    }
+}
+window.saveAccountAppLock = saveAccountAppLock;
+
+function showAppLockOverlay() {
+    if (window._appLockIsLocked) return;
+    const overlay = document.getElementById('app-lock-overlay');
+    if (!overlay) return;
+    window._appLockIsLocked = true;
+    const avEl = document.getElementById('app-lock-avatar');
+    const hdrAv = document.getElementById('header-user-avatar')?.textContent;
+    if (avEl && hdrAv) avEl.textContent = hdrAv.trim();
+    const usrLbl = document.getElementById('app-lock-user-label');
+    const hdrName = document.getElementById('header-user-name')?.textContent;
+    if (usrLbl && hdrName) usrLbl.textContent = `${hdrName.trim()} · Desbloquea para continuar`;
+
+    const pinInp = document.getElementById('app-lock-pin-input');
+    const errEl = document.getElementById('app-lock-error');
+    if (pinInp) pinInp.value = '';
+    if (errEl) { errEl.textContent = ''; errEl.classList.add('hide'); }
+
+    const hasBioCred = !!(window._appLockConfig.biometric && localStorage.getItem(_getBioStorageKey()));
+    const bioBtn = document.getElementById('btn-app-lock-biometric');
+    if (bioBtn) bioBtn.classList.toggle('hide', !hasBioCred);
+
+    overlay.classList.remove('hide');
+    overlay.style.display = 'flex';
+    if (hasBioCred) {
+        setTimeout(() => unlockAppWithBiometric(true), 250);
+    } else {
+        setTimeout(() => pinInp?.focus(), 120);
+    }
+}
+window.showAppLockOverlay = showAppLockOverlay;
+
+function hideAppLockOverlay() {
+    const overlay = document.getElementById('app-lock-overlay');
+    if (overlay) {
+        overlay.classList.add('hide');
+        overlay.style.display = 'none';
+    }
+    window._appLockIsLocked = false;
+    window._appLockLastActivity = Date.now();
+    window._appLockHiddenAt = null;
+}
+
+async function unlockAppWithBiometric(silentOnCancel = false) {
+    const credIdB64 = localStorage.getItem(_getBioStorageKey());
+    if (!credIdB64) return;
+    try {
+        const challenge = new Uint8Array(32);
+        crypto.getRandomValues(challenge);
+        const assertion = await navigator.credentials.get({
+            publicKey: {
+                challenge,
+                allowCredentials: [{ id: _b64UrlToBuf(credIdB64), type: 'public-key' }],
+                userVerification: 'required',
+                timeout: 60000
+            }
+        });
+        if (assertion) {
+            hideAppLockOverlay();
+        }
+    } catch (e) {
+        if (!silentOnCancel) {
+            const errEl = document.getElementById('app-lock-error');
+            if (errEl) { errEl.textContent = 'No se verificó la biometría. Ingresa tu PIN.'; errEl.classList.remove('hide'); }
+        }
+    }
+}
+window.unlockAppWithBiometric = unlockAppWithBiometric;
+
+async function unlockAppWithPin(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const pin = (document.getElementById('app-lock-pin-input')?.value || '').trim();
+    const errEl = document.getElementById('app-lock-error');
+    const btn = document.getElementById('btn-app-lock-pin-submit');
+    if (errEl) errEl.classList.add('hide');
+    if (!pin) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+    try {
+        const res = await fetch('/api/account/app-lock/verify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pin })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok && d.success) {
+            hideAppLockOverlay();
+            return;
+        }
+        if (errEl) { errEl.textContent = d.error || 'PIN incorrecto.'; errEl.classList.remove('hide'); }
+        const pinInp = document.getElementById('app-lock-pin-input');
+        if (pinInp) { pinInp.value = ''; pinInp.focus(); }
+    } catch (err) {
+        if (errEl) { errEl.textContent = 'Error de conexión.'; errEl.classList.remove('hide'); }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔓 Desbloquear'; }
+    }
+}
+window.unlockAppWithPin = unlockAppWithPin;
+
+function initAppLockListeners() {
+    if (window._appLockTimerStarted) return;
+    window._appLockTimerStarted = true;
+    const markActive = () => {
+        if (!window._appLockIsLocked) window._appLockLastActivity = Date.now();
+    };
+    ['click', 'keydown', 'touchstart', 'mousemove'].forEach(ev =>
+        document.addEventListener(ev, markActive, { passive: true })
+    );
+    document.addEventListener('visibilitychange', () => {
+        if (!window._appLockConfig || !window._appLockConfig.enabled) return;
+        const appVisible = document.getElementById('app-layout') && !document.getElementById('app-layout').classList.contains('hide');
+        if (!appVisible) return;
+        if (document.visibilityState === 'hidden') {
+            window._appLockHiddenAt = Date.now();
+        } else if (document.visibilityState === 'visible') {
+            const mins = window._appLockConfig.minutes;
+            if (mins === 0) {
+                if (window._appLockHiddenAt && (Date.now() - window._appLockHiddenAt) > 2000) {
+                    showAppLockOverlay();
+                }
+            } else if (window._appLockHiddenAt && (Date.now() - window._appLockHiddenAt) >= mins * 60000) {
+                showAppLockOverlay();
+            }
+        }
+    });
+    setInterval(() => {
+        if (!window._appLockConfig || !window._appLockConfig.enabled || window._appLockIsLocked) return;
+        const appVisible = document.getElementById('app-layout') && !document.getElementById('app-layout').classList.contains('hide');
+        if (!appVisible) return;
+        const mins = window._appLockConfig.minutes;
+        if (mins > 0 && (Date.now() - window._appLockLastActivity) >= mins * 60000) {
+            showAppLockOverlay();
+        }
+    }, 15000);
+}
+
+// Cargar estado de bloqueo rápido automáticamente cuando el usuario profesional entra a la app
+document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+        const appVisible = document.getElementById('app-layout') && !document.getElementById('app-layout').classList.contains('hide');
+        if (appVisible && typeof loadAccountAppLockStatus === 'function') {
+            loadAccountAppLockStatus();
+        }
+    }, 1800);
+});
 
 const SETTINGS_GROUP_LABELS = {
     perfil: 'Mi perfil',

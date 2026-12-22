@@ -6882,6 +6882,57 @@
                                 </div>
                             </div>
                         </div>
+
+                        <!-- Bloqueo Rápido de Pantalla tipo Banco (PIN / Huella / Auto-Lock) -->
+                        <div class="card" style="margin-top: 1.25rem; border: 1.5px solid var(--border-color);">
+                            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                                <h3 style="margin: 0;">🛡️ Bloqueo Rápido de Pantalla (PIN / Huella)</h3>
+                                <span id="acc-lock-status-badge" style="font-size: 0.78rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 999px; background: #f1f5f9; color: #64748b;">⚪ Desactivado</span>
+                            </div>
+                            <div class="card-body">
+                                <p class="text-secondary" style="font-size: 0.86rem; line-height: 1.45; margin-bottom: 1rem;">
+                                    Igual que una app bancaria: protege las historias clínicas bloqueando automáticamente la pantalla tras inactividad o al volver a abrir la app. Desbloquea con tu <strong>huella / FaceID</strong> o tu <strong>PIN rápido</strong>.
+                                </p>
+
+                                <div class="form-row" style="margin-bottom: 0.85rem;">
+                                    <div class="form-group col-6">
+                                        <label for="acc-lock-minutes" style="font-weight: 700; font-size: 0.84rem;">¿Cuándo bloquear automáticamente?</label>
+                                        <select id="acc-lock-minutes" style="width: 100%; padding: 0.58rem; border-radius: 8px; border: 1.5px solid var(--border-color); font-weight: 600;">
+                                            <option value="0">Al volver a abrir / cambiar de app (inmediato)</option>
+                                            <option value="5">Tras 5 minutos de inactividad</option>
+                                            <option value="15" selected>Tras 15 minutos de inactividad</option>
+                                            <option value="30">Tras 30 minutos de inactividad</option>
+                                            <option value="60">Tras 1 hora de inactividad</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-group col-6">
+                                        <label for="acc-lock-pin" style="font-weight: 700; font-size: 0.84rem;">PIN de desbloqueo (4 a 6 dígitos)</label>
+                                        <input type="password" id="acc-lock-pin" inputmode="numeric" maxlength="6" placeholder="Ej. 1234 (dejar vacío si ya tienes uno)" style="width: 100%; padding: 0.58rem; border-radius: 8px; border: 1.5px solid var(--border-color); letter-spacing: 0.15em; font-weight: 700;">
+                                    </div>
+                                </div>
+
+                                <div id="acc-lock-biometric-wrap" class="hide" style="margin-bottom: 1rem; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 0.75rem 0.9rem;">
+                                    <label style="display: flex; align-items: center; gap: 0.55rem; margin: 0; cursor: pointer; font-weight: 700; font-size: 0.84rem; color: #1e293b;">
+                                        <input type="checkbox" id="acc-lock-biometric" style="width: 18px; height: 18px; accent-color: #702e5e;">
+                                        <span>👆 Permitir desbloqueo con Huella dactilar / FaceID en este dispositivo</span>
+                                    </label>
+                                    <small style="display: block; margin-top: 0.25rem; font-size: 0.75rem; color: #64748b;">Tu PIN siempre quedará disponible como respaldo si cambias de equipo.</small>
+                                </div>
+
+                                <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                                    <button type="button" class="btn btn-primary" onclick="saveAccountAppLock(true)" style="font-weight: 700; border-radius: 9px; background: #702e5e; border: none; padding: 0.52rem 1.15rem;">
+                                        💾 Guardar y Activar Bloqueo
+                                    </button>
+                                    <button type="button" id="btn-acc-lock-now" class="btn btn-secondary btn-sm hide" onclick="showAppLockOverlay()" style="font-weight: 700; border-radius: 9px; padding: 0.52rem 0.95rem;">
+                                        🔒 Probar bloqueo ahora
+                                    </button>
+                                    <button type="button" id="btn-acc-lock-disable" class="btn btn-sm btn-outline-danger hide" onclick="saveAccountAppLock(false)" style="font-weight: 700; border-radius: 9px; padding: 0.52rem 0.95rem;">
+                                        Desactivar
+                                    </button>
+                                </div>
+                                <div id="acc-lock-status-msg" class="hide" style="margin-top: 0.65rem; font-size: 0.82rem; font-weight: 700;"></div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Términos y Condiciones Tab Content -->
@@ -13895,6 +13946,29 @@
             <div id="recurso-historial-list" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; padding-right: 4px;">
                 <p class="text-muted text-center py-3">Cargando versiones...</p>
             </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE BLOQUEO RÁPIDO TIPO BANCO (PIN / HUELLA) -->
+    <div id="app-lock-overlay" class="hide" style="position: fixed; inset: 0; z-index: 99990; background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); display: flex; align-items: center; justify-content: center; padding: 1.25rem;">
+        <div style="background: #ffffff; border-radius: 22px; max-width: 380px; width: 100%; padding: 2rem 1.5rem; text-align: center; box-shadow: 0 25px 60px rgba(0,0,0,0.4); border: 1.5px solid #e2e8f0;">
+            <div id="app-lock-avatar" style="width: 60px; height: 60px; border-radius: 50%; margin: 0 auto 0.75rem; background: linear-gradient(135deg, #702e5e 0%, #984b80 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 800; box-shadow: 0 6px 18px rgba(112,46,94,0.3);">🔒</div>
+            <h3 style="margin: 0 0 0.25rem 0; font-size: 1.15rem; font-weight: 800; color: #1e293b;">Sesión Protegida</h3>
+            <p id="app-lock-user-label" style="margin: 0 0 1.2rem 0; font-size: 0.83rem; color: #64748b;">Desbloquea para continuar donde lo dejaste</p>
+
+            <button type="button" id="btn-app-lock-biometric" class="hide" onclick="unlockAppWithBiometric()" style="width: 100%; margin-bottom: 0.85rem; padding: 0.75rem 1rem; border-radius: 12px; border: 1.5px solid #d8b4d0; background: #faf5f9; color: #702e5e; font-weight: 800; font-size: 0.92rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;">
+                👆 Desbloquear con Huella / FaceID
+            </button>
+
+            <form onsubmit="unlockAppWithPin(event)">
+                <input type="password" id="app-lock-pin-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Ingresa tu PIN" style="width: 100%; padding: 0.72rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; font-size: 1.35rem; font-weight: 800; text-align: center; letter-spacing: 0.3em; margin-bottom: 0.7rem;">
+                <div id="app-lock-error" class="hide" style="margin-bottom: 0.7rem; padding: 0.45rem 0.65rem; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.8rem; font-weight: 700;"></div>
+                <button type="submit" id="btn-app-lock-pin-submit" class="btn btn-primary" style="width: 100%; padding: 0.7rem; border-radius: 12px; font-weight: 800; background: #702e5e; border: none; font-size: 0.94rem;">🔓 Desbloquear</button>
+            </form>
+
+            <button type="button" onclick="handleLogout()" style="margin-top: 1rem; background: none; border: none; color: #64748b; font-size: 0.8rem; font-weight: 600; text-decoration: underline; cursor: pointer;">
+                ¿Olvidaste tu PIN? Cerrar sesión y entrar con contraseña
+            </button>
         </div>
     </div>
 
