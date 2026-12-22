@@ -5035,6 +5035,112 @@ def google_callback():
         """, 500
 
 
+# =============================================================================
+# RESPALDO AUTOMÁTICO DE BD HACIA GOOGLE DRIVE (SUPERADMIN)
+# =============================================================================
+DRIVE_BACKUP_SCOPES = ['https://www.googleapis.com/auth/drive.file']
+
+@admin_bp.route('/api/superadmin/drive-backup/status', methods=['GET'])
+@login_required
+def superadmin_drive_backup_status():
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute("SELECT clave, valor FROM configuracion WHERE clave IN ('google_drive_backup_token', 'google_drive_last_backup')")
+    rows = {r['clave']: r['valor'] for r in cursor.fetchall()}
+    return jsonify({
+        'connected': bool(rows.get('google_drive_backup_token')),
+        'last_backup': rows.get('google_drive_last_backup') or '',
+        'folder_name': 'Respaldos Espacio Terapéutico'
+    })
+
+@admin_bp.route('/api/superadmin/drive-backup/authorize', methods=['GET'])
+@login_required
+def superadmin_drive_backup_authorize():
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    if not GOOGLE_CALENDAR_AVAILABLE:
+        return jsonify({'error': 'Librerías de Google no instaladas en el servidor.'}), 500
+    if not os.path.exists(CLIENT_SECRETS_FILE):
+        return "Error: Falta credentials.json en el servidor.", 400
+    redirect_uri = url_for('admin.superadmin_drive_backup_callback', _external=True)
+    if not redirect_uri.startswith('https://') and 'localhost' not in redirect_uri and '127.0.0.1' not in redirect_uri:
+        redirect_uri = redirect_uri.replace('http://', 'https://')
+    flow = Flow.from_client_secrets_file(
+        CLIENT_SECRETS_FILE,
+        scopes=DRIVE_BACKUP_SCOPES,
+        redirect_uri=redirect_uri
+    )
+    auth_url, state = flow.authorization_url(
+        access_type='offline',
+        include_granted_scopes='true',
+        prompt='consent'
+    )
+    session['drive_backup_state'] = state
+    if getattr(flow, 'code_verifier', None):
+        session['drive_backup_verifier'] = flow.code_verifier
+    return redirect(auth_url)
+
+@admin_bp.route('/api/superadmin/drive-backup/callback', methods=['GET'])
+def superadmin_drive_backup_callback():
+    try:
+        if not GOOGLE_CALENDAR_AVAILABLE:
+            return "Librerías de Google no instaladas.", 500
+        redirect_uri = url_for('admin.superadmin_drive_backup_callback', _external=True)
+        if not redirect_uri.startswith('https://') and 'localhost' not in redirect_uri and '127.0.0.1' not in redirect_uri:
+            redirect_uri = redirect_uri.replace('http://', 'https://')
+        flow = Flow.from_client_secrets_file(
+            CLIENT_SECRETS_FILE,
+            scopes=DRIVE_BACKUP_SCOPES,
+            state=session.get('drive_backup_state'),
+            redirect_uri=redirect_uri
+        )
+        if session.get('drive_backup_verifier'):
+            flow.code_verifier = session.get('drive_backup_verifier')
+        auth_resp = request.url
+        if not auth_resp.startswith('https://') and 'localhost' not in auth_resp and '127.0.0.1' not in auth_resp:
+            auth_resp = auth_resp.replace('http://', 'https://')
+        flow.fetch_token(authorization_response=auth_resp)
+        creds = flow.credentials
+        db = get_db()
+        db.execute(
+            "INSERT OR REPLACE INTO configuracion (clave, valor) VALUES ('google_drive_backup_token', ?)",
+            (creds.to_json(),)
+        )
+        db.commit()
+        return """
+        <html>
+            <body style="font-family: sans-serif; text-align: center; padding: 2rem;">
+                <h2 style="color: #059669;">✓ Google Drive vinculado para respaldos automáticos</h2>
+                <p>Los respaldos diarios de <b>Espacio Terapéutico</b> se guardarán en la carpeta <b>Respaldos Espacio Terapéutico</b>. Esta ventana se cerrará en breve.</p>
+                <script>
+                    if (window.opener) { try { window.opener.location.reload(); } catch(e) {} }
+                    setTimeout(() => window.close(), 2200);
+                </script>
+            </body>
+        </html>
+        """
+    except Exception as e:
+        return f"Error al vincular Google Drive para respaldos: {str(e)}", 500
+
+@admin_bp.route('/api/superadmin/drive-backup/run-now', methods=['POST'])
+@login_required
+def superadmin_drive_backup_run_now():
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    try:
+        from backup_to_gdrive import run_gdrive_backup
+        info = run_gdrive_backup()
+        return jsonify({
+            'success': True,
+            'message': f"✅ Respaldo subido a Google Drive ({info['folder']}): {info['file_name']} ({info['size_kb']} KB)",
+            'info': info
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
 
 @admin_bp.route('/api/google/sync', methods=['POST'])
 @login_required

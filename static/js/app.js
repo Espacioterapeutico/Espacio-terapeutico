@@ -19787,6 +19787,38 @@ async function lockSuperadminNow() {
 }
 window.lockSuperadminNow = lockSuperadminNow;
 
+async function runSuperadminDriveBackup() {
+    try {
+        const stRes = await fetch('/api/superadmin/drive-backup/status?_t=' + Date.now());
+        if (!stRes.ok) {
+            alert('No se pudo consultar el estado de Google Drive.');
+            return;
+        }
+        const st = await stRes.json();
+        if (!st.connected) {
+            if (confirm('Google Drive aún no está vinculado para respaldos automáticos.\n\n¿Deseas vincular tu cuenta de Google Drive ahora? (Solo tendrá acceso a la carpeta "Respaldos Espacio Terapéutico").')) {
+                window.open('/api/superadmin/drive-backup/authorize', '_blank', 'width=520,height=640');
+            }
+            return;
+        }
+        const lastTxt = st.last_backup ? `\nÚltimo respaldo: ${st.last_backup}` : '';
+        if (!confirm(`☁️ Google Drive conectado (${st.folder_name}).${lastTxt}\n\n¿Deseas subir un respaldo de clinica.db a Google Drive ahora mismo?`)) {
+            return;
+        }
+        if (typeof showToast === 'function') showToast('⏳ Generando y subiendo respaldo a Google Drive...', 'info');
+        const runRes = await fetch('/api/superadmin/drive-backup/run-now', { method: 'POST' });
+        const d = await runRes.json().catch(() => ({}));
+        if (runRes.ok && d.success) {
+            alert(d.message || '✅ Respaldo subido a Google Drive.');
+        } else {
+            alert('⚠️ ' + (d.error || 'Error al subir respaldo a Google Drive.'));
+        }
+    } catch (e) {
+        alert('Error de conexión con Google Drive.');
+    }
+}
+window.runSuperadminDriveBackup = runSuperadminDriveBackup;
+
 async function loadSuperadminData() {
     const isUnlocked = await ensureSuperadminUnlocked();
     if (!isUnlocked) return;

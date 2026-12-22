@@ -2215,6 +2215,7 @@ def enforce_superadmin_pin_lock():
         '/api/superadmin/pin-unlock',
         '/api/superadmin/pin-lock',
         '/api/superadmin/pin-change',
+        '/api/superadmin/drive-backup/callback',
     )
     if path in exempt_exact:
         return
