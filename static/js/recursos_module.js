@@ -782,7 +782,7 @@
         }
 
         try {
-            const res = await fetch(`/api/recursos/pizarra/${recursoId}`);
+            const res = await fetch(`/api/recursos/pizarra/${recursoId}?_t=${Date.now()}`, { cache: 'no-store' });
             if (!res.ok) throw new Error('No se pudo abrir la pizarra.');
             const data = await res.json();
 
@@ -2459,27 +2459,29 @@
             }
 
             try {
-                const res = await fetch(`/api/recursos/pizarra/${recursoId}`);
+                const res = await fetch(`/api/recursos/pizarra/${recursoId}?_t=${Date.now()}`, { cache: 'no-store' });
                 if (!res.ok) return;
                 const freshData = await res.json();
 
-                // Si la fecha de edición cambió en el servidor y fue editada por la otra persona
-                if (window.lastSyncedTimestamp && freshData.fecha_ultima_edicion !== window.lastSyncedTimestamp) {
-                    const isOtherUser = (freshData.ultima_edicion_por === 'paciente' && !sessionStorage.getItem('patient_id')) ||
-                                        (freshData.ultima_edicion_por === 'psicologo' && sessionStorage.getItem('patient_id'));
+                const prevJson = JSON.stringify((window.activeRecursoPizarra && window.activeRecursoPizarra.contenido) || {});
+                const freshJson = JSON.stringify(freshData.contenido || {});
+                const changed = (freshData.fecha_ultima_edicion && freshData.fecha_ultima_edicion !== window.lastSyncedTimestamp) || (freshJson !== prevJson);
 
-                    if (isOtherUser) {
+                if (changed && freshData.ultima_edicion_por === 'paciente') {
+                    // Solo sincronizar campos si el terapeuta no está activamente tecleando en ellos
+                    const activeEl = document.activeElement;
+                    const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
+
+                    if (!isTyping) {
                         window.activeRecursoPizarra = freshData;
                         window.lastSyncedTimestamp = freshData.fecha_ultima_edicion;
-
-                        // Solo sincronizar campos si el usuario no está activamente tecleando en ellos
-                        const activeEl = document.activeElement;
-                        const isTyping = activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA');
-
-                        if (!isTyping) {
-                            renderSpecificInteractiveTool(freshData);
-                            flashSyncNotification(freshData.ultima_edicion_por);
+                        renderSpecificInteractiveTool(freshData);
+                        const lastEdText = document.getElementById('pizarra-last-edited-text');
+                        if (lastEdText) {
+                            const fecha = (freshData.fecha_ultima_edicion || '').substring(0, 16).replace('T', ' ');
+                            lastEdText.textContent = `Última edición: ${fecha} (Consultante)`;
                         }
+                        if (typeof flashSyncNotification === 'function') flashSyncNotification('paciente');
                     }
                 }
             } catch (e) {}
