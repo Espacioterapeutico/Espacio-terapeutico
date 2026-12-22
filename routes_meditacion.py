@@ -200,6 +200,68 @@ def add_catalogo():
     
     return jsonify({'message': 'Meditación agregada al catálogo', 'id': cursor.lastrowid})
 
+@meditaciones_bp.route('/api/meditaciones/<int:med_id>', methods=['PUT'])
+@login_required
+def update_catalogo(med_id):
+    db = get_db()
+    cursor = db.cursor()
+    psic_id = get_psicologo_id_filter() or 1
+    user_id = session.get('user_id')
+    is_super = is_superadmin_user()
+
+    cursor.execute("SELECT id, psicologo_id, titulo, tipo_contenido, url_contenido, es_publica FROM cat_meditaciones WHERE id = ?", (med_id,))
+    row = cursor.fetchone()
+    if not row:
+        return jsonify({'error': 'Meditación no encontrada'}), 404
+    if not is_super and row['psicologo_id'] != user_id:
+        return jsonify({'error': 'No tienes permisos para editar esta meditación.'}), 403
+
+    titulo = (request.form.get('titulo') or '').strip()
+    tipo = (request.form.get('tipo') or row['tipo_contenido'] or 'audio').strip()
+    url_youtube = (request.form.get('url_youtube') or '').strip()
+    es_pub_raw = request.form.get('es_publica')
+    es_publica = (1 if es_pub_raw in ['1', 'true', 'on', True] else 0) if is_super else (row['es_publica'] or 0)
+
+    if not titulo:
+        return jsonify({'error': 'El título es obligatorio'}), 400
+
+    old_url = row['url_contenido'] or ''
+    url_contenido = old_url
+
+    if tipo == 'youtube':
+        if not url_youtube:
+            return jsonify({'error': 'Debe proveer el enlace de YouTube'}), 400
+        url_contenido = url_youtube
+    elif tipo == 'audio':
+        file = request.files.get('audio_file')
+        if file and file.filename:
+            if not allowed_file(file.filename):
+                return jsonify({'error': 'Formato de audio no permitido'}), 400
+            ext = file.filename.rsplit('.', 1)[1].lower()
+            filename = f"meditacion_{psic_id}_{uuid.uuid4().hex[:8]}.{ext}"
+            upload_folder = os.path.join(current_app.root_path, 'static', 'uploads', 'meditaciones')
+            os.makedirs(upload_folder, exist_ok=True)
+            file.save(os.path.join(upload_folder, filename))
+            url_contenido = f"/static/uploads/meditaciones/{filename}"
+            # Limpiar archivo anterior si existía
+            if old_url.startswith('/static/uploads/') and old_url != url_contenido:
+                try:
+                    old_fp = os.path.join(current_app.root_path, old_url.lstrip('/'))
+                    if os.path.exists(old_fp):
+                        os.remove(old_fp)
+                except Exception:
+                    pass
+        elif row['tipo_contenido'] != 'audio' or not old_url:
+            return jsonify({'error': 'Debes adjuntar un archivo de audio'}), 400
+
+    cursor.execute("""
+        UPDATE cat_meditaciones
+        SET titulo = ?, tipo_contenido = ?, url_contenido = ?, es_publica = ?
+        WHERE id = ?
+    """, (titulo, tipo, url_contenido, es_publica, med_id))
+    db.commit()
+    return jsonify({'message': 'Meditación actualizada correctamente', 'id': med_id})
+
 @meditaciones_bp.route('/api/meditaciones/<int:med_id>', methods=['DELETE'])
 @login_required
 def delete_catalogo(med_id):

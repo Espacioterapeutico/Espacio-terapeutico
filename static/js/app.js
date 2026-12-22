@@ -41327,11 +41327,16 @@ async function loadMeditacionesLibrary() {
                 statusBadge = `<span class="badge" style="background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe; font-size: 0.72rem; font-weight: 700; padding: 0.2rem 0.5rem; border-radius: 10px;" title="Meditación oficial de Espacio Terapéutico">⭐ Base Oficial</span>`;
             }
 
-            let deleteBtn = '';
+            let actionsHtml = '';
             if (canEdit) {
-                deleteBtn = `<button type="button" class="btn btn-sm" style="background:#fee2e2;color:#dc2626;border:none;padding:4px 10px;border-radius:4px;cursor:pointer;font-weight:600;" onclick="deleteMeditacion(${m.id})">Eliminar</button>`;
+                actionsHtml = `
+                    <div style="display: inline-flex; gap: 0.35rem; align-items: center; justify-content: flex-end; flex-wrap: nowrap;">
+                        <button type="button" class="btn btn-sm" style="background:#f3e8ff;color:#702e5e;border:1px solid #e9d5ff;padding:4px 10px;border-radius:6px;cursor:pointer;font-weight:700;" onclick="openEditMeditacionModal(${m.id})">Editar</button>
+                        <button type="button" class="btn btn-sm" style="background:#fee2e2;color:#dc2626;border:none;padding:4px 10px;border-radius:6px;cursor:pointer;font-weight:600;" onclick="deleteMeditacion(${m.id})">Eliminar</button>
+                    </div>
+                `;
             } else {
-                deleteBtn = `<span style="font-size:0.75rem; color:#94a3b8; font-weight: 600;">⭐ Oficial</span>`;
+                actionsHtml = `<span style="font-size:0.75rem; color:#94a3b8; font-weight: 600;">⭐ Oficial</span>`;
             }
 
             tr.innerHTML = `
@@ -41344,7 +41349,7 @@ async function loadMeditacionesLibrary() {
                 <td><span class="badge" style="background:#f3e8ff;color:#702e5e;font-weight:600;padding:0.25rem 0.5rem;border-radius:4px;">${tipoLabel}</span></td>
                 <td style="color: var(--text-muted); font-size: 0.82rem;">${fecha}</td>
                 <td style="text-align: right;">
-                    ${deleteBtn}
+                    ${actionsHtml}
                 </td>
             `;
             tbody.appendChild(tr);
@@ -41386,8 +41391,14 @@ function closeMeditacionesLibraryModal() {
 function openMeditacionModal() {
     const form = document.getElementById('form-meditacion-create');
     if (form) form.reset();
-    document.getElementById('med-youtube-group')?.classList.remove('hide');
-    document.getElementById('med-audio-group')?.classList.add('hide');
+    const editIdEl = document.getElementById('med-edit-id');
+    if (editIdEl) editIdEl.value = '';
+    const titleEl = document.getElementById('med-modal-title');
+    if (titleEl) titleEl.textContent = 'Crear Nueva Meditación';
+    const btnEl = document.getElementById('med-submit-btn');
+    if (btnEl) btnEl.textContent = 'Guardar en Biblioteca';
+    document.getElementById('med-audio-keep-hint')?.classList.add('hide');
+    toggleMedType('youtube');
 
     const pubGroup = document.getElementById('med-publica-group');
     if (pubGroup) {
@@ -41398,11 +41409,57 @@ function openMeditacionModal() {
     openModal('meditacion-create-modal');
 }
 
+function openEditMeditacionModal(id) {
+    const med = (meditationsLibrary || []).find(x => String(x.id) === String(id));
+    if (!med) return;
+    const form = document.getElementById('form-meditacion-create');
+    if (form) form.reset();
+
+    const editIdEl = document.getElementById('med-edit-id');
+    if (editIdEl) editIdEl.value = med.id;
+    const titleEl = document.getElementById('med-modal-title');
+    if (titleEl) titleEl.textContent = 'Editar Meditación';
+    const btnEl = document.getElementById('med-submit-btn');
+    if (btnEl) btnEl.textContent = '💾 Guardar Cambios';
+
+    const titInput = document.getElementById('med-titulo');
+    if (titInput) titInput.value = med.titulo || '';
+    const tipoVal = med.tipo_contenido === 'audio' ? 'audio' : 'youtube';
+    const tipoSel = document.getElementById('med-tipo');
+    if (tipoSel) tipoSel.value = tipoVal;
+    toggleMedType(tipoVal);
+
+    if (tipoVal === 'youtube') {
+        const u = document.getElementById('med-url');
+        if (u) u.value = med.url_contenido || '';
+        document.getElementById('med-audio-keep-hint')?.classList.add('hide');
+    } else {
+        const a = document.getElementById('med-audio');
+        if (a) a.required = false; // Opcional al editar para conservar el MP3 actual
+        document.getElementById('med-audio-keep-hint')?.classList.remove('hide');
+    }
+
+    const pubGroup = document.getElementById('med-publica-group');
+    if (pubGroup) {
+        if (window.isSuperadminSession) {
+            pubGroup.classList.remove('hide');
+            const pubChk = document.getElementById('med-es-publica');
+            if (pubChk) pubChk.checked = (med.es_publica == 1);
+        } else {
+            pubGroup.classList.add('hide');
+        }
+    }
+
+    openModal('meditacion-create-modal');
+}
+window.openEditMeditacionModal = openEditMeditacionModal;
+
 function closeMeditacionModal() {
     closeModal('meditacion-create-modal');
 }
 
 function toggleMedType(type) {
+    const isEditing = !!(document.getElementById('med-edit-id')?.value);
     if (type === 'youtube') {
         document.getElementById('med-youtube-group')?.classList.remove('hide');
         document.getElementById('med-audio-group')?.classList.add('hide');
@@ -41416,13 +41473,16 @@ function toggleMedType(type) {
         const u = document.getElementById('med-url');
         if (u) u.required = false;
         const a = document.getElementById('med-audio');
-        if (a) a.required = true;
+        if (a) a.required = !isEditing;
     }
 }
 
 function submitMeditacionCreate(e) {
     e.preventDefault();
+    const editId = (document.getElementById('med-edit-id')?.value || '').trim();
+    const isEditing = !!editId;
     const btn = e.target.querySelector('button[type="submit"]');
+    const defaultLabel = isEditing ? '💾 Guardar Cambios' : 'Guardar en Biblioteca';
     if (btn) {
         btn.disabled = true;
         btn.innerHTML = 'Guardando...';
@@ -41436,16 +41496,19 @@ function submitMeditacionCreate(e) {
     if (tipo === 'youtube') {
         formData.append('url_youtube', document.getElementById('med-url').value);
     } else {
-        formData.append('audio_file', document.getElementById('med-audio').files[0]);
+        const audioFiles = document.getElementById('med-audio')?.files;
+        if (audioFiles && audioFiles[0]) {
+            formData.append('audio_file', audioFiles[0]);
+        }
     }
 
     const esPubCheck = document.getElementById('med-es-publica');
-    if (esPubCheck && esPubCheck.checked) {
-        formData.append('es_publica', '1');
+    if (esPubCheck) {
+        formData.append('es_publica', esPubCheck.checked ? '1' : '0');
     }
     
-    fetch('/api/meditaciones', {
-        method: 'POST',
+    fetch(isEditing ? `/api/meditaciones/${editId}` : '/api/meditaciones', {
+        method: isEditing ? 'PUT' : 'POST',
         body: formData
     })
     .then(res => res.json())
@@ -41455,15 +41518,16 @@ function submitMeditacionCreate(e) {
         loadMeditacionesLibrary();
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = 'Guardar en Biblioteca';
+            btn.innerHTML = defaultLabel;
         }
-        if (typeof showToast === 'function') { showToast("Meditaci\u00f3n guardada en biblioteca"); } else { alert("Meditaci\u00f3n guardada en biblioteca"); }
+        const okMsg = isEditing ? "Meditación actualizada correctamente" : "Meditación guardada en biblioteca";
+        if (typeof showToast === 'function') { showToast(okMsg); } else { alert(okMsg); }
     })
     .catch(err => {
         alert(err.message);
         if (btn) {
             btn.disabled = false;
-            btn.innerHTML = 'Guardar en Biblioteca';
+            btn.innerHTML = defaultLabel;
         }
     });
 }
