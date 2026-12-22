@@ -417,6 +417,8 @@
         let lastSyncedTimestamp = "{{ pizarra.fecha_ultima_edicion or '' }}";
         let autoSaveTimer = null;
         let isSaving = false;
+        let hasDirtyLocalEdits = false;
+        let pendingResave = false;
 
         function escapeHtml(str) {
             if (!str) return '';
@@ -1766,6 +1768,9 @@
 
         async function savePortalRecursoVersion() {
             clearTimeout(autoSaveTimer);
+            autoSaveTimer = null;
+            pendingResave = false;
+            isSaving = true;
             const btn = document.getElementById('btn-portal-save-version');
             const originalText = btn ? btn.innerHTML : '💾 Guardar Versión';
             if (btn) {
@@ -1774,6 +1779,7 @@
             }
 
             const updated = collectCurrentBoardData();
+            boardData = updated;
             try {
                 const res = await fetch(`/api/recursos/compartido/${PUBLIC_TOKEN}`, {
                     method: 'PUT',
@@ -1787,6 +1793,7 @@
                 if (res.ok && data.success) {
                     lastSyncedTimestamp = data.fecha_ultima_edicion;
                     boardData = updated;
+                    hasDirtyLocalEdits = false;
                     updateSaveStatusBadge('version_saved');
                     const syncEl = document.getElementById('last-sync-time');
                     if (syncEl) syncEl.textContent = `Hoy ${data.fecha_ultima_edicion.substring(11, 16)} (Tú)`;
@@ -1798,6 +1805,7 @@
                 console.error("Error guardando versión:", err);
                 alert("Error de conexión al guardar la versión.");
             } finally {
+                isSaving = false;
                 if (btn) {
                     btn.disabled = false;
                     btn.innerHTML = originalText;
@@ -1871,15 +1879,22 @@
         }
 
         function triggerAutoSave() {
+            hasDirtyLocalEdits = true;
             updateSaveStatusBadge('saving');
             clearTimeout(autoSaveTimer);
-            autoSaveTimer = setTimeout(performAutoSave, 900);
+            autoSaveTimer = setTimeout(performAutoSave, 700);
         }
 
         async function performAutoSave() {
-            if (isSaving) return;
+            autoSaveTimer = null;
+            if (isSaving) {
+                pendingResave = true;
+                return;
+            }
             isSaving = true;
+            pendingResave = false;
             const updated = collectCurrentBoardData();
+            boardData = updated;
 
             try {
                 const res = await fetch(`/api/recursos/compartido/${PUBLIC_TOKEN}`, {
@@ -1890,9 +1905,13 @@
                 const data = await res.json();
                 if (res.ok && data.success) {
                     lastSyncedTimestamp = data.fecha_ultima_edicion;
-                    updateSaveStatusBadge('synced');
+                    boardData = updated;
+                    if (!pendingResave) {
+                        hasDirtyLocalEdits = false;
+                        updateSaveStatusBadge('synced');
+                    }
                     const syncEl = document.getElementById('last-sync-time');
-                    if (syncEl) syncEl.textContent = `Hoy ${data.fecha_ultima_edicion.substring(11, 16)}`;
+                    if (syncEl) syncEl.textContent = `Hoy ${data.fecha_ultima_edicion.substring(11, 16)} (Tú)`;
                 } else {
                     console.warn("Fallo guardado:", data.error);
                 }
@@ -1900,27 +1919,42 @@
                 console.error("Error guardando pizarra colaborativa:", err);
             } finally {
                 isSaving = false;
+                if (pendingResave) {
+                    pendingResave = false;
+                    autoSaveTimer = setTimeout(performAutoSave, 350);
+                }
             }
         }
 
-        // Polling para sincronización colaborativa si el psicólogo modifica la pizarra
+        // Guardar inmediatamente si el paciente cambia de app o cierra la pestaña con cambios sin guardar
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden' && hasDirtyLocalEdits) {
+                clearTimeout(autoSaveTimer);
+                performAutoSave();
+            }
+        });
+
+        // Polling para sincronización colaborativa SOLO si el terapeuta editó y no hay cambios locales pendientes
         setInterval(async () => {
-            // No refrescar si el paciente está actualmente escribiendo o guardando
-            if (isSaving || document.activeElement?.tagName === 'TEXTAREA' || document.activeElement?.tagName === 'INPUT') {
+            if (isSaving || hasDirtyLocalEdits || autoSaveTimer !== null || document.activeElement?.tagName === 'TEXTAREA' || document.activeElement?.tagName === 'INPUT') {
                 return;
             }
 
             try {
-                const res = await fetch(`/api/recursos/compartido/${PUBLIC_TOKEN}`);
+                const res = await fetch(`/api/recursos/compartido/${PUBLIC_TOKEN}?_t=${Date.now()}`);
                 if (!res.ok) return;
                 const d = await res.json();
-                if (d.fecha_ultima_edicion && d.fecha_ultima_edicion !== lastSyncedTimestamp) {
+                // Re-verificar tras el await para jamás sobrescribir edición local iniciada durante la petición
+                if (isSaving || hasDirtyLocalEdits || autoSaveTimer !== null || document.activeElement?.tagName === 'TEXTAREA' || document.activeElement?.tagName === 'INPUT') {
+                    return;
+                }
+                if (d.fecha_ultima_edicion && d.fecha_ultima_edicion !== lastSyncedTimestamp && d.ultima_edicion_por === 'psicologo') {
                     lastSyncedTimestamp = d.fecha_ultima_edicion;
                     boardData = d.contenido || {};
                     renderWhiteboard();
                     updateSaveStatusBadge('synced');
                     const syncEl = document.getElementById('last-sync-time');
-                    if (syncEl) syncEl.textContent = `Hoy ${d.fecha_ultima_edicion.substring(11, 16)} (${d.ultima_edicion_por === 'psicologo' ? 'Terapeuta' : 'Tú'})`;
+                    if (syncEl) syncEl.textContent = `Hoy ${d.fecha_ultima_edicion.substring(11, 16)} (Terapeuta)`;
                 }
             } catch (e) {
                 // silencioso
