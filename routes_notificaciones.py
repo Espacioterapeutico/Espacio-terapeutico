@@ -430,10 +430,18 @@ def make_wa_http_request(method, endpoint, json_data=None, timeout=60, user_id=N
         try:
             user_id = session.get('user_id')
         except RuntimeError:
-            user_id = 1
-            
+            user_id = None
+
+    # Aislamiento estricto multi-profesional: nunca usar user_id = 1 por defecto si falta el propietario
     if not user_id:
-        user_id = 1
+        class _MockBlockedWaResponse:
+            status_code = 400
+            text = '{"error":"user_id requerido para aislar sesión de WhatsApp"}'
+            ok = False
+            def json(self):
+                return {'error': 'user_id requerido para aislar sesión de WhatsApp'}
+        print(f"[WA-ISOLATION] Bloqueada petición a {endpoint} sin user_id explícito.")
+        return _MockBlockedWaResponse()
 
     headers = {'X-User-ID': str(user_id)}
     params = {'user_id': str(user_id)}
