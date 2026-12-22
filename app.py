@@ -1169,16 +1169,6 @@ def init_db():
         if not raw_n or raw_n == "psic.":
             raw_n = f"psic.{u_user}".lower()
         cursor.execute("UPDATE usuarios SET slug = ? WHERE id = ?", (raw_n, u_id))
-    # Sincronización de clave para Pamoraro si no coincide con Psicodrama.26
-    try:
-        cursor.execute("SELECT id, password_hash FROM usuarios WHERE LOWER(username) = 'pamoraro'")
-        pam_u = cursor.fetchone()
-        if pam_u and pam_u['password_hash']:
-            if not check_password_hash(pam_u['password_hash'], 'Psicodrama.26'):
-                cursor.execute("UPDATE usuarios SET password_hash = ? WHERE id = ?", (generate_password_hash('Psicodrama.26'), pam_u['id']))
-                db.commit()
-    except Exception:
-        pass
 
     # Asegurar usuario de prueba para revisores de Google Play Console
     try:
@@ -2211,6 +2201,35 @@ def track_psychologist_last_connection():
         _last_seen_user_ts[uid] = now_ts
     except Exception as _te:
         print("[ULTIMO_ACCESO] Error actualizando:", _te)
+
+@app.before_request
+def enforce_superadmin_pin_lock():
+    """Exige desbloqueo con clave secundaria de SuperAdmin para cualquier ruta /api/superadmin/*."""
+    path = request.path or ''
+    if not path.startswith('/api/superadmin/'):
+        return
+    # Rutas del propio flujo de desbloqueo / consulta de métodos de pago públicos para terapeutas
+    exempt_exact = (
+        '/api/superadmin/pin-status',
+        '/api/superadmin/pin-setup',
+        '/api/superadmin/pin-unlock',
+        '/api/superadmin/pin-lock',
+        '/api/superadmin/pin-change',
+    )
+    if path in exempt_exact:
+        return
+    if request.method == 'GET' and path in (
+        '/api/superadmin/subscription/payment-methods',
+        '/api/superadmin/subscription-payment-methods',
+    ):
+        return
+    if session.get('role') not in ('superadmin', 'admin'):
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    if not session.get('superadmin_unlocked'):
+        return jsonify({
+            'error': 'Acceso a SuperAdmin protegido. Ingresa tu clave de SuperAdmin para continuar.',
+            'superadmin_locked': True
+        }), 403
 
 FIREBASE_DB_URL = "https://espacio-terapeutico-default-rtdb.firebaseio.com"
 

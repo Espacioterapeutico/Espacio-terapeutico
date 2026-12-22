@@ -19579,7 +19579,149 @@ let _superadminCurrentPage = 1;
 let _superadminPerPage = 10;
 let _superadminSearchQuery = '';
 
+function setSuperadminLockedUI(locked) {
+    const sec = document.getElementById('view-superadmin-dashboard');
+    if (!sec) return;
+    const lockScreen = document.getElementById('sa-locked-screen');
+    const secControls = document.getElementById('sa-security-controls');
+    if (lockScreen) lockScreen.classList.toggle('hide', !locked);
+    if (secControls) secControls.classList.toggle('hide', locked);
+
+    const protectedEls = sec.querySelectorAll('.sa-stats-grid, .sub-nav-tabs, .superadmin-tab-content');
+    protectedEls.forEach(el => {
+        if (locked) {
+            el.dataset.saPrevHidden = el.classList.contains('hide') ? '1' : '0';
+            el.style.display = 'none';
+        } else {
+            el.style.display = '';
+        }
+    });
+}
+
+function openSuperadminPinModal(mode = 'unlock') {
+    const modeEl = document.getElementById('sa-pin-mode');
+    const titleEl = document.getElementById('sa-pin-modal-title');
+    const descEl = document.getElementById('sa-pin-modal-desc');
+    const curWrap = document.getElementById('sa-pin-current-wrap');
+    const confWrap = document.getElementById('sa-pin-confirm-wrap');
+    const mainLbl = document.getElementById('sa-pin-main-label');
+    const submitBtn = document.getElementById('sa-pin-submit-btn');
+    const errEl = document.getElementById('sa-pin-error');
+
+    if (modeEl) modeEl.value = mode;
+    if (errEl) { errEl.textContent = ''; errEl.classList.add('hide'); }
+    ['sa-pin-current', 'sa-pin-input', 'sa-pin-confirm'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+    });
+
+    if (mode === 'setup') {
+        if (titleEl) titleEl.textContent = '🔐 Crear Clave de SuperAdmin';
+        if (descEl) descEl.textContent = 'Crea una clave secundaria exclusiva (mínimo 6 caracteres) para proteger el acceso a SuperAdmin. Se te pedirá en cada nueva sesión.';
+        if (curWrap) curWrap.classList.add('hide');
+        if (confWrap) confWrap.classList.remove('hide');
+        if (mainLbl) mainLbl.textContent = 'Nueva clave de SuperAdmin';
+        if (submitBtn) submitBtn.textContent = 'Guardar y Desbloquear';
+    } else if (mode === 'change') {
+        if (titleEl) titleEl.textContent = '🔑 Cambiar Clave de SuperAdmin';
+        if (descEl) descEl.textContent = 'Actualiza tu clave secundaria de SuperAdmin.';
+        if (curWrap) curWrap.classList.remove('hide');
+        if (confWrap) confWrap.classList.remove('hide');
+        if (mainLbl) mainLbl.textContent = 'Nueva clave de SuperAdmin';
+        if (submitBtn) submitBtn.textContent = 'Actualizar Clave';
+    } else {
+        if (titleEl) titleEl.textContent = '🔐 Desbloquear SuperAdmin';
+        if (descEl) descEl.textContent = 'Ingresa tu clave secundaria de SuperAdmin para acceder al panel de administración.';
+        if (curWrap) curWrap.classList.add('hide');
+        if (confWrap) confWrap.classList.add('hide');
+        if (mainLbl) mainLbl.textContent = 'Clave de SuperAdmin';
+        if (submitBtn) submitBtn.textContent = 'Desbloquear';
+    }
+
+    openModal('modal-superadmin-pin');
+    setTimeout(() => {
+        const focusEl = document.getElementById(mode === 'change' ? 'sa-pin-current' : 'sa-pin-input');
+        if (focusEl) focusEl.focus();
+    }, 100);
+}
+window.openSuperadminPinModal = openSuperadminPinModal;
+
+async function ensureSuperadminUnlocked() {
+    try {
+        const res = await fetch('/api/superadmin/pin-status?_t=' + Date.now());
+        if (!res.ok) return false;
+        const d = await res.json();
+        if (d.unlocked) {
+            setSuperadminLockedUI(false);
+            return true;
+        }
+        setSuperadminLockedUI(true);
+        openSuperadminPinModal(d.configured ? 'unlock' : 'setup');
+        return false;
+    } catch (e) {
+        return false;
+    }
+}
+window.ensureSuperadminUnlocked = ensureSuperadminUnlocked;
+
+async function handleSuperadminPinSubmit(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const mode = document.getElementById('sa-pin-mode')?.value || 'unlock';
+    const curPin = (document.getElementById('sa-pin-current')?.value || '').trim();
+    const pin = (document.getElementById('sa-pin-input')?.value || '').trim();
+    const confirmPin = (document.getElementById('sa-pin-confirm')?.value || '').trim();
+    const errEl = document.getElementById('sa-pin-error');
+    const showErr = (msg) => {
+        if (errEl) { errEl.textContent = msg; errEl.classList.remove('hide'); }
+    };
+    if (errEl) errEl.classList.add('hide');
+
+    let url = '/api/superadmin/pin-unlock';
+    let body = { pin };
+    if (mode === 'setup') {
+        url = '/api/superadmin/pin-setup';
+        body = { pin, confirm: confirmPin };
+    } else if (mode === 'change') {
+        url = '/api/superadmin/pin-change';
+        body = { current_pin: curPin, new_pin: pin, confirm_pin: confirmPin };
+    }
+
+    try {
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            showErr(d.error || 'No se pudo verificar la clave.');
+            return;
+        }
+        closeModal('modal-superadmin-pin');
+        if (mode === 'change') {
+            alert(d.success || '🔑 Clave de SuperAdmin actualizada.');
+        } else {
+            setSuperadminLockedUI(false);
+            loadSuperadminData();
+        }
+    } catch (err) {
+        showErr('Error de conexión.');
+    }
+}
+window.handleSuperadminPinSubmit = handleSuperadminPinSubmit;
+
+async function lockSuperadminNow() {
+    try {
+        await fetch('/api/superadmin/pin-lock', { method: 'POST' });
+    } catch (e) {}
+    setSuperadminLockedUI(true);
+    if (typeof switchView === 'function') switchView('dashboard');
+}
+window.lockSuperadminNow = lockSuperadminNow;
+
 async function loadSuperadminData() {
+    const isUnlocked = await ensureSuperadminUnlocked();
+    if (!isUnlocked) return;
     // Cargar estadísticas del dashboard de superadmin
     try {
         const statsRes = await fetch('/api/superadmin/stats?_t=' + Date.now());

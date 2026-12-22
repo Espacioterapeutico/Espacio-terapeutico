@@ -73,6 +73,127 @@ def send_welcome_credentials_email(*args, **kwargs):
 def check_is_superadmin():
     return session.get('role') in ['superadmin', 'admin']
 
+# =============================================================================
+# CANDADO DE CLAVE SECUNDARIA PARA SUPERADMIN (Doble Capa + Anti Fuerza Bruta)
+# =============================================================================
+_sa_pin_attempts = {}  # { user_id: { 'count': int, 'locked_until': float } }
+
+def _get_superadmin_pin_hash(cursor):
+    try:
+        cursor.execute("SELECT valor FROM configuracion WHERE clave = 'superadmin_pin_hash'")
+        r = cursor.fetchone()
+        return (r['valor'] if (r and hasattr(r, 'keys')) else (r[0] if r else None)) or ''
+    except Exception:
+        return ''
+
+@admin_bp.route('/api/superadmin/pin-status', methods=['GET'])
+@login_required
+def superadmin_pin_status():
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    db = get_db()
+    cursor = db.cursor()
+    pin_hash = _get_superadmin_pin_hash(cursor)
+    uid = session.get('user_id')
+    import time as _t
+    st = _sa_pin_attempts.get(uid, {})
+    rem = max(0, int((st.get('locked_until', 0) or 0) - _t.time()))
+    return jsonify({
+        'configured': bool(pin_hash),
+        'unlocked': bool(session.get('superadmin_unlocked')),
+        'locked_remaining_sec': rem
+    })
+
+@admin_bp.route('/api/superadmin/pin-setup', methods=['POST'])
+@login_required
+def superadmin_pin_setup():
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    db = get_db()
+    cursor = db.cursor()
+    if _get_superadmin_pin_hash(cursor):
+        return jsonify({'error': 'Ya existe una clave de SuperAdmin configurada. Usa la opción de cambiar clave.'}), 400
+    data = request.json or {}
+    pin = (data.get('pin') or '').strip()
+    confirm = (data.get('confirm') or '').strip()
+    if len(pin) < 6:
+        return jsonify({'error': 'La clave de SuperAdmin debe tener al menos 6 caracteres.'}), 400
+    if pin != confirm:
+        return jsonify({'error': 'Las claves no coinciden.'}), 400
+    cursor.execute(
+        "INSERT OR REPLACE INTO configuracion (clave, valor) VALUES ('superadmin_pin_hash', ?)",
+        (generate_password_hash(pin),)
+    )
+    db.commit()
+    session['superadmin_unlocked'] = True
+    return jsonify({'success': '🔐 Clave de SuperAdmin configurada y panel desbloqueado.'})
+
+@admin_bp.route('/api/superadmin/pin-unlock', methods=['POST'])
+@login_required
+def superadmin_pin_unlock():
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    import time as _t
+    uid = session.get('user_id')
+    now_ts = _t.time()
+    st = _sa_pin_attempts.get(uid, {'count': 0, 'locked_until': 0})
+    if st.get('locked_until', 0) > now_ts:
+        mins = max(1, int((st['locked_until'] - now_ts + 59) // 60))
+        return jsonify({'error': f'Demasiados intentos fallidos. Intenta de nuevo en {mins} minuto(s).'}), 429
+
+    db = get_db()
+    cursor = db.cursor()
+    pin_hash = _get_superadmin_pin_hash(cursor)
+    if not pin_hash:
+        return jsonify({'error': 'Aún no has creado una clave de SuperAdmin.', 'needs_setup': True}), 400
+
+    data = request.json or {}
+    pin = (data.get('pin') or '').strip()
+    if pin and check_password_hash(pin_hash, pin):
+        _sa_pin_attempts.pop(uid, None)
+        session['superadmin_unlocked'] = True
+        return jsonify({'success': True, 'unlocked': True})
+
+    new_cnt = int(st.get('count', 0)) + 1
+    if new_cnt >= 5:
+        _sa_pin_attempts[uid] = {'count': 0, 'locked_until': now_ts + 300}
+        return jsonify({'error': 'Clave incorrecta. Acceso bloqueado temporalmente por 5 minutos.'}), 429
+    _sa_pin_attempts[uid] = {'count': new_cnt, 'locked_until': 0}
+    return jsonify({'error': f'Clave de SuperAdmin incorrecta. Te quedan {5 - new_cnt} intento(s).'}), 403
+
+@admin_bp.route('/api/superadmin/pin-lock', methods=['POST'])
+@login_required
+def superadmin_pin_lock():
+    session.pop('superadmin_unlocked', None)
+    return jsonify({'success': True, 'unlocked': False})
+
+@admin_bp.route('/api/superadmin/pin-change', methods=['POST'])
+@login_required
+def superadmin_pin_change():
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    if not session.get('superadmin_unlocked'):
+        return jsonify({'error': 'Debes desbloquear SuperAdmin primero.', 'superadmin_locked': True}), 403
+    db = get_db()
+    cursor = db.cursor()
+    pin_hash = _get_superadmin_pin_hash(cursor)
+    data = request.json or {}
+    current_pin = (data.get('current_pin') or '').strip()
+    new_pin = (data.get('new_pin') or '').strip()
+    confirm_pin = (data.get('confirm_pin') or '').strip()
+    if pin_hash and not check_password_hash(pin_hash, current_pin):
+        return jsonify({'error': 'La clave actual de SuperAdmin es incorrecta.'}), 403
+    if len(new_pin) < 6:
+        return jsonify({'error': 'La nueva clave debe tener al menos 6 caracteres.'}), 400
+    if new_pin != confirm_pin:
+        return jsonify({'error': 'La confirmación de la nueva clave no coincide.'}), 400
+    cursor.execute(
+        "INSERT OR REPLACE INTO configuracion (clave, valor) VALUES ('superadmin_pin_hash', ?)",
+        (generate_password_hash(new_pin),)
+    )
+    db.commit()
+    return jsonify({'success': '🔑 Clave de SuperAdmin actualizada correctamente.'})
+
 def is_user_subscription_expired(cursor, user_id):
     """
     Verifica si la suscripción o período de prueba de un psicólogo ha finalizado.
