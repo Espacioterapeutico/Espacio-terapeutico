@@ -3339,6 +3339,21 @@ window.handleLogout = handleLogout;
     } catch (e) {}
 })();
 
+function openLogoutConfirm() {
+    const modal = document.getElementById('logout-confirm-modal');
+    if (modal) {
+        if (typeof openModal === 'function') {
+            openModal('logout-confirm-modal');
+        } else {
+            modal.classList.remove('hide');
+            modal.style.display = 'flex';
+        }
+    } else if (confirm('¿Deseas cerrar tu sesión?')) {
+        handleLogout();
+    }
+}
+window.openLogoutConfirm = openLogoutConfirm;
+
 function closeLogoutModal() {
     const modal = document.getElementById('logout-confirm-modal');
     if (modal) {
