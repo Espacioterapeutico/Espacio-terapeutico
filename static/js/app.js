@@ -20130,8 +20130,14 @@ function renderSuperadminTherapistsTable() {
                             <input type="text" id="inline-whatsapp-${p.id}" class="form-control form-control-sm" value="${p.whatsapp_publico || p.telefono || ''}" placeholder="+58 412..." style="border-radius: 6px;">
                         </div>
                         <div style="grid-column: 1 / -1;">
-                            <label style="font-size: 0.78rem; font-weight: 700; color: #334155; display: block; margin-bottom: 0.25rem;">Especialidad / Biografía</label>
-                            <textarea id="inline-bio-${p.id}" class="form-control form-control-sm" rows="2" placeholder="Especialidad o resumen..." style="border-radius: 6px;">${p.descripcion_biografia || ''}</textarea>
+                            <label style="font-size: 0.78rem; font-weight: 800; color: #702e5e; display: block; margin-bottom: 0.25rem;">🎓 Profesión asignada al perfil</label>
+                            <select id="inline-profesion-${p.id}" class="form-control form-control-sm" style="border-radius: 6px; border: 1.5px solid #d8b4d0; font-weight: 700; background: #ffffff;">
+                                ${['Psicología','Psiquiatría','Psicopedagogía','Terapia Ocupacional','Musicoterapia','Fonoaudiología / Terapia de Lenguaje','Educación Especial','Psicoterapia / Consejería','Fisioterapia','Nutrición Clínica','Otra'].map(pr => `<option value="${pr}" ${(p.especialidad_profesional || 'Psicología') === pr ? 'selected' : ''}>${pr}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div style="grid-column: 1 / -1;">
+                            <label style="font-size: 0.78rem; font-weight: 700; color: #334155; display: block; margin-bottom: 0.25rem;">Biografía / Descripción Pública</label>
+                            <textarea id="inline-bio-${p.id}" class="form-control form-control-sm" rows="2" placeholder="Resumen o descripción pública..." style="border-radius: 6px; width: 100%;">${p.descripcion_biografia || ''}</textarea>
                         </div>
                     </div>
                     
@@ -20340,6 +20346,8 @@ function openSuperadminManageTherapistModal(userId) {
     const emlEl = document.getElementById('sa-edit-email');
     const emlPubEl = document.getElementById('sa-edit-email-pub');
     const wsEl = document.getElementById('sa-edit-whatsapp');
+    const profEl = document.getElementById('sa-edit-profesion');
+    if (profEl) profEl.value = p.especialidad_profesional || 'Psicología';
     const bioEl = document.getElementById('sa-edit-bio');
 
     if (nomEl) nomEl.value = p.nombres || '';
@@ -20458,6 +20466,7 @@ async function saveSuperadminModalProfile() {
         email_publico: document.getElementById('sa-edit-email-pub')?.value || '',
         cedula: document.getElementById('sa-edit-cedula')?.value || '',
         whatsapp_publico: document.getElementById('sa-edit-whatsapp')?.value || '',
+        especialidad_profesional: document.getElementById('sa-edit-profesion')?.value || 'Psicología',
         descripcion_biografia: document.getElementById('sa-edit-bio')?.value || ''
     };
     try {
@@ -20698,6 +20707,7 @@ async function saveInlineTherapistProfile(userId) {
         email_publico: document.getElementById(`inline-email-pub-${userId}`)?.value || '',
         cedula: document.getElementById(`inline-cedula-${userId}`)?.value || '',
         whatsapp_publico: document.getElementById(`inline-whatsapp-${userId}`)?.value || '',
+        especialidad_profesional: document.getElementById(`inline-profesion-${userId}`)?.value || 'Psicología',
         descripcion_biografia: document.getElementById(`inline-bio-${userId}`)?.value || ''
     };
     

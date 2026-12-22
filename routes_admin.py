@@ -1643,6 +1643,7 @@ def superadmin_update_therapist_profile(user_id):
         cedula = (data.get('cedula') or '').strip()
         whatsapp = (data.get('whatsapp_publico') or '').strip()
         bio = (data.get('descripcion_biografia') or '').strip()
+        especialidad_prof = (data.get('especialidad_profesional') or '').strip()
 
         if username:
             cursor.execute("SELECT id FROM usuarios WHERE LOWER(username) = LOWER(?) AND id != ?", (username, user_id))
@@ -1662,6 +1663,25 @@ def superadmin_update_therapist_profile(user_id):
         if 'whatsapp_publico' in existing_cols: fields_to_update['whatsapp_publico'] = whatsapp
         if 'telefono' in existing_cols and 'whatsapp_publico' not in existing_cols: fields_to_update['telefono'] = whatsapp
         if 'descripcion_biografia' in existing_cols: fields_to_update['descripcion_biografia'] = bio
+        if especialidad_prof and 'especialidad_profesional' in existing_cols:
+            fields_to_update['especialidad_profesional'] = especialidad_prof
+            _pref_map = {
+                'Psicología': ('Psic.', 'Psicólogo Clínico'),
+                'Psiquiatría': ('Dr./Dra.', 'Médico Psiquiatra'),
+                'Psicopedagogía': ('Psicoped.', 'Psicopedagogo/a'),
+                'Terapia Ocupacional': ('T.O.', 'Terapeuta Ocupacional'),
+                'Musicoterapia': ('Lic.', 'Musicoterapeuta'),
+                'Fonoaudiología / Terapia de Lenguaje': ('Fonoaud.', 'Fonoaudiólogo/a'),
+                'Educación Especial': ('Prof.', 'Docente en Educación Especial'),
+                'Psicoterapia / Consejería': ('Terap.', 'Psicoterapeuta'),
+                'Fisioterapia': ('Ft.', 'Fisioterapeuta'),
+                'Nutrición Clínica': ('Nut.', 'Nutricionista Clínico'),
+            }
+            _pr, _nom = _pref_map.get(especialidad_prof, ('Lic.', especialidad_prof))
+            if 'prefijo_profesional' in existing_cols:
+                fields_to_update['prefijo_profesional'] = _pr
+            if 'nomenclatura' in existing_cols:
+                fields_to_update['nomenclatura'] = _nom
         cursor.execute("SELECT slug FROM usuarios WHERE id = ?", (user_id,))
         curr_u_slug = cursor.fetchone()
         if 'slug' in existing_cols and (not curr_u_slug or not curr_u_slug['slug'] or curr_u_slug['slug'] in ('psic.pamoraro', 'pamoraro')):
