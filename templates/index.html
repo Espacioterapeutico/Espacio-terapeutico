@@ -82,6 +82,7 @@
     {% if initial_therapist_data_json %}
     <script id="server-therapist-data" type="application/json">{{ initial_therapist_data_json|safe }}</script>
     {% endif %}
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" defer></script>
 </head>
 <body>
 
@@ -6820,6 +6821,65 @@
                                     <button type="submit" class="btn btn-primary btn-block" style="width: 100%; font-weight: 700;">Actualizar Contraseña</button>
                                 </form>
                                 <div id="change-user-pass-status-msg" class="status-msg hide mt-3"></div>
+                            </div>
+                        </div>
+
+                        <!-- Verificación en 2 Pasos (Google Authenticator) -->
+                        <div class="card" style="margin-top: 1.25rem; border: 1.5px solid var(--border-color);">
+                            <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+                                <h3 style="margin: 0;">🔐 Verificación en 2 Pasos (Google Authenticator)</h3>
+                                <span id="acc-2fa-status-badge" style="font-size: 0.78rem; font-weight: 800; padding: 0.25rem 0.65rem; border-radius: 999px; background: #f1f5f9; color: #64748b;">Cargando...</span>
+                            </div>
+                            <div class="card-body">
+                                <p class="text-secondary" style="font-size: 0.86rem; line-height: 1.45; margin-bottom: 1rem;">
+                                    Protege tu cuenta con un código temporal de 6 dígitos generado por <strong>Google Authenticator</strong>, Authy o Microsoft Authenticator (opcional).
+                                </p>
+
+                                <!-- Estado: Desactivado -->
+                                <div id="acc-2fa-disabled-box" class="hide">
+                                    <button type="button" class="btn btn-primary" onclick="startAccount2FASetup()" style="font-weight: 700; border-radius: 10px; padding: 0.55rem 1.15rem; background: #702e5e; border: none;">
+                                        🛡️ Activar Google Authenticator
+                                    </button>
+                                </div>
+
+                                <!-- Flujo de configuración QR + Verificación -->
+                                <div id="acc-2fa-setup-box" class="hide" style="background: #faf5f9; border: 1.5px solid #e9d5ff; border-radius: 12px; padding: 1.1rem;">
+                                    <div style="font-weight: 800; font-size: 0.9rem; color: #581c87; margin-bottom: 0.6rem;">Paso 1: Escanea el código QR con Google Authenticator</div>
+                                    <div style="display: flex; align-items: center; gap: 1.1rem; flex-wrap: wrap; margin-bottom: 0.95rem;">
+                                        <div id="acc-2fa-qr-container" style="background: #ffffff; padding: 10px; border-radius: 12px; border: 1.5px solid #e2e8f0; min-width: 164px; min-height: 164px; display: flex; align-items: center; justify-content: center;"></div>
+                                        <div style="flex: 1; min-width: 200px;">
+                                            <div style="font-size: 0.78rem; color: #64748b; margin-bottom: 0.3rem;">Si no puedes escanear el QR, ingresa esta clave manualmente en tu app:</div>
+                                            <div style="display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap;">
+                                                <code id="acc-2fa-secret-text" style="font-size: 0.86rem; font-weight: 800; letter-spacing: 0.08em; background: #ffffff; padding: 0.45rem 0.65rem; border-radius: 8px; border: 1px solid #cbd5e1; color: #0f172a; word-break: break-all;"></code>
+                                                <button type="button" class="btn btn-sm btn-secondary" onclick="copyAccount2FASecret()" style="font-weight: 700; border-radius: 8px;">📋 Copiar</button>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div style="font-weight: 800; font-size: 0.9rem; color: #581c87; margin-bottom: 0.4rem;">Paso 2: Ingresa el código de 6 dígitos que muestra tu app</div>
+                                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                                        <input type="text" id="acc-2fa-verify-code" inputmode="numeric" maxlength="6" placeholder="Ej. 123456" style="width: 150px; padding: 0.55rem 0.75rem; border-radius: 8px; border: 1.5px solid #c084fc; font-size: 1.05rem; font-weight: 800; letter-spacing: 0.18em; text-align: center;">
+                                        <button type="button" class="btn btn-primary" onclick="confirmAccount2FAEnable()" style="font-weight: 700; border-radius: 8px; background: #059669; border: none; padding: 0.55rem 1.1rem;">✓ Confirmar y Activar</button>
+                                        <button type="button" class="btn btn-secondary btn-sm" onclick="cancelAccount2FASetup()" style="border-radius: 8px;">Cancelar</button>
+                                    </div>
+                                    <div id="acc-2fa-setup-error" class="hide" style="margin-top: 0.6rem; color: #b91c1c; font-size: 0.82rem; font-weight: 700;"></div>
+                                </div>
+
+                                <!-- Códigos de respaldo recién generados (se muestran una sola vez) -->
+                                <div id="acc-2fa-backup-box" class="hide" style="background: #fffbeb; border: 1.5px solid #fcd34d; border-radius: 12px; padding: 1rem 1.1rem; margin-top: 0.85rem;">
+                                    <div style="font-weight: 800; font-size: 0.9rem; color: #92400e; margin-bottom: 0.35rem;">🗝️ Guarda tus 6 códigos de respaldo (uso único)</div>
+                                    <p style="font-size: 0.8rem; color: #78350f; margin: 0 0 0.65rem 0;">Si algún día pierdes o cambias tu teléfono, podrás usar cualquiera de estos códigos para entrar. Guárdalos en un lugar seguro ahora:</p>
+                                    <div id="acc-2fa-backup-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.45rem; margin-bottom: 0.75rem;"></div>
+                                    <button type="button" class="btn btn-sm btn-secondary" onclick="copyAccount2FABackupCodes()" style="font-weight: 700; border-radius: 8px;">📋 Copiar todos los códigos</button>
+                                </div>
+
+                                <!-- Estado: Activado -->
+                                <div id="acc-2fa-enabled-box" class="hide" style="margin-top: 0.75rem;">
+                                    <div style="font-size: 0.84rem; color: #166534; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 0.75rem 0.9rem; margin-bottom: 0.85rem;">
+                                        ✅ Tu cuenta está protegida con <strong>Google Authenticator</strong>. Códigos de respaldo disponibles: <strong id="acc-2fa-backup-count">0</strong>.
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-danger" onclick="disableAccount2FA()" style="font-weight: 700; border-radius: 8px; padding: 0.45rem 0.9rem;">Desactivar Google Authenticator</button>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -13835,6 +13895,24 @@
             <div id="recurso-historial-list" style="flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 0.75rem; padding-right: 4px;">
                 <p class="text-muted text-center py-3">Cargando versiones...</p>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL: VERIFICACIÓN 2FA EN LOGIN (GOOGLE AUTHENTICATOR) -->
+    <div id="modal-login-2fa" class="modal hide" role="dialog" style="z-index: 4300; background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(5px);">
+        <div class="modal-content" style="max-width: 400px; width: 92%; border-radius: 18px; padding: 1.5rem; background: #ffffff; box-shadow: 0 25px 55px rgba(0,0,0,0.28); border: 1.5px solid #e2e8f0; margin: 5rem auto;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem;">
+                <h3 style="margin: 0; font-size: 1.08rem; font-weight: 800; color: #1e293b;">🔐 Verificación en 2 Pasos</h3>
+                <button type="button" onclick="closeModal('modal-login-2fa')" style="background: #f1f5f9; border: none; border-radius: 8px; width: 30px; height: 30px; font-weight: 800; color: #64748b; cursor: pointer;">✕</button>
+            </div>
+            <p style="margin: 0 0 1rem 0; font-size: 0.83rem; color: #64748b; line-height: 1.45;">
+                Abre <strong>Google Authenticator</strong> e ingresa el código de 6 dígitos (o uno de tus códigos de respaldo).
+            </p>
+            <form onsubmit="submitLogin2FA(event)">
+                <input type="text" id="login-2fa-code-input" autocomplete="one-time-code" placeholder="000000" maxlength="12" style="width: 100%; padding: 0.7rem 0.85rem; border-radius: 10px; border: 1.5px solid #cbd5e1; font-size: 1.25rem; font-weight: 800; text-align: center; letter-spacing: 0.2em; margin-bottom: 0.75rem;">
+                <div id="login-2fa-error" class="hide" style="margin-bottom: 0.75rem; padding: 0.5rem 0.7rem; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.8rem; font-weight: 700;"></div>
+                <button type="submit" id="login-2fa-submit-btn" class="btn btn-primary" style="width: 100%; font-weight: 700; border-radius: 10px; padding: 0.65rem; background: #702e5e; border: none;">Verificar e Ingresar</button>
+            </form>
         </div>
     </div>
 

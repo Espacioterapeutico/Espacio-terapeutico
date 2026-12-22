@@ -2911,6 +2911,16 @@ async function handleAuthSubmit(e) {
                     body: JSON.stringify({ username, password, fcm_token: cachedFcmToken, device_id: currentDeviceId })
                 });
                 try { dataAdmin = await resAdmin.json(); } catch(exJ) {}
+                if (resAdmin.ok && dataAdmin && dataAdmin.requires_2fa) {
+                    window._pending2faLogin = { username, password, fcm_token: cachedFcmToken, device_id: currentDeviceId };
+                    const inp2 = document.getElementById('login-2fa-code-input');
+                    const err2 = document.getElementById('login-2fa-error');
+                    if (inp2) inp2.value = '';
+                    if (err2) { err2.textContent = ''; err2.classList.add('hide'); }
+                    openModal('modal-login-2fa');
+                    setTimeout(() => inp2?.focus(), 100);
+                    return;
+                }
                 if (resAdmin.ok && dataAdmin) {
                     showAppLayout(dataAdmin.username, dataAdmin.role, dataAdmin.activo, dataAdmin.bloqueos, dataAdmin.user_id, dataAdmin.aviso_pago, dataAdmin.primer_inicio, dataAdmin.suscripcion_paga, dataAdmin.fecha_expiracion_prueba, dataAdmin.nombres, dataAdmin.apellidos, dataAdmin.suscripcion_expirada);
                     
@@ -27722,6 +27732,10 @@ function switchSettingsTab(tabName, opts = {}) {
         if (typeof loadAdminTerms === 'function') {
             loadAdminTerms();
         }
+    } else if (tabName === 'password') {
+        if (typeof loadAccount2FAStatus === 'function') {
+            loadAccount2FAStatus();
+        }
     }
 
     if (window.innerWidth <= 768 && !(opts && opts.skipMobileNav)) {
@@ -27729,6 +27743,196 @@ function switchSettingsTab(tabName, opts = {}) {
     }
 }
 window.switchSettingsTab = switchSettingsTab;
+
+// =========================================================================
+// VERIFICACIÓN EN 2 PASOS (2FA / GOOGLE AUTHENTICATOR)
+// =========================================================================
+window._lastGenerated2FABackupCodes = [];
+
+async function loadAccount2FAStatus() {
+    const badge = document.getElementById('acc-2fa-status-badge');
+    const disBox = document.getElementById('acc-2fa-disabled-box');
+    const enBox = document.getElementById('acc-2fa-enabled-box');
+    const setupBox = document.getElementById('acc-2fa-setup-box');
+    const countEl = document.getElementById('acc-2fa-backup-count');
+    if (!badge) return;
+    try {
+        const res = await fetch('/api/account/2fa/status?_t=' + Date.now());
+        if (!res.ok) return;
+        const d = await res.json();
+        if (setupBox) setupBox.classList.add('hide');
+        if (d.enabled) {
+            badge.textContent = '🟢 Activado';
+            badge.style.background = '#dcfce7';
+            badge.style.color = '#166534';
+            if (disBox) disBox.classList.add('hide');
+            if (enBox) enBox.classList.remove('hide');
+            if (countEl) countEl.textContent = d.backup_codes_remaining || 0;
+        } else {
+            badge.textContent = '⚪ Desactivado';
+            badge.style.background = '#f1f5f9';
+            badge.style.color = '#64748b';
+            if (disBox) disBox.classList.remove('hide');
+            if (enBox) enBox.classList.add('hide');
+        }
+    } catch (e) {}
+}
+window.loadAccount2FAStatus = loadAccount2FAStatus;
+
+async function startAccount2FASetup() {
+    const setupBox = document.getElementById('acc-2fa-setup-box');
+    const disBox = document.getElementById('acc-2fa-disabled-box');
+    const qrBox = document.getElementById('acc-2fa-qr-container');
+    const secEl = document.getElementById('acc-2fa-secret-text');
+    const errEl = document.getElementById('acc-2fa-setup-error');
+    const codeInp = document.getElementById('acc-2fa-verify-code');
+    if (errEl) { errEl.textContent = ''; errEl.classList.add('hide'); }
+    if (codeInp) codeInp.value = '';
+
+    try {
+        const res = await fetch('/api/account/2fa/setup', { method: 'POST' });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'No se pudo iniciar la configuración 2FA.');
+        if (secEl) secEl.textContent = d.secret || '';
+        if (qrBox) {
+            qrBox.innerHTML = '';
+            if (typeof QRCode !== 'undefined') {
+                new QRCode(qrBox, { text: d.otpauth_uri, width: 150, height: 150, correctLevel: QRCode.CorrectLevel.M });
+            } else {
+                qrBox.innerHTML = '<span style="font-size:0.75rem;color:#64748b;text-align:center;">Usa la clave manual →</span>';
+            }
+        }
+        if (disBox) disBox.classList.add('hide');
+        if (setupBox) setupBox.classList.remove('hide');
+        setTimeout(() => codeInp?.focus(), 120);
+    } catch (err) {
+        alert(err.message || 'Error iniciando configuración 2FA.');
+    }
+}
+window.startAccount2FASetup = startAccount2FASetup;
+
+function cancelAccount2FASetup() {
+    document.getElementById('acc-2fa-setup-box')?.classList.add('hide');
+    document.getElementById('acc-2fa-disabled-box')?.classList.remove('hide');
+}
+window.cancelAccount2FASetup = cancelAccount2FASetup;
+
+function copyAccount2FASecret() {
+    const txt = document.getElementById('acc-2fa-secret-text')?.textContent || '';
+    if (!txt) return;
+    navigator.clipboard?.writeText(txt);
+    if (typeof showToast === 'function') showToast('📋 Clave copiada al portapapeles', 'success');
+    else alert('Clave copiada: ' + txt);
+}
+window.copyAccount2FASecret = copyAccount2FASecret;
+
+async function confirmAccount2FAEnable() {
+    const code = (document.getElementById('acc-2fa-verify-code')?.value || '').trim();
+    const errEl = document.getElementById('acc-2fa-setup-error');
+    if (errEl) errEl.classList.add('hide');
+    if (code.length < 6) {
+        if (errEl) { errEl.textContent = 'Ingresa los 6 dígitos que muestra Google Authenticator.'; errEl.classList.remove('hide'); }
+        return;
+    }
+    try {
+        const res = await fetch('/api/account/2fa/enable', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code })
+        });
+        const d = await res.json();
+        if (!res.ok) {
+            if (errEl) { errEl.textContent = d.error || 'Código incorrecto.'; errEl.classList.remove('hide'); }
+            return;
+        }
+        window._lastGenerated2FABackupCodes = d.backup_codes || [];
+        const bGrid = document.getElementById('acc-2fa-backup-grid');
+        const bBox = document.getElementById('acc-2fa-backup-box');
+        if (bGrid) {
+            bGrid.innerHTML = window._lastGenerated2FABackupCodes.map(c =>
+                `<code style="background:#ffffff;border:1px solid #f59e0b;border-radius:7px;padding:0.4rem 0.5rem;text-align:center;font-weight:800;font-size:0.86rem;color:#78350f;">${c}</code>`
+            ).join('');
+        }
+        if (bBox) bBox.classList.remove('hide');
+        await loadAccount2FAStatus();
+        if (typeof showToast === 'function') showToast('✅ Google Authenticator activado', 'success');
+    } catch (err) {
+        if (errEl) { errEl.textContent = 'Error de conexión.'; errEl.classList.remove('hide'); }
+    }
+}
+window.confirmAccount2FAEnable = confirmAccount2FAEnable;
+
+function copyAccount2FABackupCodes() {
+    const txt = (window._lastGenerated2FABackupCodes || []).join('\n');
+    if (!txt) return;
+    navigator.clipboard?.writeText(txt);
+    if (typeof showToast === 'function') showToast('📋 Códigos de respaldo copiados', 'success');
+    else alert('Códigos copiados.');
+}
+window.copyAccount2FABackupCodes = copyAccount2FABackupCodes;
+
+async function disableAccount2FA() {
+    const pwd = prompt('Para desactivar Google Authenticator, ingresa tu contraseña actual:');
+    if (!pwd) return;
+    try {
+        const res = await fetch('/api/account/2fa/disable', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ password: pwd })
+        });
+        const d = await res.json();
+        if (!res.ok) {
+            alert(d.error || 'No se pudo desactivar 2FA.');
+            return;
+        }
+        document.getElementById('acc-2fa-backup-box')?.classList.add('hide');
+        await loadAccount2FAStatus();
+        alert('✅ Verificación en 2 pasos desactivada.');
+    } catch (e) {
+        alert('Error de conexión.');
+    }
+}
+window.disableAccount2FA = disableAccount2FA;
+
+async function submitLogin2FA(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const pending = window._pending2faLogin;
+    if (!pending) {
+        closeModal('modal-login-2fa');
+        return;
+    }
+    const code = (document.getElementById('login-2fa-code-input')?.value || '').trim();
+    const errEl = document.getElementById('login-2fa-error');
+    const btn = document.getElementById('login-2fa-submit-btn');
+    if (errEl) errEl.classList.add('hide');
+    if (!code) {
+        if (errEl) { errEl.textContent = 'Ingresa tu código de verificación.'; errEl.classList.remove('hide'); }
+        return;
+    }
+    if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+    try {
+        const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...pending, totp_code: code })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok && d && !d.requires_2fa) {
+            window._pending2faLogin = null;
+            closeModal('modal-login-2fa');
+            showAppLayout(d.username, d.role, d.activo, d.bloqueos, d.user_id, d.aviso_pago, d.primer_inicio, d.suscripcion_paga, d.fecha_expiracion_prueba, d.nombres, d.apellidos, d.suscripcion_expirada);
+            setTimeout(() => { try { initFirebaseMessagingFlow(); } catch(ex) {} }, 1500);
+            setTimeout(() => { try { checkParejasFeatureVisibility(); checkAndLaunchOnboardingWizard(); } catch(ex) {} }, 900);
+            return;
+        }
+        if (errEl) { errEl.textContent = d.error || 'Código incorrecto o expirado.'; errEl.classList.remove('hide'); }
+    } catch (err) {
+        if (errEl) { errEl.textContent = 'Error de conexión.'; errEl.classList.remove('hide'); }
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Verificar e Ingresar'; }
+    }
+}
+window.submitLogin2FA = submitLogin2FA;
 
 const SETTINGS_GROUP_LABELS = {
     perfil: 'Mi perfil',

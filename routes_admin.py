@@ -74,6 +74,193 @@ def check_is_superadmin():
     return session.get('role') in ['superadmin', 'admin']
 
 # =============================================================================
+# AUTENTICACIÓN EN 2 PASOS (2FA / TOTP — GOOGLE AUTHENTICATOR) EN PYTHON PURO
+# =============================================================================
+def ensure_2fa_columns(cursor, db=None):
+    try:
+        cursor.execute("PRAGMA table_info(usuarios)")
+        cols = {c[1] for c in cursor.fetchall()}
+        changed = False
+        if 'totp_secret' not in cols:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN totp_secret TEXT")
+            changed = True
+        if 'totp_enabled' not in cols:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN totp_enabled INTEGER DEFAULT 0")
+            changed = True
+        if 'totp_backup_codes' not in cols:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN totp_backup_codes TEXT")
+            changed = True
+        if changed and db is not None:
+            db.commit()
+    except Exception as _e2:
+        print("[2FA] Error asegurando columnas:", _e2)
+
+def _generate_totp_secret():
+    import secrets, base64
+    return base64.b32encode(secrets.token_bytes(20)).decode('ascii').rstrip('=')
+
+def _totp_code_at(secret_b32, counter):
+    import hmac, hashlib, struct, base64
+    clean = re.sub(r'\s+', '', (secret_b32 or '')).upper()
+    pad_len = (-len(clean)) % 8
+    key = base64.b32decode(clean + ('=' * pad_len), casefold=True)
+    msg = struct.pack('>Q', int(counter))
+    digest = hmac.new(key, msg, hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    code_int = (struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7FFFFFFF) % 1000000
+    return f"{code_int:06d}"
+
+def _verify_totp_code(secret_b32, code_raw, window=1):
+    import time as _t, hmac
+    code = re.sub(r'[^0-9]', '', str(code_raw or ''))
+    if len(code) != 6 or not secret_b32:
+        return False
+    now_counter = int(_t.time() // 30)
+    for delta in range(-window, window + 1):
+        try:
+            expected = _totp_code_at(secret_b32, now_counter + delta)
+            if hmac.compare_digest(expected, code):
+                return True
+        except Exception:
+            pass
+    return False
+
+def _generate_backup_codes(count=6):
+    import secrets
+    alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+    codes = []
+    for _ in range(count):
+        p1 = ''.join(secrets.choice(alphabet) for _ in range(4))
+        p2 = ''.join(secrets.choice(alphabet) for _ in range(4))
+        codes.append(f"{p1}-{p2}")
+    return codes
+
+def _verify_and_consume_backup_code(cursor, db, user_id, raw_code, stored_json):
+    code_clean = re.sub(r'[^A-Z0-9]', '', str(raw_code or '').upper())
+    if len(code_clean) < 6 or not stored_json:
+        return False
+    try:
+        hashes = json.loads(stored_json)
+        if not isinstance(hashes, list):
+            return False
+    except Exception:
+        return False
+    formatted = f"{code_clean[:4]}-{code_clean[4:]}" if len(code_clean) == 8 else code_clean
+    for idx, h in enumerate(hashes):
+        if check_password_hash(h, formatted) or check_password_hash(h, code_clean):
+            new_hashes = hashes[:idx] + hashes[idx + 1:]
+            cursor.execute("UPDATE usuarios SET totp_backup_codes = ? WHERE id = ?", (json.dumps(new_hashes), user_id))
+            db.commit()
+            return True
+    return False
+
+@admin_bp.route('/api/account/2fa/status', methods=['GET'])
+@login_required
+def account_2fa_status():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_2fa_columns(cursor, db)
+    uid = session.get('user_id')
+    cursor.execute("SELECT totp_enabled, totp_backup_codes FROM usuarios WHERE id = ?", (uid,))
+    r = cursor.fetchone()
+    enabled = bool(r and r['totp_enabled'] == 1)
+    rem = 0
+    if r and r['totp_backup_codes']:
+        try:
+            rem = len(json.loads(r['totp_backup_codes']) or [])
+        except Exception:
+            rem = 0
+    return jsonify({'enabled': enabled, 'backup_codes_remaining': rem})
+
+@admin_bp.route('/api/account/2fa/setup', methods=['POST'])
+@login_required
+def account_2fa_setup():
+    import urllib.parse
+    db = get_db()
+    cursor = db.cursor()
+    ensure_2fa_columns(cursor, db)
+    uid = session.get('user_id')
+    cursor.execute("SELECT username, email FROM usuarios WHERE id = ?", (uid,))
+    u = cursor.fetchone()
+    label = (u['email'] if (u and u['email']) else (u['username'] if u else f"usuario_{uid}"))
+    secret = _generate_totp_secret()
+    session['pending_totp_secret'] = secret
+    issuer = "Espacio Terapeutico"
+    otpauth_uri = (
+        f"otpauth://totp/{urllib.parse.quote(issuer)}:{urllib.parse.quote(label)}"
+        f"?secret={secret}&issuer={urllib.parse.quote(issuer)}&algorithm=SHA1&digits=6&period=30"
+    )
+    return jsonify({
+        'secret': secret,
+        'otpauth_uri': otpauth_uri,
+        'account_label': label
+    })
+
+@admin_bp.route('/api/account/2fa/enable', methods=['POST'])
+@login_required
+def account_2fa_enable():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_2fa_columns(cursor, db)
+    uid = session.get('user_id')
+    pending_secret = session.get('pending_totp_secret')
+    if not pending_secret:
+        return jsonify({'error': 'No hay una configuración 2FA pendiente. Inicia el proceso de nuevo.'}), 400
+    data = request.json or {}
+    code = (data.get('code') or '').strip()
+    if not _verify_totp_code(pending_secret, code, window=1):
+        return jsonify({'error': 'Código de 6 dígitos incorrecto. Verifica la hora de tu teléfono e inténtalo de nuevo.'}), 400
+
+    backup_codes = _generate_backup_codes(6)
+    backup_hashes = [generate_password_hash(c) for c in backup_codes]
+    cursor.execute(
+        "UPDATE usuarios SET totp_secret = ?, totp_enabled = 1, totp_backup_codes = ? WHERE id = ?",
+        (pending_secret, json.dumps(backup_hashes), uid)
+    )
+    db.commit()
+    session.pop('pending_totp_secret', None)
+    return jsonify({
+        'success': True,
+        'message': '✅ Google Authenticator activado correctamente.',
+        'backup_codes': backup_codes
+    })
+
+@admin_bp.route('/api/account/2fa/disable', methods=['POST'])
+@login_required
+def account_2fa_disable():
+    db = get_db()
+    cursor = db.cursor()
+    ensure_2fa_columns(cursor, db)
+    uid = session.get('user_id')
+    data = request.json or {}
+    pwd = (data.get('password') or '').strip()
+    cursor.execute("SELECT password_hash FROM usuarios WHERE id = ?", (uid,))
+    u = cursor.fetchone()
+    if not u or not check_password_hash(u['password_hash'], pwd):
+        return jsonify({'error': 'Contraseña actual incorrecta.'}), 403
+    cursor.execute(
+        "UPDATE usuarios SET totp_enabled = 0, totp_secret = NULL, totp_backup_codes = NULL WHERE id = ?",
+        (uid,)
+    )
+    db.commit()
+    return jsonify({'success': True, 'message': 'Verificación en 2 pasos desactivada.'})
+
+@admin_bp.route('/api/superadmin/therapists/<int:user_id>/reset-2fa', methods=['POST'])
+@login_required
+def superadmin_reset_therapist_2fa(user_id):
+    if not check_is_superadmin():
+        return jsonify({'error': 'Acceso denegado.'}), 403
+    db = get_db()
+    cursor = db.cursor()
+    ensure_2fa_columns(cursor, db)
+    cursor.execute(
+        "UPDATE usuarios SET totp_enabled = 0, totp_secret = NULL, totp_backup_codes = NULL WHERE id = ?",
+        (user_id,)
+    )
+    db.commit()
+    return jsonify({'success': '✅ Verificación en 2 pasos restablecida para este profesional.'})
+
+# =============================================================================
 # CANDADO DE CLAVE SECUNDARIA PARA SUPERADMIN (Doble Capa + Anti Fuerza Bruta)
 # =============================================================================
 _sa_pin_attempts = {}  # { user_id: { 'count': int, 'locked_until': float } }
@@ -296,6 +483,25 @@ def login():
                     msg = "Tu cuenta se encuentra inactiva o suspendida. Por favor, comunícate con la administración para más información."
                 return jsonify({'error': msg, 'pending_approval': is_pending, 'inactive': not is_pending}), 403
             
+            # Verificar si el usuario tiene 2FA (Google Authenticator) activo
+            if u_dict.get('totp_enabled') == 1 and u_dict.get('totp_secret'):
+                totp_code = (data.get('totp_code') or '').strip()
+                if not totp_code:
+                    return jsonify({
+                        'requires_2fa': True,
+                        'message': 'Ingresa el código de 6 dígitos de Google Authenticator (o un código de respaldo).'
+                    }), 200
+                valid_2fa = _verify_totp_code(u_dict['totp_secret'], totp_code, window=1)
+                if not valid_2fa:
+                    valid_2fa = _verify_and_consume_backup_code(
+                        cursor, db, user['id'], totp_code, u_dict.get('totp_backup_codes')
+                    )
+                if not valid_2fa:
+                    return jsonify({
+                        'error': 'Código de verificación incorrecto o expirado.',
+                        'requires_2fa': True
+                    }), 401
+
             # Verificar si la suscripción o prueba ha expirado para psicólogos
             # NO bloqueamos el login ni desactivamos la cuenta (activo=0); permitimos acceso en modo solo lectura
             is_sub_expired = False
