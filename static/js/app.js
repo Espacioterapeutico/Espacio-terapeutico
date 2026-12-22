@@ -3298,23 +3298,25 @@ if (document.readyState === 'loading') {
 }
 
 async function handleLogout() {
+    window.__isLoggingOut = true;
+    // 1. Detener todos los intervalos en segundo plano ANTES de cerrar sesión para evitar
+    //    que una petición en vuelo re-escriba la cookie de sesión.
+    if (typeof clearAllNotificationIntervals === 'function') {
+        clearAllNotificationIntervals();
+    }
     try {
-        await fetch('/api/logout', { method: 'POST' });
+        await fetch('/api/logout', { method: 'POST', credentials: 'include', cache: 'no-store' });
     } catch (err) {
         console.warn("Error enviando petición de logout:", err);
     } finally {
         if (typeof SwrCache !== 'undefined') {
             SwrCache.clearAll();
         }
-        sessionStorage.clear();
-        localStorage.clear();
-        if (typeof clearAllNotificationIntervals === 'function') {
-            clearAllNotificationIntervals();
-        }
-        window.location.replace('/login');
-        setTimeout(() => {
-            window.location.href = '/login';
-        }, 150);
+        try { sessionStorage.clear(); } catch (e) {}
+        try { localStorage.clear(); } catch (e) {}
+        // Navegar a /logout (GET) garantiza que la respuesta final expire la cookie de sesión
+        // sin que ningún fetch previo pueda restaurarla.
+        window.location.replace('/logout?_t=' + Date.now());
     }
 }
 window.handleLogout = handleLogout;

@@ -390,11 +390,19 @@ def login():
 @admin_bp.route('/logout', methods=['GET', 'POST'])
 @admin_bp.route('/api/logout', methods=['GET', 'POST'])
 def logout():
+    from flask import make_response, current_app
     session.clear()
     session.modified = True
+    cookie_name = current_app.config.get('SESSION_COOKIE_NAME', 'session')
     if request.method == 'GET':
-        return redirect('/login')
-    return jsonify({'success': 'Sesión cerrada exitosamente.'})
+        resp = make_response(redirect('/login?logged_out=1'))
+    else:
+        resp = make_response(jsonify({'success': 'Sesión cerrada exitosamente.'}))
+    resp.delete_cookie(cookie_name, path='/')
+    resp.set_cookie(cookie_name, '', expires=0, max_age=0, path='/')
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    resp.headers['Pragma'] = 'no-cache'
+    return resp
 
 @admin_bp.route('/api/check-username-role', methods=['GET'])
 def check_username_role():
