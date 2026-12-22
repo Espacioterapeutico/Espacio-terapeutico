@@ -492,36 +492,31 @@ def get_monthly_balance():
             except Exception:
                 pass
 
-    def _mod_match(db_mod, profile_mod):
-        if not db_mod or not profile_mod:
-            return False
-        d = db_mod.strip().lower()
-        p = profile_mod.strip().lower()
-        if d == p:
-            return True
-        ignore_words = {'horario', 'modalidad', 'consulta', 'atencion', 'servicio'}
-        d_words = set(d.split()) - ignore_words
-        p_words = set(p.split()) - ignore_words
-        if not d_words or not p_words:
-            return d == p or d in p or p in d
-        if d_words == p_words:
-            return True
-        if d_words & p_words:
-            return True
-        return False
+    def _norm_mod_words(name):
+        ignore_words = {'horario', 'modalidad', 'consulta', 'atencion', 'atención', 'servicio'}
+        return set(re.sub(r'[^a-záéíóúñ0-9\s]', ' ', (name or '').strip().lower()).split()) - ignore_words
 
-    month_modalities = {}
-    matched_keys = set()
-    for m in active_modalities:
-        m_count = 0
-        for k, v in modality_counts.items():
-            if _mod_match(k, m):
-                m_count += v
-                matched_keys.add(k)
-        month_modalities[m] = m_count
-
+    month_modalities = {m: 0 for m in active_modalities}
     for k, v in modality_counts.items():
-        if k not in matched_keys and v > 0:
+        if not v:
+            continue
+        k_low = (k or '').strip().lower()
+        k_words = _norm_mod_words(k)
+        best_m = None
+        # 1. Coincidencia exacta por nombre (ignorando mayúsculas)
+        for m in active_modalities:
+            if (m or '').strip().lower() == k_low:
+                best_m = m
+                break
+        # 2. Coincidencia exacta por conjunto de palabras clave (evita mezclar "Online" con "UPTAEB Online")
+        if best_m is None and k_words:
+            for m in active_modalities:
+                if _norm_mod_words(m) == k_words:
+                    best_m = m
+                    break
+        if best_m is not None:
+            month_modalities[best_m] = month_modalities.get(best_m, 0) + v
+        else:
             month_modalities[k] = month_modalities.get(k, 0) + v
 
     return jsonify({
