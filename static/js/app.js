@@ -12194,18 +12194,41 @@ async function loadSchedulePeriodsUI() {
 }
 
 function editSchedulePeriodRow(periodId) {
-    const pr = _allSchedulePeriodsCache.find(x => x.id === periodId);
+    const pr = (_allSchedulePeriodsCache || []).find(x => String(x.id) === String(periodId));
     if (!pr) return;
     if (document.getElementById('sp-edit-id')) document.getElementById('sp-edit-id').value = pr.id;
-    if (document.getElementById('sp-nombre')) document.getElementById('sp-nombre').value = pr.nombre || '';
-    if (document.getElementById('sp-modalidad')) document.getElementById('sp-modalidad').value = pr.modalidad || 'Online';
+    const nombreEl = document.getElementById('sp-nombre');
+    if (nombreEl) nombreEl.value = pr.nombre || '';
+    const modEl = document.getElementById('sp-modalidad');
+    if (modEl) {
+        const modVal = pr.modalidad || 'Online';
+        if (!Array.from(modEl.options).some(o => o.value === modVal)) {
+            const opt = document.createElement('option');
+            opt.value = modVal;
+            opt.textContent = modVal;
+            modEl.appendChild(opt);
+        }
+        modEl.value = modVal;
+    }
     if (document.getElementById('sp-fecha-inicio')) document.getElementById('sp-fecha-inicio').value = pr.fecha_inicio || '';
     if (document.getElementById('sp-fecha-fin')) document.getElementById('sp-fecha-fin').value = pr.fecha_fin || '';
     if (document.getElementById('sp-duracion')) document.getElementById('sp-duracion').value = pr.duracion || '';
     renderSchedulePeriodDaysBuilder(pr.dias);
     if (document.getElementById('sp-cancel-edit-btn')) document.getElementById('sp-cancel-edit-btn').classList.remove('hide');
     if (document.getElementById('sp-save-btn')) document.getElementById('sp-save-btn').textContent = '💾 Actualizar Periodo';
+
+    // Desplazar automáticamente al formulario de edición y resaltarlo
+    const formCard = document.getElementById('sp-edit-id')?.closest('.card') || nombreEl;
+    if (formCard) {
+        formCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const prevShadow = formCard.style.boxShadow;
+        formCard.style.boxShadow = '0 0 0 3px rgba(112, 46, 94, 0.35)';
+        setTimeout(() => { formCard.style.boxShadow = prevShadow; }, 1600);
+    }
+    if (nombreEl) setTimeout(() => nombreEl.focus(), 350);
+    if (typeof showToast === 'function') showToast(`✏️ Editando periodo: ${pr.nombre || ''}`, 'info');
 }
+window.editSchedulePeriodRow = editSchedulePeriodRow;
 
 async function saveSchedulePeriodFromUI() {
     const editId = document.getElementById('sp-edit-id')?.value || '';
