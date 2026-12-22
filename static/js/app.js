@@ -3321,6 +3321,24 @@ async function handleLogout() {
 }
 window.handleLogout = handleLogout;
 
+// Detectar si el usuario ya está usando la App instalada (Play Store TWA, PWA o Android WebView)
+(function detectInstalledAppContext() {
+    try {
+        const isStandalone = window.matchMedia && (
+            window.matchMedia('(display-mode: standalone)').matches ||
+            window.matchMedia('(display-mode: fullscreen)').matches
+        );
+        const isIosStandalone = window.navigator && window.navigator.standalone === true;
+        const isAndroidTwa = (document.referrer || '').includes('android-app://');
+        const isWebView = !!(window.Capacitor || window.Android || /; wv\b|wv\)/i.test(navigator.userAgent || ''));
+        if (isStandalone || isIosStandalone || isAndroidTwa || isWebView) {
+            document.documentElement.classList.add('is-installed-app');
+            if (document.body) document.body.classList.add('is-installed-app');
+            else document.addEventListener('DOMContentLoaded', () => document.body?.classList.add('is-installed-app'));
+        }
+    } catch (e) {}
+})();
+
 function closeLogoutModal() {
     const modal = document.getElementById('logout-confirm-modal');
     if (modal) {

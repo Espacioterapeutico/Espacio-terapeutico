@@ -4942,6 +4942,16 @@ body.is-patient .main-content {
     }
 }
 
+/* Ocultar botón de descarga de Play Store cuando ya se navega dentro de la App instalada (TWA / PWA / WebView) */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+    .hide-in-installed-app {
+        display: none !important;
+    }
+}
+body.is-installed-app .hide-in-installed-app {
+    display: none !important;
+}
+
 
 
 
