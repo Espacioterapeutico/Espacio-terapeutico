@@ -48,10 +48,8 @@ def _update_google_calendar_status_bg(event_id, status, motivo=None):
             pac_nombre = f"{cita['nombres'] or ''} {cita['apellidos'] or ''}".strip()
             
             service = get_calendar_service(psych_id, db=db)
-            if not service and cita['creado_por_user_id']:
+            if not service and cita['creado_por_user_id'] and str(cita['creado_por_user_id']) != str(psych_id):
                 service = get_calendar_service(cita['creado_por_user_id'], db=db)
-            if not service:
-                service = get_calendar_service(1, db=db)
 
             if service:
                 if google_event_id:
@@ -1740,10 +1738,8 @@ def add_agenda_event():
         from routes_admin import get_calendar_service
         psych_gc_id = target_psic_id or creado_por_user_id or session.get('user_id') or 1
         service = get_calendar_service(psych_gc_id, db=db)
-        if not service and creado_por_user_id:
+        if not service and creado_por_user_id and str(creado_por_user_id) != str(psych_gc_id):
             service = get_calendar_service(creado_por_user_id, db=db)
-        if not service:
-            service = get_calendar_service(1, db=db)
 
         if service and paciente_id:
             cursor.execute("SELECT nombres, apellidos, email FROM pacientes WHERE id = ?", (paciente_id,))
@@ -3885,9 +3881,9 @@ def accion_cita_publica():
             _update_google_calendar_status_bg(appt_id, 'cancelada', motivo='Reprogramada fuera de tiempo por consultante')
 
             template = cfg_rows.get(f'msg_reprogramacion_tardia_{psych_id}') or cfg_rows.get('msg_reprogramacion_tardia') or (
-                "Hola *{nombre}*, hemos registrado tu solicitud para *reprogramar* tu consulta del *{fecha}* a las *{hora}*. 🔄\n\n"
+                "Hola *{nombre}*, tu consulta del *{fecha}* a las *{hora}* fue liberada para *reprogramar*. 🔄\n\n"
                 "Ten en cuenta que al realizarse fuera del límite permitido, esta sesión se registró para cobro según las normas de atención.\n"
-                "Por favor selecciona tu nueva fecha y horario disponible aquí:\n{link_agendar}\n\n"
+                "Puedes elegir tu nueva fecha y horario disponible aquí:\n{link_agendar}\n\n"
                 "¡Nos vemos pronto!"
             )
 
@@ -3994,6 +3990,10 @@ def accion_cita_publica():
                 try:
                     if accion in ('cancelar', 'reprogramar'):
                         db_bg.execute("UPDATE agenda_finanzas SET cierre_enviado_wa = 1 WHERE id = ?", (appt_id,))
+                        # En reprogramación normal (sin cobro tardío), el paciente es redirigido directamente
+                        # a elegir su nuevo horario y recibirá confirmación al agendar — no enviar mensaje de "solicitud".
+                        if accion == 'reprogramar' and not response_data.get('late_charge'):
+                            should_send_wa = False
                     elif accion == 'confirmar':
                         try:
                             db_bg.execute("ALTER TABLE agenda_finanzas ADD COLUMN respuesta_enviada_wa INTEGER DEFAULT 0")

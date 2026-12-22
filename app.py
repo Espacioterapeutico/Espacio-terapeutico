@@ -2168,10 +2168,24 @@ def ensure_db_initialized():
             print(f"Advertencia al inicializar BD: {_db_err}")
 
 _last_seen_user_ts = {}
+_ultimo_acceso_col_ensured = False
+
+def ensure_ultimo_acceso_column(db):
+    global _ultimo_acceso_col_ensured
+    if _ultimo_acceso_col_ensured:
+        return
+    try:
+        cols = [r[1] for r in db.execute("PRAGMA table_info(usuarios)").fetchall()]
+        if 'ultimo_acceso' not in cols:
+            db.execute("ALTER TABLE usuarios ADD COLUMN ultimo_acceso TEXT")
+            db.commit()
+        _ultimo_acceso_col_ensured = True
+    except Exception as _ec:
+        print("[ULTIMO_ACCESO] Error asegurando columna:", _ec)
 
 @app.before_request
 def track_psychologist_last_connection():
-    """Registra la última conexión de usuarios/psicólogos autenticados (máx. 1 escritura cada 3 min)."""
+    """Registra la última conexión de usuarios/psicólogos autenticados (máx. 1 escritura cada 60s)."""
     try:
         uid = session.get('user_id')
         if not uid:
@@ -2181,9 +2195,8 @@ def track_psychologist_last_connection():
         import time as _t
         now_ts = _t.time()
         prev_ts = _last_seen_user_ts.get(uid, 0)
-        if now_ts - prev_ts < 180:
+        if now_ts - prev_ts < 60:
             return
-        _last_seen_user_ts[uid] = now_ts
         from datetime import datetime as _dt, timedelta as _td
         try:
             import zoneinfo as _zi
@@ -2192,10 +2205,12 @@ def track_psychologist_last_connection():
             now_local = _dt.utcnow() - _td(hours=4)
         now_str = now_local.strftime("%Y-%m-%d %H:%M:%S")
         db = get_db()
+        ensure_ultimo_acceso_column(db)
         db.execute("UPDATE usuarios SET ultimo_acceso = ? WHERE id = ?", (now_str, uid))
         db.commit()
-    except Exception:
-        pass
+        _last_seen_user_ts[uid] = now_ts
+    except Exception as _te:
+        print("[ULTIMO_ACCESO] Error actualizando:", _te)
 
 FIREBASE_DB_URL = "https://espacio-terapeutico-default-rtdb.firebaseio.com"
 

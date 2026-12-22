@@ -189,6 +189,10 @@ def login():
 
             # Registrar última conexión inmediata al iniciar sesión
             try:
+                cursor.execute("PRAGMA table_info(usuarios)")
+                _u_cols = [c[1] for c in cursor.fetchall()]
+                if 'ultimo_acceso' not in _u_cols:
+                    cursor.execute("ALTER TABLE usuarios ADD COLUMN ultimo_acceso TEXT")
                 try:
                     import zoneinfo as _zi
                     _now_local = datetime.datetime.now(_zi.ZoneInfo("America/Caracas"))
@@ -196,8 +200,8 @@ def login():
                     _now_local = datetime.datetime.utcnow() - datetime.timedelta(hours=4)
                 cursor.execute("UPDATE usuarios SET ultimo_acceso = ? WHERE id = ?", (_now_local.strftime('%Y-%m-%d %H:%M:%S'), user['id']))
                 db.commit()
-            except Exception:
-                pass
+            except Exception as _ua_err:
+                print("[LOGIN] Error registrando ultimo_acceso:", _ua_err)
 
             # Auto-vincular token FCM del dispositivo al usuario recién autenticado
             fcm_tok = (data.get('fcm_token') or '').strip()
@@ -718,6 +722,13 @@ def get_superadmin_therapists():
         return jsonify({'error': 'Acceso denegado.'}), 403
     db = get_db()
     cursor = db.cursor()
+    try:
+        cursor.execute("PRAGMA table_info(usuarios)")
+        if 'ultimo_acceso' not in [c[1] for c in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN ultimo_acceso TEXT")
+            db.commit()
+    except Exception:
+        pass
     cursor.execute("""
         SELECT u.*, 
                o.nombre as organizacion_nombre, 
@@ -3009,6 +3020,13 @@ def admin_smtp_test():
 
     db = get_db()
     cursor = db.cursor()
+    try:
+        cursor.execute("PRAGMA table_info(usuarios)")
+        if 'ultimo_acceso' not in [c[1] for c in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN ultimo_acceso TEXT")
+            db.commit()
+    except Exception:
+        pass
     cursor.execute("""
         SELECT clave, valor FROM configuracion 
         WHERE clave IN ('smtp_host', 'smtp_port', 'smtp_user', 'smtp_password', 'smtp_from_email')
@@ -5581,6 +5599,13 @@ def get_admin_tests():
 
     db = get_db()
     cursor = db.cursor()
+    try:
+        cursor.execute("PRAGMA table_info(usuarios)")
+        if 'ultimo_acceso' not in [c[1] for c in cursor.fetchall()]:
+            cursor.execute("ALTER TABLE usuarios ADD COLUMN ultimo_acceso TEXT")
+            db.commit()
+    except Exception:
+        pass
     cursor.execute("""
         SELECT td.code, td.nombre, td.siglas, td.categoria, td.descripcion, td.instrucciones,
                (SELECT COUNT(*) FROM test_asignaciones ta WHERE ta.test_code = td.code) as total_asignaciones
