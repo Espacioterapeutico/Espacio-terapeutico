@@ -2307,9 +2307,14 @@ body {
     overflow-y: visible !important;
     overscroll-behavior-y: auto;
 }
-.app-layout, .main-content, .view-panel {
+.app-layout, .main-content {
     height: auto !important;
     min-height: 100vh;
+}
+.view-panel {
+    height: auto !important;
+    min-height: 0 !important;
+    flex: 1;
 }
 .table-responsive {
     width: 100%;
