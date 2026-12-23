@@ -4790,6 +4790,10 @@ def serve_assetlinks():
     }]
     return jsonify(data)
 
+@app.route('/google47ae4276c68599b9.html')
+def serve_google_site_verification():
+    return Response("google-site-verification: google47ae4276c68599b9.html", mimetype='text/html')
+
 @app.route('/privacidad')
 @app.route('/politica-de-privacidad')
 def serve_privacidad():
