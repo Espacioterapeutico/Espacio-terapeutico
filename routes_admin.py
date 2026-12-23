@@ -1921,6 +1921,37 @@ def google_status():
             'error': str(e)
         }), 200
 
+@admin_bp.route('/api/google/disconnect', methods=['POST'])
+@login_required
+def google_disconnect():
+    try:
+        user_id = session.get('user_id')
+        if not user_id:
+            return jsonify({'error': 'No autenticado.'}), 401
+        token_key = f'google_token_{user_id}'
+        db = get_db()
+        cursor = db.cursor()
+        cursor.execute("SELECT valor FROM configuracion WHERE clave = ?", (token_key,))
+        row = cursor.fetchone()
+        if row and row['valor']:
+            try:
+                creds_data = json.loads(row['valor'])
+                tok = creds_data.get('refresh_token') or creds_data.get('token')
+                if tok:
+                    requests.post(
+                        'https://oauth2.googleapis.com/revoke',
+                        params={'token': tok},
+                        headers={'content-type': 'application/x-www-form-urlencoded'},
+                        timeout=3
+                    )
+            except Exception:
+                pass
+        cursor.execute("DELETE FROM configuracion WHERE clave = ?", (token_key,))
+        db.commit()
+        return jsonify({'success': 'Google Calendar desconectado correctamente.'})
+    except Exception as e:
+        return jsonify({'error': f'No se pudo desconectar Google Calendar: {str(e)}'}), 500
+
 @admin_bp.route('/api/google/upload-credentials', methods=['POST'])
 @login_required
 def upload_google_credentials():

@@ -14892,9 +14892,14 @@ async function checkGoogleStatus() {
             instr.classList.add('hide');
             
             btns.innerHTML = `
-                <button class="btn btn-secondary btn-block" onclick="syncGoogleCalendar()">
-                    Sincronizar Agenda Ahora
-                </button>
+                <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+                    <button class="btn btn-secondary" style="flex:1 1 220px;" onclick="syncGoogleCalendar()">
+                        Sincronizar Agenda Ahora
+                    </button>
+                    <button class="btn" style="flex:0 1 auto; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; font-weight:600;" onclick="disconnectGoogleCalendar()">
+                        Desconectar Google Calendar
+                    </button>
+                </div>
             `;
         } else {
             badge.textContent = "No conectado";
@@ -14954,6 +14959,38 @@ async function handleGoogleJsonUpload(input) {
     }
 }
 window.handleGoogleJsonUpload = handleGoogleJsonUpload;
+
+async function disconnectGoogleCalendar() {
+    if (!confirm('¿Deseas desconectar tu cuenta de Google Calendar? Podrás volver a vincularla cuando quieras.')) {
+        return;
+    }
+    const btn = document.querySelector('[onclick="disconnectGoogleCalendar()"]');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Desconectando...';
+    }
+    try {
+        const res = await fetch('/api/google/disconnect', { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+            alert(data.success || 'Google Calendar desconectado.');
+            await checkGoogleStatus();
+        } else {
+            alert(data.error || 'No se pudo desconectar Google Calendar.');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Desconectar Google Calendar';
+            }
+        }
+    } catch (err) {
+        alert('Error de conexión al desconectar Google Calendar.');
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Desconectar Google Calendar';
+        }
+    }
+}
+window.disconnectGoogleCalendar = disconnectGoogleCalendar;
 
 async function syncGoogleCalendar() {
     const btn = document.querySelector('[onclick="syncGoogleCalendar()"]');
