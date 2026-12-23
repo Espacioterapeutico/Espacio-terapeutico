@@ -644,7 +644,7 @@ def admin_message_templates():
     
     keys = [
         'msg_agendada', 'msg_confirmacion', 'msg_confirmacion_ok', 'msg_cancelacion_ok',
-        'msg_cancelacion_no_conf', 'msg_recordatorio', 'msg_reagendamiento', 'msg_cierre',
+        'msg_cancelacion_sin_aviso', 'msg_cancelacion_no_conf', 'msg_recordatorio', 'msg_reagendamiento', 'msg_cierre',
         'auto_reagendamiento_activo', 'msg_cumpleanos', 'auto_cumpleanos_activo', 'hora_cumpleanos',
         'msg_herramientas', 'msg_pizarra', 'msg_fuera_jornada_aceptada', 'msg_fuera_jornada_declinada',
         'msg_vencimiento_paquete', 'dias_aviso_vencimiento_paquete',
@@ -665,6 +665,8 @@ def admin_message_templates():
             val = row['valor'] if row else ""
             if not val and key == 'msg_agendada':
                 val = "Hola {nombre}, se ha agendado exitosamente tu sesión para el *{fecha}* a las *{hora}* en modalidad *{modalidad}*. ¡Nos vemos pronto!"
+            elif not val and key == 'msg_cancelacion_sin_aviso':
+                val = "Hola *{nombre}*, lamentablemente no pudimos contar con tu asistencia ni recibimos aviso previo para la sesión pautada el *{fecha}* a las *{hora}*. De acuerdo con nuestra política de cancelación, esta sesión queda registrada como inasistencia sin aviso. Si deseas agendar una nueva fecha, puedes hacerlo aquí:\n{link_agendar}"
             elif not val and key == 'msg_cancelacion_no_conf':
                 val = "Saludos *{nombre}*, espero estés bien. No he recibido tu confirmación de la cita para el *{fecha}* a las *{hora}*, por ende procedemos a cancelarla. En caso de que desees volver a agendar:\n{link_agendar}"
             elif not val and key == 'msg_pizarra':

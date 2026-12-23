@@ -5599,13 +5599,31 @@
                                                     <span style="font-size: 1.25rem;">❌</span>
                                                     <div>
                                                         <span style="font-weight: 700; font-size: 0.92rem; color: #dc2626; display: block;">Respuesta: Paciente Cancela</span>
-                                                        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 500;">Se envía al responder NO o ❌</span>
+                                                        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 500;">Se envía al responder NO o ❌ (cancelación con aviso)</span>
                                                     </div>
                                                 </div>
                                                 <span class="rules-accordion-arrow" style="font-size: 0.85rem; color: var(--text-muted); transition: transform 0.25s ease;">▼</span>
                                             </button>
                                             <div class="rules-accordion-body hide" style="padding: 1rem 1.15rem; border-top: 1px solid var(--border-color); background: white;">
                                                 <textarea id="template-cancelacion-ok" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.5rem; font-family: inherit; font-size: 0.85rem; background-color: var(--card-bg); color: var(--text-dark);"></textarea>
+                                            </div>
+                                        </div>
+
+                                        <!-- 3b. Cancelación Sin Aviso (Inasistencia) -->
+                                        <div class="rules-accordion-item mb-2" style="background: white; border: 1.5px solid rgba(185, 28, 28, 0.35); border-radius: 12px; overflow: hidden;">
+                                            <button type="button" class="rules-accordion-header" onclick="toggleRulesAccordion(this)" style="width: 100%; display: flex; align-items: center; justify-content: space-between; padding: 0.85rem 1.15rem; background: rgba(185, 28, 28, 0.06); border: none; cursor: pointer; text-align: left; font-family: inherit;">
+                                                <div style="display: flex; align-items: center; gap: 0.65rem;">
+                                                    <span style="font-size: 1.25rem;">🔴</span>
+                                                    <div>
+                                                        <span style="font-weight: 700; font-size: 0.92rem; color: #991b1b; display: block;">Cancelación Sin Aviso (Inasistencia)</span>
+                                                        <span style="font-size: 0.78rem; color: var(--text-muted); font-weight: 500;">Se envía al marcar una cita como Cancelada sin aviso / Inasistencia</span>
+                                                    </div>
+                                                </div>
+                                                <span class="rules-accordion-arrow" style="font-size: 0.85rem; color: var(--text-muted); transition: transform 0.25s ease;">▼</span>
+                                            </button>
+                                            <div class="rules-accordion-body hide" style="padding: 1rem 1.15rem; border-top: 1px solid var(--border-color); background: white;">
+                                                <p style="font-size: 0.78rem; color: var(--text-muted); margin-bottom: 0.5rem;">Variables: <code>{nombre}</code>, <code>{fecha}</code>, <code>{hora}</code>, <code>{link_agendar}</code>, <code>{psicologo}</code>.</p>
+                                                <textarea id="template-cancelacion-sin-aviso" rows="4" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.5rem; font-family: inherit; font-size: 0.85rem; background-color: var(--card-bg); color: var(--text-dark);" placeholder="Hola *{nombre}*, lamentablemente no pudimos contar con tu asistencia ni recibimos aviso previo para la sesión pautada el *{fecha}* a las *{hora}*. De acuerdo con nuestra política de cancelación, esta sesión queda registrada como inasistencia sin aviso. Si deseas agendar una nueva fecha, puedes hacerlo aquí:&#10;{link_agendar}"></textarea>
                                             </div>
                                         </div>
 
@@ -5753,9 +5771,9 @@
                                                         <span style="font-size: 0.8rem; color: #047857;">Mensaje enviado al consultante cuando apruebas su solicitud especial</span>
                                                     </div>
                                                 </div>
-                                                <span class="accordion-chevron" style="font-size: 0.85rem; color: #047857;">▼</span>
+                                                <span class="rules-accordion-arrow" style="font-size: 0.85rem; color: #047857; transition: transform 0.25s ease;">▼</span>
                                             </button>
-                                            <div class="rules-accordion-content" style="display: none; padding: 1.15rem; border-top: 1px solid rgba(16, 185, 129, 0.15);">
+                                            <div class="rules-accordion-body hide" style="padding: 1.15rem; border-top: 1px solid rgba(16, 185, 129, 0.15); background: white;">
                                                 <p class="text-secondary text-xs mb-2">Variables disponibles: <code>{nombre}</code>, <code>{fecha}</code>, <code>{hora}</code>, <code>{modalidad}</code>, <code>{monto}</code>, <code>{moneda}</code>, <code>{psicologo}</code>.</p>
                                                 <textarea id="template-fuera-jornada-aceptada" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.5rem; font-family: inherit; font-size: 0.85rem; background-color: var(--card-bg); color: var(--text-dark);" placeholder="Hola {nombre}, he revisado y aceptado tu solicitud de consulta fuera de la jornada para el *{fecha}* a las *{hora}* ({modalidad}). Monto: *{monto} {moneda}*. ¡Nos vemos!"></textarea>
                                             </div>
@@ -5771,9 +5789,9 @@
                                                         <span style="font-size: 0.8rem; color: #b91c1c;">Mensaje enviado al consultante si no puedes atender la solicitud en ese horario</span>
                                                     </div>
                                                 </div>
-                                                <span class="accordion-chevron" style="font-size: 0.85rem; color: #b91c1c;">▼</span>
+                                                <span class="rules-accordion-arrow" style="font-size: 0.85rem; color: #b91c1c; transition: transform 0.25s ease;">▼</span>
                                             </button>
-                                            <div class="rules-accordion-content" style="display: none; padding: 1.15rem; border-top: 1px solid rgba(239, 68, 68, 0.15);">
+                                            <div class="rules-accordion-body hide" style="padding: 1.15rem; border-top: 1px solid rgba(239, 68, 68, 0.15); background: white;">
                                                 <p class="text-secondary text-xs mb-2">Variables disponibles: <code>{nombre}</code>, <code>{fecha}</code>, <code>{hora}</code>, <code>{motivo}</code>, <code>{psicologo}</code>, <code>{link_agendar}</code>.</p>
                                                 <textarea id="template-fuera-jornada-declinada" rows="3" style="width: 100%; border: 1.5px solid var(--border-color); border-radius: var(--radius-sm); padding: 0.5rem; font-family: inherit; font-size: 0.85rem; background-color: var(--card-bg); color: var(--text-dark);" placeholder="Hola {nombre}, lamentablemente no me es posible atender tu solicitud de cita fuera de jornada para el *{fecha}* a las *{hora}*. Te invito a agendar en mis horarios regulares disponibles en:&#10;{link_agendar}"></textarea>
                                             </div>

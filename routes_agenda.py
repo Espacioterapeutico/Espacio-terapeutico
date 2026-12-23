@@ -2163,12 +2163,13 @@ def update_agenda_event_status(event_id):
             psych_id = cita['psicologo_id'] or session.get('user_id') or 1
             
             # Fetch templates (globales y específicas del psicólogo)
-            cursor.execute("SELECT clave, valor FROM configuracion WHERE clave IN ('msg_confirmacion_ok', 'msg_cancelacion_ok', 'msg_cancelacion_no_conf', 'msg_cancelacion_terapeuta')")
+            cursor.execute("SELECT clave, valor FROM configuracion WHERE clave IN ('msg_confirmacion_ok', 'msg_cancelacion_ok', 'msg_cancelacion_sin_aviso', 'msg_cancelacion_no_conf', 'msg_cancelacion_terapeuta')")
             templates = {r['clave']: r['valor'] for r in cursor.fetchall()}
             
-            cursor.execute("SELECT clave, valor FROM configuracion WHERE clave IN (?, ?, ?, ?)", (
+            cursor.execute("SELECT clave, valor FROM configuracion WHERE clave IN (?, ?, ?, ?, ?)", (
                 f"msg_confirmacion_ok_{psych_id}",
                 f"msg_cancelacion_ok_{psych_id}",
+                f"msg_cancelacion_sin_aviso_{psych_id}",
                 f"msg_cancelacion_no_conf_{psych_id}",
                 f"msg_cancelacion_terapeuta_{psych_id}"
             ))
@@ -2209,6 +2210,8 @@ def update_agenda_event_status(event_id):
                 template = templates.get('msg_confirmacion_ok') or "¡Excelente! ✅ Tu cita ha sido confirmada exitosamente. Nos vemos pronto en Espacio Terapéutico."
             elif is_no_conf:
                 template = templates.get('msg_cancelacion_no_conf') or "Saludos *{nombre}*, espero estés bien. No he recibido tu confirmación de la cita para el *{fecha}* a las *{hora}*, por ende procedemos a cancelarla. En caso de que desees volver a agendar:\n{link_agendar}"
+            elif target_cancellation == 'Cancelada sin aviso':
+                template = templates.get('msg_cancelacion_sin_aviso') or "Hola *{nombre}*, lamentablemente no pudimos contar con tu asistencia ni recibimos aviso previo para la sesión pautada el *{fecha}* a las *{hora}*. De acuerdo con nuestra política de cancelación, esta sesión queda registrada como inasistencia sin aviso. Si deseas agendar una nueva fecha, puedes hacerlo aquí:\n{link_agendar}"
             elif target_cancellation in ['Cancelada por el terapeuta', 'Cancelada por el psicólogo']:
                 template = templates.get('msg_cancelacion_terapeuta') or "Hola *{nombre}*, te notifico que por causas de fuerza mayor debo cancelar nuestra sesión pautada para el *{fecha}* a las *{hora}*. Te ofrezco disculpas por el inconveniente. Puedes reagendar tu cita en:\n{link_agendar}"
             else:

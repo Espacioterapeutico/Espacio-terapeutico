@@ -17035,6 +17035,7 @@ async function loadMessageTemplates() {
         const c = document.getElementById('template-confirmacion');
         const cok = document.getElementById('template-confirmacion-ok');
         const caok = document.getElementById('template-cancelacion-ok');
+        const caSinAviso = document.getElementById('template-cancelacion-sin-aviso');
         const caNoConf = document.getElementById('template-cancelacion-no-conf');
         const r = document.getElementById('template-recordatorio');
         const rg = document.getElementById('template-reagendamiento');
@@ -17054,6 +17055,7 @@ async function loadMessageTemplates() {
         if (c) c.value = data.msg_confirmacion || "";
         if (cok) cok.value = data.msg_confirmacion_ok || "¡Gracias por confirmar tu sesión, *{nombre}*! 🌿\n\n📅 *Fecha:* {fecha}\n⏰ *Hora:* {hora}\n\nRecuerda habilitar tu espacio privado, realizar el pago y llegar a tiempo.";
         if (caok) caok.value = data.msg_cancelacion_ok || "Entendido, *{nombre}*. Hemos registrado la cancelación de tu sesión del *{fecha}* a las *{hora}*.\n\nSi deseas reprogramar en otro momento, no dudes en escribirnos o agendar desde tu portal.";
+        if (caSinAviso) caSinAviso.value = data.msg_cancelacion_sin_aviso || "Hola *{nombre}*, lamentablemente no pudimos contar con tu asistencia ni recibimos aviso previo para la sesión pautada el *{fecha}* a las *{hora}*. De acuerdo con nuestra política de cancelación, esta sesión queda registrada como inasistencia sin aviso. Si deseas agendar una nueva fecha, puedes hacerlo aquí:\n{link_agendar}";
         if (caNoConf) caNoConf.value = data.msg_cancelacion_no_conf || "Saludos *{nombre}*, espero estés bien. No he recibido tu confirmación de la cita para el *{fecha}* a las *{hora}*, por ende procedemos a cancelarla. En caso de que desees volver a agendar:\n{link_agendar}";
         if (r) r.value = data.msg_recordatorio || "";
         if (rg) rg.value = data.msg_reagendamiento || "Hola {nombre}, notamos que no pudimos realizar tu sesión agendada para el *{fecha}*. Te invitamos a agendar un nuevo espacio ingresando a nuestra plataforma o respondiendo a este mensaje. ¡Estamos para acompañarte!";
@@ -17126,6 +17128,7 @@ async function handleSaveMessageTemplates(e) {
     const msgConfirmacion = document.getElementById('template-confirmacion').value;
     const msgConfirmacionOk = document.getElementById('template-confirmacion-ok')?.value || '';
     const msgCancelacionOk = document.getElementById('template-cancelacion-ok')?.value || '';
+    const msgCancelacionSinAviso = document.getElementById('template-cancelacion-sin-aviso')?.value || '';
     const msgCancelacionNoConf = document.getElementById('template-cancelacion-no-conf')?.value || '';
     const msgRecordatorio = document.getElementById('template-recordatorio').value;
     const msgReagendamiento = document.getElementById('template-reagendamiento')?.value || '';
@@ -17150,6 +17153,7 @@ async function handleSaveMessageTemplates(e) {
                 msg_confirmacion: msgConfirmacion,
                 msg_confirmacion_ok: msgConfirmacionOk,
                 msg_cancelacion_ok: msgCancelacionOk,
+                msg_cancelacion_sin_aviso: msgCancelacionSinAviso,
                 msg_cancelacion_no_conf: msgCancelacionNoConf,
                 msg_recordatorio: msgRecordatorio,
                 msg_reagendamiento: msgReagendamiento,
