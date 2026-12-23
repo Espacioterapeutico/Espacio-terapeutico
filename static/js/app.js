@@ -28029,7 +28029,69 @@ async function _registerDeviceBiometric() {
     return false;
 }
 
-async function loadAccountAppLockStatus() {
+function _saveAppLockCache(cfg) {
+    try {
+        localStorage.setItem('et_app_lock_cache', JSON.stringify({
+            enabled: !!cfg.enabled,
+            minutes: (cfg.minutes !== undefined && cfg.minutes !== null) ? parseInt(cfg.minutes, 10) : 15,
+            biometric: !!cfg.biometric,
+            has_pin: !!cfg.has_pin
+        }));
+    } catch (e) {}
+}
+
+function _readAppLockCache() {
+    try {
+        const raw = localStorage.getItem('et_app_lock_cache');
+        return raw ? JSON.parse(raw) : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+async function _verifyIdentityBeforePinChange() {
+    // 1. Intentar huella/FaceID primero si está registrada en este dispositivo
+    const credIdB64 = localStorage.getItem(_getBioStorageKey());
+    if (window._appLockConfig.biometric && credIdB64) {
+        try {
+            const challenge = new Uint8Array(32);
+            crypto.getRandomValues(challenge);
+            const assertion = await navigator.credentials.get({
+                publicKey: {
+                    challenge,
+                    allowCredentials: [{ id: _b64UrlToBuf(credIdB64), type: 'public-key' }],
+                    userVerification: 'required',
+                    timeout: 60000
+                }
+            });
+            if (assertion) {
+                return { biometric_verified: true };
+            }
+        } catch (bioErr) {
+            // Si el usuario cancela o falla huella, ofrecer preguntas de seguridad
+        }
+    }
+
+    // 2. Verificar mediante Preguntas de Seguridad (o contraseña si aún no las configuró)
+    try {
+        const qRes = await fetch('/api/account/app-lock/security-questions?_t=' + Date.now());
+        const qData = qRes.ok ? await qRes.json() : {};
+        if (qData.has_questions) {
+            const r1 = prompt(`🔐 Verificación de identidad (Pregunta 1/2):\n\n${qData.pregunta_1}`);
+            if (r1 === null) return null;
+            const r2 = prompt(`🔐 Verificación de identidad (Pregunta 2/2):\n\n${qData.pregunta_2}`);
+            if (r2 === null) return null;
+            return { respuesta_1: r1.trim(), respuesta_2: r2.trim() };
+        }
+    } catch (e) {}
+
+    // 3. Respaldo si no tiene preguntas de seguridad configuradas: pedir contraseña de cuenta
+    const pwd = prompt('🔐 Para modificar o desactivar tu PIN, ingresa la contraseña de tu cuenta:');
+    if (!pwd) return null;
+    return { account_password: pwd };
+}
+
+async function loadAccountAppLockStatus(isInitialBoot = false) {
     try {
         const res = await fetch('/api/account/app-lock/status?_t=' + Date.now());
         if (!res.ok) return;
@@ -28040,6 +28102,7 @@ async function loadAccountAppLockStatus() {
             biometric: !!d.biometric,
             has_pin: !!d.has_pin
         };
+        _saveAppLockCache(window._appLockConfig);
 
         const badge = document.getElementById('acc-lock-status-badge');
         const minSel = document.getElementById('acc-lock-minutes');
@@ -28068,6 +28131,11 @@ async function loadAccountAppLockStatus() {
         if (bioChk) bioChk.checked = window._appLockConfig.biometric && !!localStorage.getItem(_getBioStorageKey());
 
         initAppLockListeners();
+
+        // Si está configurado "Al volver a abrir (0)" y esta pestaña/app recién se abrió sin desbloquear: bloquear YA
+        if (isInitialBoot && window._appLockConfig.enabled && window._appLockConfig.minutes === 0 && !sessionStorage.getItem('et_app_lock_unlocked_tab')) {
+            showAppLockOverlay();
+        }
     } catch (e) {}
 }
 window.loadAccountAppLockStatus = loadAccountAppLockStatus;
@@ -28084,6 +28152,20 @@ async function saveAccountAppLock(enableFlag) {
         msgEl.classList.remove('hide');
     };
     if (msgEl) msgEl.classList.add('hide');
+
+    // Si ya tiene un PIN configurado y está cambiando el PIN o desactivando el bloqueo, exigir huella o preguntas de seguridad
+    let authExtra = {};
+    const alreadyHasPin = !!window._appLockConfig.has_pin;
+    const isChangingPin = alreadyHasPin && pin.length > 0;
+    const isDisabling = !!window._appLockConfig.enabled && !enableFlag;
+    if (isChangingPin || isDisabling) {
+        const verifiedObj = await _verifyIdentityBeforePinChange();
+        if (!verifiedObj) {
+            showMsg('Verificación cancelada. No se realizaron cambios.', true);
+            return;
+        }
+        authExtra = verifiedObj;
+    }
 
     let bioRegistered = false;
     if (wantBio) {
@@ -28105,7 +28187,7 @@ async function saveAccountAppLock(enableFlag) {
         const res = await fetch('/api/account/app-lock/save', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ enabled: !!enableFlag, minutes, pin, biometric: bioRegistered })
+            body: JSON.stringify({ enabled: !!enableFlag, minutes, pin, biometric: bioRegistered, ...authExtra })
         });
         const d = await res.json().catch(() => ({}));
         if (!res.ok) {
@@ -28114,8 +28196,9 @@ async function saveAccountAppLock(enableFlag) {
         }
         const pinEl = document.getElementById('acc-lock-pin');
         if (pinEl) pinEl.value = '';
+        sessionStorage.setItem('et_app_lock_unlocked_tab', '1');
         showMsg(d.message || 'Guardado correctamente.', false);
-        await loadAccountAppLockStatus();
+        await loadAccountAppLockStatus(false);
     } catch (err) {
         showMsg('Error de conexión.', true);
     }
@@ -28162,6 +28245,7 @@ function hideAppLockOverlay() {
     window._appLockIsLocked = false;
     window._appLockLastActivity = Date.now();
     window._appLockHiddenAt = null;
+    try { sessionStorage.setItem('et_app_lock_unlocked_tab', '1'); } catch (e) {}
 }
 
 async function unlockAppWithBiometric(silentOnCancel = false) {
@@ -28235,12 +28319,19 @@ function initAppLockListeners() {
         if (!appVisible) return;
         if (document.visibilityState === 'hidden') {
             window._appLockHiddenAt = Date.now();
+            if (window._appLockConfig.minutes === 0) {
+                try { sessionStorage.removeItem('et_app_lock_unlocked_tab'); } catch (e) {}
+                // Cubrir la pantalla de inmediato al pasar a segundo plano (0 ms al volver)
+                const ov = document.getElementById('app-lock-overlay');
+                if (ov && !window._appLockIsLocked) {
+                    ov.classList.remove('hide');
+                    ov.style.display = 'flex';
+                }
+            }
         } else if (document.visibilityState === 'visible') {
             const mins = window._appLockConfig.minutes;
             if (mins === 0) {
-                if (window._appLockHiddenAt && (Date.now() - window._appLockHiddenAt) > 2000) {
-                    showAppLockOverlay();
-                }
+                showAppLockOverlay();
             } else if (window._appLockHiddenAt && (Date.now() - window._appLockHiddenAt) >= mins * 60000) {
                 showAppLockOverlay();
             }
@@ -28257,14 +28348,24 @@ function initAppLockListeners() {
     }, 15000);
 }
 
-// Cargar estado de bloqueo rápido automáticamente cuando el usuario profesional entra a la app
+// Bloqueo inmediato (0ms) al abrir la app si el caché local indica bloqueo "Al volver a abrir"
 document.addEventListener('DOMContentLoaded', () => {
+    try {
+        const cached = _readAppLockCache();
+        if (cached && cached.enabled && cached.minutes === 0 && !sessionStorage.getItem('et_app_lock_unlocked_tab')) {
+            window._appLockConfig = cached;
+            const pathLow = (window.location.pathname || '').toLowerCase();
+            if (!pathLow.startsWith('/login') && !pathLow.startsWith('/agendar') && !pathLow.startsWith('/perfil') && !pathLow.startsWith('/cita/')) {
+                showAppLockOverlay();
+            }
+        }
+    } catch (e) {}
     setTimeout(() => {
         const appVisible = document.getElementById('app-layout') && !document.getElementById('app-layout').classList.contains('hide');
         if (appVisible && typeof loadAccountAppLockStatus === 'function') {
-            loadAccountAppLockStatus();
+            loadAccountAppLockStatus(true);
         }
-    }, 1800);
+    }, 350);
 });
 
 const SETTINGS_GROUP_LABELS = {

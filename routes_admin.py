@@ -303,6 +303,22 @@ def account_app_lock_status():
         'has_pin': bool(r and r['app_lock_pin_hash'])
     })
 
+@admin_bp.route('/api/account/app-lock/security-questions', methods=['GET'])
+@login_required
+def account_app_lock_security_questions():
+    db = get_db()
+    cursor = db.cursor()
+    uid = session.get('user_id')
+    cursor.execute("SELECT pregunta_seguridad_1, pregunta_seguridad_2 FROM usuarios WHERE id = ?", (uid,))
+    r = cursor.fetchone()
+    p1 = (r['pregunta_seguridad_1'] if r else None) or ''
+    p2 = (r['pregunta_seguridad_2'] if r else None) or ''
+    return jsonify({
+        'has_questions': bool(p1.strip() and p2.strip()),
+        'pregunta_1': p1,
+        'pregunta_2': p2
+    })
+
 @admin_bp.route('/api/account/app-lock/save', methods=['POST'])
 @login_required
 def account_app_lock_save():
@@ -321,9 +337,43 @@ def account_app_lock_save():
     biometric = 1 if data.get('biometric') else 0
     pin = re.sub(r'[^0-9]', '', str(data.get('pin') or ''))
 
-    cursor.execute("SELECT app_lock_pin_hash FROM usuarios WHERE id = ?", (uid,))
+    cursor.execute("""
+        SELECT app_lock_pin_hash, app_lock_enabled, password_hash,
+               respuesta_seguridad_1_hash, respuesta_seguridad_2_hash
+        FROM usuarios WHERE id = ?
+    """, (uid,))
     r = cursor.fetchone()
     existing_hash = (r['app_lock_pin_hash'] if r else None) or ''
+    was_enabled = bool(r and r['app_lock_enabled'] == 1 and existing_hash)
+
+    # Si ya tenía un PIN configurado y está intentando cambiar el PIN o desactivar el bloqueo,
+    # exigir verificación previa (huella verificada, PIN actual, preguntas de seguridad o contraseña).
+    is_changing_pin = bool(existing_hash and pin)
+    is_disabling = bool(was_enabled and not enabled)
+    if is_changing_pin or is_disabling:
+        verified = False
+        if data.get('biometric_verified') is True:
+            verified = True
+        elif data.get('current_pin'):
+            c_pin = re.sub(r'[^0-9]', '', str(data.get('current_pin') or ''))
+            if c_pin and check_password_hash(existing_hash, c_pin):
+                verified = True
+        elif data.get('respuesta_1') is not None and data.get('respuesta_2') is not None:
+            r1 = (data.get('respuesta_1') or '').strip().lower()
+            r2 = (data.get('respuesta_2') or '').strip().lower()
+            h1 = (r['respuesta_seguridad_1_hash'] if r else None) or ''
+            h2 = (r['respuesta_seguridad_2_hash'] if r else None) or ''
+            if h1 and h2 and check_password_hash(h1, r1) and check_password_hash(h2, r2):
+                verified = True
+        elif data.get('account_password'):
+            if r and r['password_hash'] and check_password_hash(r['password_hash'], str(data.get('account_password'))):
+                verified = True
+
+        if not verified:
+            return jsonify({
+                'error': 'Para cambiar el PIN o desactivar el bloqueo debes verificar tu identidad (Huella/FaceID, PIN actual o Preguntas de Seguridad).',
+                'requires_pin_verification': True
+            }), 403
 
     if enabled:
         if pin:
@@ -348,6 +398,7 @@ def account_app_lock_save():
         'enabled': bool(enabled),
         'minutes': minutes,
         'biometric': bool(biometric),
+        'has_pin': bool(pin_hash),
         'message': '🛡️ Bloqueo rápido de pantalla guardado correctamente.' if enabled else 'Bloqueo rápido desactivado.'
     })
 
