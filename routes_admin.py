@@ -5171,8 +5171,18 @@ def superadmin_drive_backup_authorize():
         prompt='consent'
     )
     session['drive_backup_state'] = state
-    if getattr(flow, 'code_verifier', None):
-        session['drive_backup_verifier'] = flow.code_verifier
+    verifier = getattr(flow, 'code_verifier', None)
+    if verifier:
+        session['drive_backup_verifier'] = verifier
+        try:
+            db = get_db()
+            db.execute(
+                "INSERT OR REPLACE INTO configuracion (clave, valor) VALUES (?, ?)",
+                (f'drive_backup_verifier_{state}', verifier)
+            )
+            db.commit()
+        except Exception:
+            pass
     return redirect(auth_url)
 
 @admin_bp.route('/api/superadmin/drive-backup/callback', methods=['GET'])
@@ -5183,24 +5193,41 @@ def superadmin_drive_backup_callback():
         redirect_uri = url_for('admin.superadmin_drive_backup_callback', _external=True)
         if not redirect_uri.startswith('https://') and 'localhost' not in redirect_uri and '127.0.0.1' not in redirect_uri:
             redirect_uri = redirect_uri.replace('http://', 'https://')
+        state_val = request.args.get('state') or session.get('drive_backup_state')
+        verifier = session.get('drive_backup_verifier')
+        db = get_db()
+        if not verifier and state_val:
+            try:
+                v_row = db.execute(
+                    "SELECT valor FROM configuracion WHERE clave = ?",
+                    (f'drive_backup_verifier_{state_val}',)
+                ).fetchone()
+                if v_row and v_row['valor']:
+                    verifier = v_row['valor']
+            except Exception:
+                pass
         flow = Flow.from_client_secrets_file(
             CLIENT_SECRETS_FILE,
             scopes=DRIVE_BACKUP_SCOPES,
-            state=session.get('drive_backup_state'),
+            state=state_val,
             redirect_uri=redirect_uri
         )
-        if session.get('drive_backup_verifier'):
-            flow.code_verifier = session.get('drive_backup_verifier')
+        if verifier:
+            flow.code_verifier = verifier
         auth_resp = request.url
         if not auth_resp.startswith('https://') and 'localhost' not in auth_resp and '127.0.0.1' not in auth_resp:
             auth_resp = auth_resp.replace('http://', 'https://')
         flow.fetch_token(authorization_response=auth_resp)
         creds = flow.credentials
-        db = get_db()
         db.execute(
             "INSERT OR REPLACE INTO configuracion (clave, valor) VALUES ('google_drive_backup_token', ?)",
             (creds.to_json(),)
         )
+        if state_val:
+            try:
+                db.execute("DELETE FROM configuracion WHERE clave = ?", (f'drive_backup_verifier_{state_val}',))
+            except Exception:
+                pass
         db.commit()
         return """
         <html>
