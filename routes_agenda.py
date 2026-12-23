@@ -2130,20 +2130,12 @@ def update_agenda_event_status(event_id):
         except Exception:
             pass
 
-    db.commit()
-
     if is_cancelling:
         try:
             cursor.execute("UPDATE solicitudes_fuera_horario SET estado = 'Cancelada' WHERE agenda_id = ?", (event_id,))
         except Exception:
             pass
-
-    # Enviar mensaje de WhatsApp si corresponde
-    try:
-        from routes_notificaciones import make_wa_http_request, format_whatsapp_message
-        from routes_herramientas import clean_phone_number
-
-        if is_cancelling and cita and cita.get('token_confirmacion'):
+        if cita and cita.get('token_confirmacion'):
             try:
                 cursor.execute("""
                     INSERT OR REPLACE INTO citas_canceladas_log (
@@ -2159,18 +2151,26 @@ def update_agenda_event_status(event_id):
             except Exception as _e_canc_log:
                 print("Error registering cancellation in citas_canceladas_log:", _e_canc_log)
 
+    db.commit()
+
+    # Preparar y enviar mensaje de WhatsApp en segundo plano (para respuesta instantánea al cancelar/confirmar)
+    try:
+        from routes_notificaciones import make_wa_http_request, format_whatsapp_message
+        from routes_herramientas import clean_phone_number
+
         if (is_confirming or (is_cancelling and notificar_wa)) and cita and cita['telefono']:
             phone_clean = clean_phone_number(cita['telefono'])
             psych_id = cita['psicologo_id'] or session.get('user_id') or 1
             
             # Fetch templates (globales y específicas del psicólogo)
-            cursor.execute("SELECT clave, valor FROM configuracion WHERE clave IN ('msg_confirmacion_ok', 'msg_cancelacion_ok', 'msg_cancelacion_no_conf')")
+            cursor.execute("SELECT clave, valor FROM configuracion WHERE clave IN ('msg_confirmacion_ok', 'msg_cancelacion_ok', 'msg_cancelacion_no_conf', 'msg_cancelacion_terapeuta')")
             templates = {r['clave']: r['valor'] for r in cursor.fetchall()}
             
-            cursor.execute("SELECT clave, valor FROM configuracion WHERE clave IN (?, ?, ?)", (
+            cursor.execute("SELECT clave, valor FROM configuracion WHERE clave IN (?, ?, ?, ?)", (
                 f"msg_confirmacion_ok_{psych_id}",
                 f"msg_cancelacion_ok_{psych_id}",
-                f"msg_cancelacion_no_conf_{psych_id}"
+                f"msg_cancelacion_no_conf_{psych_id}",
+                f"msg_cancelacion_terapeuta_{psych_id}"
             ))
             for r in cursor.fetchall():
                 base_k = r['clave'].rsplit('_', 1)[0]
@@ -2202,7 +2202,7 @@ def update_agenda_event_status(event_id):
             is_no_conf = bool(
                 'no confirm' in (motivo or '').lower() or
                 'falta de confirmaci' in (motivo or '').lower() or
-                (request.json and request.json.get('motivo_tipo') == 'no_confirmo')
+                (data.get('motivo_tipo') == 'no_confirmo')
             )
             
             if is_confirming:
@@ -2215,34 +2215,49 @@ def update_agenda_event_status(event_id):
                 template = templates.get('msg_cancelacion_ok') or "Entendido. ❌ Tu cita ha sido cancelada. Si deseas reagendar o tienes alguna duda, por favor contáctanos."
             
             msg = format_whatsapp_message(template, patient_dict, cita_dict, psicologo_data)
-            make_wa_http_request('POST', '/send', json_data={'phone': phone_clean, 'text': msg, 'user_id': psych_id}, timeout=10, user_id=psych_id)
+            import threading as _wa_threading
+            def _send_wa_bg(_phone=phone_clean, _msg=msg, _pid=psych_id):
+                try:
+                    make_wa_http_request('POST', '/send', json_data={'phone': _phone, 'text': _msg, 'user_id': _pid}, timeout=10, user_id=_pid)
+                except Exception as _bg_wa_e:
+                    print("Error sending WA in background:", _bg_wa_e)
+            _wa_threading.Thread(target=_send_wa_bg, daemon=True).start()
     except Exception as e:
-        print("Error sending manual confirmation WA:", e)
+        print("Error preparing manual confirmation/cancellation WA:", e)
 
-    # Notificar al consultante en su portal (campanita y push multidispositivo)
-    if cita and cita.get('paciente_id'):
+    # Notificar al consultante en su portal (campanita y push multidispositivo) en segundo plano
+    if cita and cita.get('paciente_id') and (is_confirming or is_cancelling):
         try:
-            from app import notify_patient
+            import threading as _np_threading
+            _np_pid = cita['paciente_id']
+            _np_fecha = cita['fecha']
+            _np_hora = cita['hora']
             if is_confirming:
-                notify_patient(
-                    patient_id=cita['paciente_id'],
-                    titulo="✅ Cita Confirmada",
-                    mensaje=f"Tu sesión del {cita['fecha']} a las {cita['hora']} ha sido confirmada por tu psicólogo.",
-                    link="/#patient-home",
-                    icon="✅",
-                    tipo="cita"
-                )
-            elif is_cancelling:
+                _np_titulo = "✅ Cita Confirmada"
+                _np_mensaje = f"Tu sesión del {_np_fecha} a las {_np_hora} ha sido confirmada por tu psicólogo."
+                _np_icon = "✅"
+            else:
                 canc_desc = "por el terapeuta" if ('terapeuta' in str(target_cancellation).lower() or 'psic' in str(target_cancellation).lower()) else ""
                 mot_desc = f" Motivo: {motivo}" if motivo else ""
-                notify_patient(
-                    patient_id=cita['paciente_id'],
-                    titulo="⚠️ Sesión Cancelada",
-                    mensaje=f"Tu sesión del {cita['fecha']} a las {cita['hora']} ha sido cancelada {canc_desc}.{mot_desc}".strip(),
-                    link="/#patient-home",
-                    icon="⚠️",
-                    tipo="cita"
-                )
+                _np_titulo = "⚠️ Sesión Cancelada"
+                _np_mensaje = f"Tu sesión del {_np_fecha} a las {_np_hora} ha sido cancelada {canc_desc}.{mot_desc}".strip()
+                _np_icon = "⚠️"
+
+            def _notify_patient_bg(_pid=_np_pid, _t=_np_titulo, _m=_np_mensaje, _ic=_np_icon):
+                try:
+                    from app import notify_patient
+                    notify_patient(
+                        patient_id=_pid,
+                        titulo=_t,
+                        mensaje=_m,
+                        link="/#patient-home",
+                        icon=_ic,
+                        tipo="cita"
+                    )
+                except Exception as _nep_bg:
+                    print("Error notificando estado de cita al paciente (bg):", _nep_bg)
+
+            _np_threading.Thread(target=_notify_patient_bg, daemon=True).start()
         except Exception as _nep:
             print("Error notificando estado de cita al paciente:", _nep)
 
