@@ -4989,6 +4989,10 @@ def push_all_data_to_firebase():
 
 @app.route('/api/sync/force-firebase', methods=['POST', 'GET'])
 def force_sync_firebase():
+    if not session.get('user_id'):
+        return jsonify({'error': 'No autenticado.'}), 401
+    if session.get('role') not in ('superadmin', 'admin'):
+        return jsonify({'error': 'Acceso denegado. Se requiere sesión de SuperAdmin.'}), 403
     try:
         # 1. Guardar y subir todos los datos a Firebase
         stats = push_all_data_to_firebase()

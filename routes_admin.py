@@ -598,6 +598,14 @@ def is_user_subscription_expired(cursor, user_id):
 
 @admin_bp.route('/api/register-admin', methods=['POST'])
 def register_admin():
+    db = get_db()
+    cursor = db.cursor()
+    cursor.execute("SELECT COUNT(id) FROM usuarios")
+    user_count = cursor.fetchone()[0] or 0
+    if user_count > 0:
+        if not session.get('user_id') or session.get('role') not in ('superadmin', 'admin'):
+            return jsonify({'error': 'El registro inicial de administrador está deshabilitado.'}), 403
+
     data = request.json or {}
     username = data.get('username')
     password = data.get('password')
@@ -605,17 +613,12 @@ def register_admin():
     if not username or not password:
         return jsonify({'error': 'Usuario y contraseña son requeridos.'}), 400
         
-    db = get_db()
-    cursor = db.cursor()
-    
     cursor.execute("SELECT id FROM usuarios WHERE LOWER(username) = ?", (username.lower(),))
     if cursor.fetchone():
         return jsonify({'error': 'El nombre de usuario ya está registrado.'}), 400
         
     password_hash = generate_password_hash(password)
     
-    cursor.execute("SELECT COUNT(id) FROM usuarios")
-    user_count = cursor.fetchone()[0] or 0
     user_role = 'superadmin' if user_count == 0 else 'psicologo'
     user_activo = 1 if user_role == 'superadmin' else 0
     
@@ -3353,6 +3356,10 @@ def superadmin_broadcast_push():
 
 @admin_bp.route('/api/sync/auto-backup', methods=['POST', 'GET'])
 def auto_backup():
+    if not session.get('user_id'):
+        return jsonify({'error': 'No autenticado.'}), 401
+    if session.get('role') not in ('superadmin', 'admin'):
+        return jsonify({'error': 'Acceso denegado. Se requiere sesión de SuperAdmin.'}), 403
     path = create_automatic_backup()
     return jsonify({'success': True, 'backup': path})
 
@@ -3360,6 +3367,10 @@ def auto_backup():
 
 @admin_bp.route('/api/cron/hourly-tool-reminders', methods=['GET', 'POST'])
 def cron_hourly_tool_reminders():
+    if not session.get('user_id'):
+        return jsonify({'error': 'No autenticado.'}), 401
+    if session.get('role') not in ('superadmin', 'admin'):
+        return jsonify({'error': 'Acceso denegado. Se requiere sesión de SuperAdmin.'}), 403
     try:
         count = send_hourly_patient_tool_reminders()
         return jsonify({'success': True, 'reminders_sent': count})
