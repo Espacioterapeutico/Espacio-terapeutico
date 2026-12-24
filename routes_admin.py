@@ -5023,9 +5023,30 @@ def google_authorize():
             prompt='consent'
         )
         
+        code_verifier = getattr(flow, 'code_verifier', None)
+        user_id = session.get('user_id')
         session['state'] = state
-        if getattr(flow, 'code_verifier', None):
-            session['code_verifier'] = flow.code_verifier
+        if code_verifier:
+            session['code_verifier'] = code_verifier
+
+        # Guardar state + code_verifier + user_id en BD (clave efímera) para que funcione
+        # también en móvil / app Android / Chrome Custom Tabs donde la cookie de sesión no se comparte.
+        try:
+            import time as _t_oauth
+            db = get_db()
+            cursor = db.cursor()
+            oauth_payload = json.dumps({
+                'user_id': user_id,
+                'code_verifier': code_verifier,
+                'ts': _t_oauth.time()
+            })
+            cursor.execute(
+                "INSERT OR REPLACE INTO configuracion (clave, valor) VALUES (?, ?)",
+                (f'google_oauth_state_{state}', oauth_payload)
+            )
+            db.commit()
+        except Exception as _st_err:
+            print("Aviso guardando estado OAuth en BD:", _st_err)
 
         return redirect(authorization_url)
     except Exception as e:
@@ -5044,7 +5065,28 @@ def google_callback():
         if not GOOGLE_CALENDAR_AVAILABLE:
             return "Error: Librerías de Google no instaladas.", 500
 
-        state = session.get('state') or request.args.get('state')
+        url_state = request.args.get('state')
+        state = url_state or session.get('state')
+
+        # Recuperar code_verifier y user_id guardados en BD (respaldo seguro para móvil/TWA)
+        saved_code_verifier = None
+        saved_user_id = None
+        db = get_db()
+        cursor = db.cursor()
+        if url_state:
+            try:
+                cursor.execute("SELECT valor FROM configuracion WHERE clave = ?", (f'google_oauth_state_{url_state}',))
+                st_row = cursor.fetchone()
+                if st_row and st_row['valor']:
+                    st_data = json.loads(st_row['valor'])
+                    saved_code_verifier = st_data.get('code_verifier')
+                    saved_user_id = st_data.get('user_id')
+                    cursor.execute("DELETE FROM configuracion WHERE clave = ?", (f'google_oauth_state_{url_state}',))
+                    db.commit()
+            except Exception as _st_read_err:
+                print("Aviso leyendo estado OAuth de BD:", _st_read_err)
+
+        effective_verifier = saved_code_verifier or session.get('code_verifier') or None
         
         redirect_uri = url_for('admin.google_callback', _external=True)
         if not redirect_uri.startswith('https://') and 'localhost' not in redirect_uri and '127.0.0.1' not in redirect_uri:
@@ -5056,11 +5098,7 @@ def google_callback():
             state=state,
             redirect_uri=redirect_uri
         )
-        
-        if 'code_verifier' in session and session['code_verifier']:
-            flow.code_verifier = session['code_verifier']
-        else:
-            flow.code_verifier = None
+        flow.code_verifier = effective_verifier
 
         req_url = request.url
         if not req_url.startswith('https://') and 'localhost' not in req_url and '127.0.0.1' not in req_url:
@@ -5074,14 +5112,13 @@ def google_callback():
         except Exception as token_err:
             err_str = str(token_err)
             if 'mismatching_state' in err_str or 'State not equal' in err_str or 'Missing code verifier' in err_str or 'invalid_grant' in err_str:
-                url_state = request.args.get('state')
                 flow = Flow.from_client_secrets_file(
                     CLIENT_SECRETS_FILE,
                     scopes=SCOPES,
                     state=url_state,
                     redirect_uri=redirect_uri
                 )
-                flow.code_verifier = None
+                flow.code_verifier = effective_verifier
                 auth_code = request.args.get('code')
                 if auth_code:
                     flow.fetch_token(code=auth_code)
@@ -5092,25 +5129,27 @@ def google_callback():
                 
         creds = flow.credentials
         
-        # Guardar en base de datos local
-        db = get_db()
-        cursor = db.cursor()
-        user_id = session.get('user_id')
-        token_key = f'google_token_{user_id}' if user_id else 'google_token'
+        # Guardar en base de datos local bajo el usuario correcto
+        user_id = session.get('user_id') or saved_user_id
+        if not user_id:
+            raise RuntimeError("No se pudo identificar tu sesión de profesional. Intenta conectar nuevamente desde Ajustes.")
+        token_key = f'google_token_{user_id}'
         cursor.execute("INSERT OR REPLACE INTO configuracion (clave, valor) VALUES (?, ?)", 
                        (token_key, creds.to_json()))
         db.commit()
         
         return """
         <html>
+            <head><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
             <body style="font-family: sans-serif; text-align: center; padding: 2rem;">
                 <h2 style="color: #059669;">✓ Conexión con Google Calendar exitosa</h2>
-                <p>Tu cuenta de Google ha sido vinculada correctamente. Esta ventana se cerrará en breve.</p>
+                <p>Tu cuenta de Google ha sido vinculada correctamente.</p>
+                <a href="/" style="display:inline-block; margin-top:1rem; padding:0.75rem 1.5rem; border-radius:10px; background:#059669; color:white; text-decoration:none; font-weight:600;">Volver a Espacio Terapéutico</a>
                 <script>
                     if (window.opener) {
                         try { window.opener.location.reload(); } catch(e) {}
                     }
-                    setTimeout(() => window.close(), 2000);
+                    setTimeout(() => { try { window.close(); } catch(e) {} }, 2000);
                 </script>
             </body>
         </html>
@@ -5119,10 +5158,11 @@ def google_callback():
         print("Error en google_callback:", traceback.format_exc())
         return f"""
         <html>
+            <head><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
             <body style="font-family: sans-serif; text-align: center; padding: 2rem;">
                 <h3 style="color: #dc2626;">Fallo al completar la autorización con Google Calendar</h3>
                 <p>Detalle del error: {str(e)}</p>
-                <button onclick="window.close()" style="padding: 0.5rem 1rem; border-radius: 6px; background: #374151; color: white; border: none; cursor: pointer;">Cerrar Ventana</button>
+                <a href="/" style="display:inline-block; margin-top:1rem; padding:0.65rem 1.25rem; border-radius:8px; background:#374151; color:white; text-decoration:none;">Volver a la app</a>
             </body>
         </html>
         """, 500
