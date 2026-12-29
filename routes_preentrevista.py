@@ -72,6 +72,8 @@ def ensure_preentrevista_schema(cursor, db=None):
             cursor.execute("ALTER TABLE pacientes ADD COLUMN consentimiento_preentrevista_fecha TEXT")
         if 'consentimiento_preentrevista_json' not in p_cols:
             cursor.execute("ALTER TABLE pacientes ADD COLUMN consentimiento_preentrevista_json TEXT")
+        if 'encuadre_aceptacion_json' not in p_cols:
+            cursor.execute("ALTER TABLE pacientes ADD COLUMN encuadre_aceptacion_json TEXT")
         if 'etiqueta' not in p_cols:
             cursor.execute("ALTER TABLE pacientes ADD COLUMN etiqueta TEXT DEFAULT ''")
     except Exception:
@@ -138,6 +140,8 @@ def get_default_preentrevista_config():
         "consentimiento_activo": True,
         "consentimiento_obligatorio": True,
         "consentimiento_texto": DEFAULT_CONSENTIMIENTO_TEXTO,
+        "encuadre_activo": False,
+        "encuadre_obligatorio": True,
         "campos": [dict(f) for f in DEFAULT_PREENTREVISTA_FIELDS]
     }
 
@@ -162,6 +166,8 @@ def load_psych_preentrevista_config(cursor, psicologo_id):
         "consentimiento_activo": bool(saved.get("consentimiento_activo", True)),
         "consentimiento_obligatorio": bool(saved.get("consentimiento_obligatorio", True)),
         "consentimiento_texto": saved.get("consentimiento_texto") or default_cfg["consentimiento_texto"],
+        "encuadre_activo": bool(saved.get("encuadre_activo", False)),
+        "encuadre_obligatorio": bool(saved.get("encuadre_obligatorio", True)),
         "campos": []
     }
     saved_fields = saved.get("campos") if isinstance(saved.get("campos"), list) else []
@@ -278,11 +284,15 @@ def admin_preentrevista_config():
 
     if request.method == 'GET':
         cfg = load_psych_preentrevista_config(cursor, psic_id)
+        cursor.execute("SELECT terminos_condiciones FROM usuarios WHERE id = ?", (psic_id,))
+        t_row = cursor.fetchone()
+        has_encuadre_texto = bool(t_row and (t_row["terminos_condiciones"] or "").strip())
         return jsonify({
             "config": cfg,
             "psicologo": psych,
             "fixed_url": fixed_url,
-            "whatsapp_message": wa_msg
+            "whatsapp_message": wa_msg,
+            "has_encuadre_texto": has_encuadre_texto
         })
 
     data = request.json or {}
@@ -293,6 +303,8 @@ def admin_preentrevista_config():
         "consentimiento_activo": bool(data.get("consentimiento_activo", True)),
         "consentimiento_obligatorio": bool(data.get("consentimiento_obligatorio", True)),
         "consentimiento_texto": str(data.get("consentimiento_texto") or DEFAULT_CONSENTIMIENTO_TEXTO).strip(),
+        "encuadre_activo": bool(data.get("encuadre_activo", False)),
+        "encuadre_obligatorio": bool(data.get("encuadre_obligatorio", True)),
         "campos": []
     }
     raw_fields = data.get("campos") if isinstance(data.get("campos"), list) else []
@@ -485,6 +497,15 @@ def _get_valid_token_row(cursor, token):
     return d, None
 
 
+def _get_psych_encuadre_text(cursor, psic_id):
+    try:
+        cursor.execute("SELECT terminos_condiciones FROM usuarios WHERE id = ?", (psic_id,))
+        r = cursor.fetchone()
+        return (r["terminos_condiciones"] or "").strip() if r else ""
+    except Exception:
+        return ""
+
+
 @preentrevista_bp.route('/pre-entrevista/<token>', methods=['GET'])
 @preentrevista_bp.route('/pre-entrevista/<psych_slug>/<token>', methods=['GET'])
 def render_public_preentrevista_page(token, psych_slug=None):
@@ -502,6 +523,7 @@ def render_public_preentrevista_page(token, psych_slug=None):
             if not cfg.get("enlace_activo", True):
                 return render_template_string(PUBLIC_ERROR_HTML, error_message="Este enlace de pre-entrevista se encuentra pausado temporalmente por el profesional."), 200
             consent_rendered = (cfg.get("consentimiento_texto") or DEFAULT_CONSENTIMIENTO_TEXTO).replace("{psicologo}", psych["nombre"])
+            encuadre_text = _get_psych_encuadre_text(cursor, psic_id)
             return render_template_string(
                 PUBLIC_PREENTREVISTA_HTML,
                 api_prefix=f"/api/public/pre-entrevista-slug/{psych['slug']}",
@@ -512,6 +534,9 @@ def render_public_preentrevista_page(token, psych_slug=None):
                 consent_active=bool(cfg.get("consentimiento_activo", True)),
                 consent_required=bool(cfg.get("consentimiento_obligatorio", True)),
                 consent_text=consent_rendered,
+                encuadre_active=bool(cfg.get("encuadre_activo", False) and encuadre_text),
+                encuadre_required=bool(cfg.get("encuadre_obligatorio", True)),
+                encuadre_text=encuadre_text,
                 linked_existing=False,
                 is_fixed_link=True
             )
@@ -525,6 +550,7 @@ def render_public_preentrevista_page(token, psych_slug=None):
     psych = get_psych_display_info(cursor, psic_id)
     cfg = load_psych_preentrevista_config(cursor, psic_id)
     consent_rendered = (cfg.get("consentimiento_texto") or DEFAULT_CONSENTIMIENTO_TEXTO).replace("{psicologo}", psych["nombre"])
+    encuadre_text = _get_psych_encuadre_text(cursor, psic_id)
     linked_existing = bool(token_row.get("paciente_id"))
 
     return render_template_string(
@@ -537,6 +563,9 @@ def render_public_preentrevista_page(token, psych_slug=None):
         consent_active=bool(cfg.get("consentimiento_activo", True)),
         consent_required=bool(cfg.get("consentimiento_obligatorio", True)),
         consent_text=consent_rendered,
+        encuadre_active=bool(cfg.get("encuadre_activo", False) and encuadre_text),
+        encuadre_required=bool(cfg.get("encuadre_obligatorio", True)),
+        encuadre_text=encuadre_text,
         linked_existing=linked_existing,
         is_fixed_link=False
     )
@@ -648,24 +677,56 @@ def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
     firma_cedula = str(data.get("firma_cedula") or "").strip()
     firma_fecha = str(data.get("firma_fecha") or "").strip()
 
+    encuadre_text = _get_psych_encuadre_text(cursor, psic_id)
+    encuadre_enabled = bool(cfg.get("encuadre_activo", False) and encuadre_text)
+    encuadre_accepted = bool(data.get("encuadre_accepted", False))
+    enc_firma_nombre = str(data.get("encuadre_firma_nombre") or "").strip()
+    enc_firma_apellido = str(data.get("encuadre_firma_apellido") or "").strip()
+    enc_firma_cedula = str(data.get("encuadre_firma_cedula") or "").strip()
+
     if cfg.get("consentimiento_activo") and cfg.get("consentimiento_obligatorio"):
         if not consent_accepted:
             return jsonify({"error": "Debes aceptar el consentimiento informado para enviar tu pre-entrevista."}), 400
         if not firma_nombre or not firma_cedula or not firma_fecha:
             return jsonify({"error": "Para firmar digitalmente el consentimiento informado debes completar tu Nombre y Apellido, Cédula y Fecha."}), 400
 
+    if encuadre_enabled and cfg.get("encuadre_obligatorio", True):
+        if not encuadre_accepted:
+            return jsonify({"error": "Debes aceptar el Encuadre Terapéutico para enviar tu pre-entrevista."}), 400
+        if not enc_firma_nombre or not enc_firma_apellido or not enc_firma_cedula:
+            return jsonify({"error": "Para aceptar el Encuadre Terapéutico debes escribir tu Nombre, Apellido y Cédula."}), 400
+
+    now_dt = datetime.datetime.now()
+    now_dt_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+    ip_origen = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+
     consent_snapshot_json = None
     if consent_accepted:
         texto_firmado = (cfg.get("consentimiento_texto") or DEFAULT_CONSENTIMIENTO_TEXTO).replace("{psicologo}", psych["nombre"])
-        ip_origen = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
         consent_snapshot_json = json.dumps({
             "texto_firmado": texto_firmado,
             "firma_nombre": firma_nombre or f"{answers.get('nombres', '')} {answers.get('apellidos', '')}".strip(),
             "firma_cedula": firma_cedula or str(answers.get("cedula") or "").strip(),
-            "firma_fecha": firma_fecha or datetime.datetime.now().strftime("%Y-%m-%d"),
+            "firma_fecha": firma_fecha or now_dt.strftime("%Y-%m-%d"),
+            "fecha_hora_aceptacion": now_dt_str,
             "psicologo_nombre": psych["nombre"],
             "psicologo_nomenclatura": psych["nomenclatura"],
-            "timestamp_servidor": datetime.datetime.now().isoformat(),
+            "timestamp_servidor": now_dt.isoformat(),
+            "ip_origen": ip_origen
+        }, ensure_ascii=False)
+
+    encuadre_snapshot_json = None
+    if encuadre_enabled and encuadre_accepted:
+        encuadre_snapshot_json = json.dumps({
+            "texto_firmado": encuadre_text,
+            "firma_nombre": enc_firma_nombre or str(answers.get("nombres") or "").strip(),
+            "firma_apellido": enc_firma_apellido or str(answers.get("apellidos") or "").strip(),
+            "firma_nombre_completo": f"{enc_firma_nombre} {enc_firma_apellido}".strip() or f"{answers.get('nombres', '')} {answers.get('apellidos', '')}".strip(),
+            "firma_cedula": enc_firma_cedula or str(answers.get("cedula") or "").strip(),
+            "fecha_hora_aceptacion": now_dt_str,
+            "psicologo_nombre": psych["nombre"],
+            "psicologo_nomenclatura": psych["nomenclatura"],
+            "timestamp_servidor": now_dt.isoformat(),
             "ip_origen": ip_origen
         }, ensure_ascii=False)
 
@@ -773,12 +834,16 @@ def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
 
             if consent_accepted:
                 set_clauses.append("consentimiento_preentrevista_fecha = ?")
-                params.append(now_iso)
+                params.append(now_dt_str)
                 set_clauses.append("consentimiento_preentrevista_json = ?")
                 params.append(consent_snapshot_json)
+
+            if encuadre_enabled and encuadre_accepted:
                 set_clauses.append("terminos_aceptados = 1")
-                set_clauses.append("fecha_aceptacion_terminos = COALESCE(fecha_aceptacion_terminos, ?)")
-                params.append(now_iso)
+                set_clauses.append("fecha_aceptacion_terminos = ?")
+                params.append(now_dt_str)
+                set_clauses.append("encuadre_aceptacion_json = ?")
+                params.append(encuadre_snapshot_json)
 
             if set_clauses:
                 params.append(patient_id)
@@ -821,9 +886,9 @@ def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
                     asistencia_previa_psicologo, motivo_consulta, expectativas, farmacologia,
                     contacto_emergencia_nombre, contacto_emergencia_parentesco,
                     etiqueta, pre_entrevista_extra,
-                    terminos_aceptados, fecha_aceptacion_terminos, consentimiento_preentrevista_fecha, consentimiento_preentrevista_json,
+                    terminos_aceptados, fecha_aceptacion_terminos, consentimiento_preentrevista_fecha, consentimiento_preentrevista_json, encuadre_aceptacion_json,
                     username, password_hash, psicologo_id, estado
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Activo')
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Activo')
             """, (
                 nombres, apellidos, cedula_final,
                 std_updates.get("pronombre"), std_updates.get("genero"), edad_val,
@@ -837,10 +902,11 @@ def _process_preentrevista_submission(db, cursor, psic_id, cfg, token_row=None):
                 std_updates.get("contacto_emergencia_nombre"), std_updates.get("contacto_emergencia_parentesco"),
                 etiqueta_sug,
                 json.dumps(custom_answers, ensure_ascii=False) if custom_answers else None,
-                1 if consent_accepted else 0,
-                now_iso if consent_accepted else None,
-                now_iso if consent_accepted else None,
+                1 if (encuadre_enabled and encuadre_accepted) else 0,
+                now_dt_str if (encuadre_enabled and encuadre_accepted) else None,
+                now_dt_str if consent_accepted else None,
                 consent_snapshot_json,
+                encuadre_snapshot_json,
                 username, password_hash, psic_id
             ))
             patient_id = cursor.lastrowid
@@ -1000,6 +1066,40 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                         <label class="consent-check">
                             <input type="checkbox" id="consent-checkbox" {% if consent_required %}required{% endif %}>
                             <span>He leído, comprendo y firmo digitalmente el consentimiento informado y el tratamiento confidencial de mis datos.</span>
+                        </label>
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if encuadre_active and encuadre_text %}
+                <div class="card">
+                    <h3 class="section-title" style="color: #0369a1;">📋 Encuadre Terapéutico</h3>
+                    <div class="consent-box" style="background: #f0f9ff; border-color: #bae6fd;">
+                        <div class="consent-text" style="max-height: 290px; overflow-y: auto; padding-right: 0.45rem;">{{ encuadre_text }}</div>
+                        <div style="border-top: 1px dashed #7dd3fc; padding-top: 0.9rem; margin-bottom: 0.85rem;">
+                            <div style="font-size: 0.8rem; font-weight: 800; color: #0369a1; margin-bottom: 0.55rem;">✍️ Aceptación y Firma Digital del Encuadre Terapéutico</div>
+                            <div class="grid-2">
+                                <div class="field-group" style="margin-bottom: 0;">
+                                    <label class="field-label" for="encuadre-firma-nombre">Nombre {% if encuadre_required %}<span class="req">*</span>{% endif %}</label>
+                                    <input type="text" id="encuadre-firma-nombre" placeholder="Ej. María Alejandra" {% if encuadre_required %}required{% endif %}>
+                                </div>
+                                <div class="field-group" style="margin-bottom: 0;">
+                                    <label class="field-label" for="encuadre-firma-apellido">Apellido {% if encuadre_required %}<span class="req">*</span>{% endif %}</label>
+                                    <input type="text" id="encuadre-firma-apellido" placeholder="Ej. Pérez Gómez" {% if encuadre_required %}required{% endif %}>
+                                </div>
+                                <div class="field-group" style="margin-bottom: 0;">
+                                    <label class="field-label" for="encuadre-firma-cedula">Cédula / Documento {% if encuadre_required %}<span class="req">*</span>{% endif %}</label>
+                                    <input type="text" id="encuadre-firma-cedula" placeholder="Ej. V-25123456" {% if encuadre_required %}required{% endif %}>
+                                </div>
+                                <div class="field-group" style="margin-bottom: 0;">
+                                    <label class="field-label" for="encuadre-firma-fechahora">Fecha y hora de aceptación</label>
+                                    <input type="text" id="encuadre-firma-fechahora" readonly style="background: #e0f2fe; color: #0c4a6e; font-weight: 700; cursor: default;">
+                                </div>
+                            </div>
+                        </div>
+                        <label class="consent-check">
+                            <input type="checkbox" id="encuadre-checkbox" {% if encuadre_required %}required{% endif %}>
+                            <span>He leído, comprendo y acepto los términos del Encuadre Terapéutico, registrando mi nombre, apellido, cédula, fecha y hora de aceptación.</span>
                         </label>
                     </div>
                 </div>
@@ -1216,6 +1316,11 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
             const firmaNombre = document.getElementById('firma-nombre')?.value?.trim() || '';
             const firmaCedula = document.getElementById('firma-cedula')?.value?.trim() || '';
             const firmaFecha = document.getElementById('firma-fecha')?.value?.trim() || '';
+            const encEl = document.getElementById('encuadre-checkbox');
+            const encAccepted = encEl ? encEl.checked : false;
+            const encFirmaNombre = document.getElementById('encuadre-firma-nombre')?.value?.trim() || '';
+            const encFirmaApellido = document.getElementById('encuadre-firma-apellido')?.value?.trim() || '';
+            const encFirmaCedula = document.getElementById('encuadre-firma-cedula')?.value?.trim() || '';
 
             btn.disabled = true;
             btn.textContent = 'Enviando de forma segura...';
@@ -1229,6 +1334,10 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
                         firma_nombre: firmaNombre,
                         firma_cedula: firmaCedula,
                         firma_fecha: firmaFecha,
+                        encuadre_accepted: encAccepted,
+                        encuadre_firma_nombre: encFirmaNombre,
+                        encuadre_firma_apellido: encFirmaApellido,
+                        encuadre_firma_cedula: encFirmaCedula,
                         zona_horaria: (Intl && Intl.DateTimeFormat ? Intl.DateTimeFormat().resolvedOptions().timeZone : '') || ''
                     })
                 });
@@ -1247,13 +1356,20 @@ PUBLIC_PREENTREVISTA_HTML = """<!DOCTYPE html>
 
         renderForm();
         (function initFirmaFechaYPrefijo() {
+            const pad2 = n => String(n).padStart(2, '0');
+            const formatNowDateTime = () => {
+                const now = new Date();
+                return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())} ${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`;
+            };
             const f = document.getElementById('firma-fecha');
             if (f && !f.value) {
                 const now = new Date();
-                const y = now.getFullYear();
-                const m = String(now.getMonth() + 1).padStart(2, '0');
-                const d = String(now.getDate()).padStart(2, '0');
-                f.value = `${y}-${m}-${d}`;
+                f.value = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
+            }
+            const encDtEl = document.getElementById('encuadre-firma-fechahora');
+            if (encDtEl) {
+                encDtEl.value = formatNowDateTime();
+                setInterval(() => { encDtEl.value = formatNowDateTime(); }, 1000);
             }
             const prefSel = document.getElementById('fld_telefono_prefix');
             if (prefSel) {
@@ -1291,7 +1407,8 @@ def print_patient_signed_consent(patient_id):
 
     cursor.execute("""
         SELECT id, nombres, apellidos, cedula, psicologo_id,
-               consentimiento_preentrevista_fecha, consentimiento_preentrevista_json
+               consentimiento_preentrevista_fecha, consentimiento_preentrevista_json,
+               terminos_aceptados, fecha_aceptacion_terminos, encuadre_aceptacion_json
         FROM pacientes
         WHERE id = ? AND (psicologo_id = ? OR psicologo_id IS NULL)
     """, (patient_id, psic_id))
@@ -1308,26 +1425,48 @@ def print_patient_signed_consent(patient_id):
         except Exception:
             snap = {}
 
-    if not snap and not p.get("consentimiento_preentrevista_fecha"):
-        return render_template_string(PUBLIC_ERROR_HTML, error_message="Este paciente aún no tiene un consentimiento informado de pre-entrevista firmado."), 200
+    enc_snap = {}
+    if p.get("encuadre_aceptacion_json"):
+        try:
+            enc_snap = json.loads(p["encuadre_aceptacion_json"])
+        except Exception:
+            enc_snap = {}
 
+    if not snap and not p.get("consentimiento_preentrevista_fecha") and not enc_snap:
+        return render_template_string(PUBLIC_ERROR_HTML, error_message="Este paciente aún no tiene un consentimiento informado ni encuadre firmado en pre-entrevista."), 200
+
+    has_consent = bool(snap or p.get("consentimiento_preentrevista_fecha"))
     texto_firmado = snap.get("texto_firmado") or DEFAULT_CONSENTIMIENTO_TEXTO.replace("{psicologo}", psych["nombre"])
     firma_nombre = snap.get("firma_nombre") or f"{p.get('nombres') or ''} {p.get('apellidos') or ''}".strip()
     firma_cedula = snap.get("firma_cedula") or p.get("cedula") or "N/A"
-    firma_fecha = snap.get("firma_fecha") or (str(p.get("consentimiento_preentrevista_fecha") or "").split("T")[0])
+    firma_fecha = snap.get("fecha_hora_aceptacion") or snap.get("firma_fecha") or (str(p.get("consentimiento_preentrevista_fecha") or "").split("T")[0])
     ts_srv = snap.get("timestamp_servidor") or p.get("consentimiento_preentrevista_fecha") or ""
-    psic_nombre = snap.get("psicologo_nombre") or psych["nombre"]
-    psic_role = snap.get("psicologo_nomenclatura") or psych["nomenclatura"]
+    psic_nombre = snap.get("psicologo_nombre") or enc_snap.get("psicologo_nombre") or psych["nombre"]
+    psic_role = snap.get("psicologo_nomenclatura") or enc_snap.get("psicologo_nomenclatura") or psych["nomenclatura"]
+
+    has_encuadre = bool(enc_snap)
+    encuadre_texto = enc_snap.get("texto_firmado") or ""
+    encuadre_nombre = enc_snap.get("firma_nombre_completo") or f"{enc_snap.get('firma_nombre') or ''} {enc_snap.get('firma_apellido') or ''}".strip() or firma_nombre
+    encuadre_cedula = enc_snap.get("firma_cedula") or p.get("cedula") or "N/A"
+    encuadre_fecha_hora = enc_snap.get("fecha_hora_aceptacion") or p.get("fecha_aceptacion_terminos") or ""
+    encuadre_ts = enc_snap.get("timestamp_servidor") or ""
 
     return render_template_string(
         SIGNED_CONSENT_PRINT_HTML,
         psic_nombre=psic_nombre,
         psic_role=psic_role,
+        has_consent=has_consent,
         texto_firmado=texto_firmado,
         firma_nombre=firma_nombre,
         firma_cedula=firma_cedula,
         firma_fecha=firma_fecha,
         ts_srv=ts_srv,
+        has_encuadre=has_encuadre,
+        encuadre_texto=encuadre_texto,
+        encuadre_nombre=encuadre_nombre,
+        encuadre_cedula=encuadre_cedula,
+        encuadre_fecha_hora=encuadre_fecha_hora,
+        encuadre_ts=encuadre_ts,
         patient_id=patient_id
     )
 
@@ -1369,6 +1508,7 @@ SIGNED_CONSENT_PRINT_HTML = """<!DOCTYPE html>
         <button class="btn btn-primary" onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
     </div>
     <div class="sheet">
+        {% if has_consent %}
         <div class="header">
             <div>
                 <h1>Consentimiento Informado y Confidencialidad</h1>
@@ -1391,7 +1531,7 @@ SIGNED_CONSENT_PRINT_HTML = """<!DOCTYPE html>
                     <div class="sig-val">{{ firma_cedula }}</div>
                 </div>
                 <div>
-                    <div class="sig-label">Fecha de Firma</div>
+                    <div class="sig-label">Fecha y Hora de Firma</div>
                     <div class="sig-val">{{ firma_fecha }}</div>
                 </div>
             </div>
@@ -1400,6 +1540,43 @@ SIGNED_CONSENT_PRINT_HTML = """<!DOCTYPE html>
                 <span>Registro electrónico: {{ ts_srv }}</span>
             </div>
         </div>
+        {% endif %}
+
+        {% if has_encuadre %}
+        <div style="{% if has_consent %}margin-top: 2.2rem; padding-top: 2rem; border-top: 2px dashed #cbd5e1;{% endif %}">
+            <div class="header" style="border-bottom-color: #0369a1;">
+                <div>
+                    <h1 style="color: #0369a1;">Encuadre Terapéutico</h1>
+                    <div class="sub">{{ psic_nombre }} · {{ psic_role }}</div>
+                </div>
+                <span class="badge">✅ Aceptado y Firmado</span>
+            </div>
+
+            <div class="body-text">{{ encuadre_texto }}</div>
+
+            <div class="sig-box" style="background: #f0f9ff; border-color: #bae6fd;">
+                <div class="sig-title" style="color: #0369a1;">Registro de Aceptación del Encuadre Terapéutico</div>
+                <div class="sig-grid">
+                    <div>
+                        <div class="sig-label">Nombre y Apellido</div>
+                        <div class="sig-val">{{ encuadre_nombre }}</div>
+                    </div>
+                    <div>
+                        <div class="sig-label">Cédula / Documento</div>
+                        <div class="sig-val">{{ encuadre_cedula }}</div>
+                    </div>
+                    <div>
+                        <div class="sig-label">Fecha y Hora de Aceptación</div>
+                        <div class="sig-val">{{ encuadre_fecha_hora }}</div>
+                    </div>
+                </div>
+                <div class="meta-foot">
+                    <span>Expediente #P-{{ patient_id }}</span>
+                    <span>Registro electrónico: {{ encuadre_ts or encuadre_fecha_hora }}</span>
+                </div>
+            </div>
+        </div>
+        {% endif %}
     </div>
 </body>
 </html>

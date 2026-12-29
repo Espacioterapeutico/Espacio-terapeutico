@@ -26262,6 +26262,7 @@ async function ensurePreentrevistaConfigLoaded(forceRefresh = false) {
             _preentrevistaConfigState = data.config;
             _preentrevistaFixedUrl = data.fixed_url || '';
             _preentrevistaWaMsg = data.whatsapp_message || _preentrevistaFixedUrl;
+            window._preentrevistaHasEncuadreTexto = !!data.has_encuadre_texto;
         }
     } catch (e) {
         console.warn('No se pudo cargar config de pre-entrevista:', e);
@@ -26424,6 +26425,18 @@ async function loadPreentrevistaConfigForSettings() {
         if (document.getElementById('pe-cfg-consent-active')) document.getElementById('pe-cfg-consent-active').checked = !!_preentrevistaConfigState.consentimiento_activo;
         if (document.getElementById('pe-cfg-consent-required')) document.getElementById('pe-cfg-consent-required').checked = !!_preentrevistaConfigState.consentimiento_obligatorio;
         if (document.getElementById('pe-cfg-consent-text')) document.getElementById('pe-cfg-consent-text').value = _preentrevistaConfigState.consentimiento_texto || '';
+        if (document.getElementById('pe-cfg-encuadre-active')) document.getElementById('pe-cfg-encuadre-active').checked = !!_preentrevistaConfigState.encuadre_activo;
+        if (document.getElementById('pe-cfg-encuadre-required')) document.getElementById('pe-cfg-encuadre-required').checked = _preentrevistaConfigState.encuadre_obligatorio !== false;
+        const encStatusEl = document.getElementById('pe-cfg-encuadre-status');
+        if (encStatusEl) {
+            if (window._preentrevistaHasEncuadreTexto === false) {
+                encStatusEl.textContent = '⚠️ Aún no has redactado tu Encuadre Terapéutico (haz clic en Editar para escribirlo).';
+                encStatusEl.style.color = '#b45309';
+            } else {
+                encStatusEl.textContent = '✅ Texto de Encuadre Terapéutico listo y vinculado.';
+                encStatusEl.style.color = '#047857';
+            }
+        }
 
         renderPreentrevistaConfigFields();
     } catch (err) {
@@ -26490,6 +26503,8 @@ async function savePreentrevistaConfigFromUI() {
         consentimiento_activo: !!document.getElementById('pe-cfg-consent-active')?.checked,
         consentimiento_obligatorio: !!document.getElementById('pe-cfg-consent-required')?.checked,
         consentimiento_texto: document.getElementById('pe-cfg-consent-text')?.value?.trim() || '',
+        encuadre_activo: !!document.getElementById('pe-cfg-encuadre-active')?.checked,
+        encuadre_obligatorio: !!document.getElementById('pe-cfg-encuadre-required')?.checked,
         campos: _preentrevistaConfigState.campos || []
     };
     const statusEl = document.getElementById('pe-cfg-status');
