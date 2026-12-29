@@ -20132,6 +20132,9 @@ function renderSuperadminTherapistsTable() {
                             </div>
                         `}
                         <div style="margin-top: 3px;">${lastSeenHtml}</div>
+                        <div style="margin-top: 2px; font-size: 0.72rem; color: ${(p.pacientes_registrados || 0) > 0 ? '#0369a1' : '#94a3b8'}; font-weight: ${(p.pacientes_registrados || 0) > 0 ? '600' : '500'};">
+                            👥 N° Pacientes registrados: <strong>${p.pacientes_registrados || 0}</strong>
+                        </div>
                     </div>
                 </div>
             </td>

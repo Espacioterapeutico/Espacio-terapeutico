@@ -1246,7 +1246,8 @@ def get_superadmin_therapists():
                o.nombre as organizacion_nombre, 
                o.codigo_clinica, 
                o.modo_whatsapp, 
-               o.admin_user_id as org_admin_user_id
+               o.admin_user_id as org_admin_user_id,
+               (SELECT COUNT(id) FROM pacientes pac WHERE pac.psicologo_id = u.id OR (u.id = 1 AND pac.psicologo_id IS NULL)) as pacientes_registrados
         FROM usuarios u
         LEFT JOIN organizaciones o ON u.organizacion_id = o.id
         ORDER BY u.organizacion_id DESC, u.id DESC
