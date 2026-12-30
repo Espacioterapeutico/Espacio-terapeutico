@@ -290,7 +290,7 @@
 
     <script src="/static/js/app_dialogs.js"></script>
     <script>
-        const token = window.location.pathname.split('/').pop();
+        const token = {{ (cita.token_confirmacion or '')|tojson }} || window.location.pathname.replace(/\/+$/, '').split('/').pop();
         const isAlreadyConfirmed = {{ 1 if cita.confirmada == 1 else 0 }};
         
         async function submitAction(accion, force = false) {

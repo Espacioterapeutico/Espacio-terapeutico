@@ -1761,6 +1761,8 @@ def patient_cancel_appointment():
                 'message': f'Estás cancelando después del límite permitido ({desc}). Esta consulta se cobrará igualmente como cancelada sin aviso. ¿Estás seguro de que deseas proceder?'
             })
             
+        motivo = (req_data.get('motivo') or '').strip()
+
         if google_event_id:
             service = None
             try:
@@ -1772,7 +1774,7 @@ def patient_cancel_appointment():
                 try:
                     update_calendar_event_status(
                         service, google_event_id, 'cancelada',
-                        paciente_nombre=f"{paciente['nombres']} {paciente['apellidos']}",
+                        paciente_nombre=pac_nombre,
                         tipo_consulta=appt_dict['tipo_consulta'],
                         motivo=f"Cancelada por el consultante desde el portal. Motivo: {motivo or 'No especificado'}"
                     )
@@ -1784,7 +1786,7 @@ def patient_cancel_appointment():
             if appt_dict['estado_pago'] in ['Paga', 'Prepagada']:
                 cursor.execute("""
                     UPDATE agenda_finanzas
-                    SET estado_pago = 'Cancelada sin aviso - Paga', control_uso = 'Consumida', google_event_id = NULL,
+                    SET estado_pago = 'Cancelada sin aviso - Paga', confirmada = 0, control_uso = 'Consumida',
                         fecha_liquidacion = datetime('now', 'localtime')
                     WHERE id = ?
                 """, (appt_id,))
@@ -1806,7 +1808,7 @@ def patient_cancel_appointment():
                         
                     cursor.execute("""
                         UPDATE agenda_finanzas
-                        SET estado_pago = 'Cancelada sin aviso - Paga', control_uso = 'Consumida', monto = 0.0, google_event_id = NULL,
+                        SET estado_pago = 'Cancelada sin aviso - Paga', confirmada = 0, control_uso = 'Consumida', monto = 0.0,
                             metodo_pago = 'Descontado de Prepago', referencia = 'Prepago', fecha_liquidacion = datetime('now', 'localtime')
                         WHERE id = ?
                     """, (appt_id,))
@@ -1817,7 +1819,7 @@ def patient_cancel_appointment():
                         costo_real, moneda_real = appt_dict['monto'], appt_dict['moneda']
                     cursor.execute("""
                         UPDATE agenda_finanzas
-                        SET estado_pago = 'Cancelada sin aviso', google_event_id = NULL, monto = ?, moneda = ?, referencia = ?
+                        SET estado_pago = 'Cancelada sin aviso', confirmada = 0, monto = ?, moneda = ?, referencia = ?
                         WHERE id = ?
                     """, (costo_real, moneda_real, f"Cancelación tardía de consulta del {fecha_cita} a las {hora_cita}.", appt_id))
             
@@ -1832,7 +1834,7 @@ def patient_cancel_appointment():
             # Cancelación a tiempo (o no confirmada): No se cobra, se libera el prepago
             cursor.execute("""
                 UPDATE agenda_finanzas
-                SET estado_pago = 'Cancelada con aviso', control_uso = 'No consumida', monto = 0.0, google_event_id = NULL
+                SET estado_pago = 'Cancelada con aviso', confirmada = 0, control_uso = 'No consumida', monto = 0.0
                 WHERE id = ?
             """, (appt_id,))
             

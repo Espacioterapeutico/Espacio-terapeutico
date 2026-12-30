@@ -16342,16 +16342,30 @@ async function handlePatientCancelAppointment(apptId, tiempoRestante, limiteCanc
         }
     }
     
-    try {
+    const sendCancel = async (forceFlag) => {
         const res = await fetch('/api/patient/cancel-appointment', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ appt_id: apptId, force: force })
+            body: JSON.stringify({ appt_id: apptId, force: forceFlag })
         });
-        
-        const data = await res.json();
-        if (data.error) {
-            alert(data.error);
+        const data = await res.json().catch(() => ({}));
+        return { res, data };
+    };
+
+    try {
+        let { res, data } = await sendCancel(force);
+
+        if (data.requires_confirmation) {
+            const confirmLate = await appConfirm(
+                data.message || 'Estás cancelando fuera del límite permitido. Esta consulta se cobrará igualmente como cancelada sin aviso. ¿Deseas continuar?',
+                { title: 'Cancelación fuera de tiempo', danger: true, okText: 'Sí, cancelar cita', cancelText: 'Volver' }
+            );
+            if (!confirmLate) return;
+            ({ res, data } = await sendCancel(true));
+        }
+
+        if (!res.ok || data.error || !data.success) {
+            alert(data.error || 'No se pudo completar la cancelación de la cita. Intenta nuevamente.');
         } else {
             alert(data.success || 'Cita cancelada con éxito.');
             const patientId = sessionStorage.getItem('patient_id');
