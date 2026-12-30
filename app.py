@@ -3289,15 +3289,8 @@ def send_welcome_credentials_email(user_type, email, full_name, username, raw_pa
         pass
 
     site_url = login_url or "https://www.espacioterapeutico.net"
-    portal_label = "Plataforma de Consultorio Psicológico" if user_type == 'psicologo' else "Portal del Consultante"
-    subject = f"🌿 Tus Credenciales de Acceso - Espacio Terapéutico ({full_name})"
-
-    p1_text = p1 or "No especificada"
-    r1_text = r1 or "No especificada"
-    p2_text = p2 or "No especificada"
-    r2_text = r2 or "No especificada"
-
-    support_email = "espacioterapeuticoapp@gmail.com"
+    portal_label = "Plataforma de Consultorio Clínico" if user_type == 'psicologo' else "Portal del Consultante"
+    subject = f"🌿 ¡Bienvenido/a a Espacio Terapéutico! ({full_name})"
 
     html_content = f"""
     <!DOCTYPE html>
@@ -3318,9 +3311,10 @@ def send_welcome_credentials_email(user_type, email, full_name, username, raw_pa
             .field {{ margin-bottom: 10px; font-size: 14px; color: #334155; }}
             .field strong {{ color: #0f172a; width: 140px; display: inline-block; font-weight: 600; }}
             .field span {{ font-family: monospace; font-size: 15px; font-weight: 700; color: #0f766e; background: #ccfbf1; padding: 3px 10px; border-radius: 6px; border: 1px solid #99f6e4; }}
-            .btn-wrap {{ text-align: center; margin: 30px 0 10px 0; }}
+            .note {{ background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 10px; padding: 14px 16px; font-size: 13px; color: #0c4a6e; line-height: 1.55; margin-bottom: 20px; }}
+            .btn-wrap {{ text-align: center; margin: 26px 0 10px 0; }}
             .btn {{ background: #0d9488; color: #ffffff !important; padding: 14px 32px; border-radius: 10px; text-decoration: none; font-weight: 700; font-size: 15px; display: inline-block; box-shadow: 0 4px 12px rgba(13,148,136,0.3); }}
-            .footer {{ background: #f1f5f9; padding: 20px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; line-height: 1.5; }}
+            .footer {{ background: #f1f5f9; padding: 18px 20px; text-align: center; font-size: 12px; color: #64748b; border-top: 1px solid #e2e8f0; line-height: 1.5; }}
         </style>
     </head>
     <body>
@@ -3332,23 +3326,18 @@ def send_welcome_credentials_email(user_type, email, full_name, username, raw_pa
             <div class="content">
                 <div class="greeting">¡Hola, {full_name}! 👋</div>
                 <div class="intro">
-                    Te damos la bienvenida oficial a <strong>Espacio Terapéutico</strong>. Tu cuenta ha sido registrada exitosamente. A continuación encontrarás tus credenciales de acceso e información de seguridad guardada.
+                    Te damos la bienvenida oficial a <strong>Espacio Terapéutico</strong>. Tu cuenta ha sido registrada exitosamente.
                 </div>
 
                 <div class="box">
-                    <div class="box-title">🔐 Credenciales de Ingreso</div>
-                    <div class="field"><strong>Usuario / Correo:</strong> <span>{username}</span></div>
-                    <div class="field"><strong>Contraseña:</strong> <span>{raw_password}</span></div>
+                    <div class="box-title">👤 Datos de Acceso</div>
+                    <div class="field"><strong>Usuario:</strong> <span>{username}</span></div>
                     <div class="field"><strong>Enlace de Acceso:</strong> <a href="{site_url}" style="color:#0d9488; font-weight: 600;">{site_url}</a></div>
                 </div>
 
-                <div class="box" style="background:#f0fdf4; border-color:#bbf7d0;">
-                    <div class="box-title" style="color:#047857;">🛡️ Preguntas de Seguridad</div>
-                    <div class="field"><strong>Pregunta 1:</strong> {p1_text}</div>
-                    <div class="field"><strong>Respuesta 1:</strong> <span>{r1_text}</span></div>
-                    <div style="height: 8px;"></div>
-                    <div class="field"><strong>Pregunta 2:</strong> {p2_text}</div>
-                    <div class="field"><strong>Respuesta 2:</strong> <span>{r2_text}</span></div>
+                <div class="note">
+                    🔒 <strong>Por tu seguridad, nunca enviamos contraseñas ni preguntas de seguridad por correo.</strong><br>
+                    Si necesitas crear o restablecer tu contraseña, haz clic en <strong>«¿Olvidaste tu contraseña?»</strong> en la pantalla de inicio de sesión para recibir un código de 6 dígitos en este correo.
                 </div>
 
                 <div class="btn-wrap">
@@ -3356,8 +3345,8 @@ def send_welcome_credentials_email(user_type, email, full_name, username, raw_pa
                 </div>
             </div>
             <div class="footer">
-                Este es un correo automático generado por Espacio Terapéutico.<br>
-                Si tienes alguna consulta, puedes escribirnos directamente a <a href="mailto:{support_email}" style="color:#0d9488;">{support_email}</a>.
+                Este es un mensaje automático enviado desde una <strong>cuenta no monitoreada</strong>.<br>
+                Por favor no respondas a este correo.
             </div>
         </div>
     </body>

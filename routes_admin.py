@@ -2706,7 +2706,7 @@ def superadmin_create_psychologist():
             try:
                 from app import send_email_async
                 full_prof_name = f"{prefijo_profesional} {nombres} {apellidos}".strip()
-                subject = "🌿 ¡Bienvenido/a a Espacio Terapéutico! Tus credenciales de acceso"
+                subject = "🌿 ¡Bienvenido/a a Espacio Terapéutico!"
                 html_welcome = f"""
                 <div style="font-family:'Segoe UI',Arial,sans-serif; max-width:560px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; overflow:hidden;">
                     <div style="background:linear-gradient(135deg,#702e5e,#9d4edd); padding:24px; text-align:center; color:#ffffff;">
@@ -2718,13 +2718,18 @@ def superadmin_create_psychologist():
                         <p>Tu cuenta profesional ha sido creada en <strong>Espacio Terapéutico</strong> ({plan_label} · {dias_prueba} días de prueba).</p>
                         <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px 16px; margin:16px 0;">
                             <p style="margin:4px 0;"><strong>Usuario:</strong> <code>{username}</code></p>
-                            <p style="margin:4px 0;"><strong>Contraseña temporal:</strong> <code>{password}</code></p>
                             <p style="margin:4px 0;"><strong>Vigencia de prueba hasta:</strong> {expiry_str[:10]}</p>
                         </div>
+                        <p style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:10px; padding:12px 14px; font-size:13px; color:#0c4a6e;">
+                            🔒 <strong>Por tu seguridad, no enviamos contraseñas por correo.</strong><br>
+                            Para crear o restablecer tu contraseña, haz clic en <strong>«¿Olvidaste tu contraseña?»</strong> en la pantalla de ingreso y solicita un código de 6 dígitos a este correo.
+                        </p>
                         <p style="text-align:center; margin:22px 0;">
                             <a href="https://www.espacioterapeutico.net/login" style="display:inline-block; background:#702e5e; color:#ffffff; text-decoration:none; padding:12px 24px; border-radius:8px; font-weight:700;">Ingresar a mi Consultorio</a>
                         </p>
-                        <p style="font-size:12px; color:#64748b;">Por tu seguridad, te recomendamos cambiar tu contraseña al ingresar por primera vez en <strong>Ajustes → Cuenta</strong>.</p>
+                    </div>
+                    <div style="background:#f1f5f9; padding:14px 20px; text-align:center; font-size:12px; color:#64748b; border-top:1px solid #e2e8f0;">
+                        Este es un mensaje automático enviado desde una <strong>cuenta no monitoreada</strong>. Por favor no respondas a este correo.
                     </div>
                 </div>
                 """
@@ -3578,6 +3583,9 @@ def auth_request_email_recovery():
                 </div>
                 <p style="font-size:12px; color:#64748b;">Este código es de un solo uso y caduca en 15 minutos. Si no solicitaste este cambio, puedes ignorar este correo de forma segura.</p>
             </div>
+            <div style="background:#f1f5f9; padding:14px 20px; text-align:center; font-size:12px; color:#64748b; border-top:1px solid #e2e8f0;">
+                Este es un mensaje automático enviado desde una <strong>cuenta no monitoreada</strong>. Por favor no respondas a este correo.
+            </div>
         </div>
         """
         send_email_async(acc['email'], subject, html_body)
@@ -3654,6 +3662,7 @@ def auth_confirm_email_recovery():
                 <p>Hola <strong>{acc['nombre']}</strong>,</p>
                 <p>Te informamos que la contraseña de tu cuenta (<strong>{acc['username']}</strong>) fue cambiada el <strong>{now_str}</strong>.</p>
                 <p style="font-size:13px; color:#64748b;">Si no realizaste este cambio, comunícate de inmediato con soporte de Espacio Terapéutico.</p>
+                <p style="font-size:11px; color:#94a3b8; border-top:1px solid #e2e8f0; padding-top:10px; margin-top:14px; text-align:center;">Este es un mensaje automático enviado desde una cuenta no monitoreada. Por favor no respondas a este correo.</p>
             </div>
             """
         )
