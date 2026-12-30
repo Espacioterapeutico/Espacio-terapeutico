@@ -2699,13 +2699,48 @@ def superadmin_create_psychologist():
             locks['bloqueo_examen_mental'], locks['bloqueo_tests'], locks['bloqueo_recursos'], locks['bloqueo_talleres']
         ))
         db.commit()
+
+        # Enviar correo de bienvenida con credenciales al profesional recién creado
+        email_sent = False
+        if email and '@' in email:
+            try:
+                from app import send_email_async
+                full_prof_name = f"{prefijo_profesional} {nombres} {apellidos}".strip()
+                subject = "🌿 ¡Bienvenido/a a Espacio Terapéutico! Tus credenciales de acceso"
+                html_welcome = f"""
+                <div style="font-family:'Segoe UI',Arial,sans-serif; max-width:560px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; overflow:hidden;">
+                    <div style="background:linear-gradient(135deg,#702e5e,#9d4edd); padding:24px; text-align:center; color:#ffffff;">
+                        <h2 style="margin:0; font-size:20px;">🌿 Espacio Terapéutico</h2>
+                        <p style="margin:6px 0 0; font-size:13px; opacity:0.92;">Tu consultorio digital está listo</p>
+                    </div>
+                    <div style="padding:24px; color:#1e293b; font-size:14px; line-height:1.6;">
+                        <p>Hola <strong>{full_prof_name}</strong>,</p>
+                        <p>Tu cuenta profesional ha sido creada en <strong>Espacio Terapéutico</strong> ({plan_label} · {dias_prueba} días de prueba).</p>
+                        <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px 16px; margin:16px 0;">
+                            <p style="margin:4px 0;"><strong>Usuario:</strong> <code>{username}</code></p>
+                            <p style="margin:4px 0;"><strong>Contraseña temporal:</strong> <code>{password}</code></p>
+                            <p style="margin:4px 0;"><strong>Vigencia de prueba hasta:</strong> {expiry_str[:10]}</p>
+                        </div>
+                        <p style="text-align:center; margin:22px 0;">
+                            <a href="https://www.espacioterapeutico.net/login" style="display:inline-block; background:#702e5e; color:#ffffff; text-decoration:none; padding:12px 24px; border-radius:8px; font-weight:700;">Ingresar a mi Consultorio</a>
+                        </p>
+                        <p style="font-size:12px; color:#64748b;">Por tu seguridad, te recomendamos cambiar tu contraseña al ingresar por primera vez en <strong>Ajustes → Cuenta</strong>.</p>
+                    </div>
+                </div>
+                """
+                send_email_async(email, subject, html_welcome)
+                email_sent = True
+            except Exception as _we_err:
+                print("[SMTP] Aviso enviando bienvenida a profesional:", _we_err)
+
         return jsonify({
-            'success': f'Psicólogo creado en modo Express ({plan_label} · {dias_prueba} días).',
+            'success': f'Profesional creado en modo Express ({plan_label} · {dias_prueba} días).' + (' Credenciales enviadas por correo.' if email_sent else ''),
             'plan_label': plan_label,
             'dias_prueba': dias_prueba,
             'username': username,
             'slug': clean_slug,
-            'fecha_expiracion': expiry_str[:10]
+            'fecha_expiracion': expiry_str[:10],
+            'email_sent': email_sent
         })
     except Exception as e:
         db.rollback()
@@ -3409,6 +3444,223 @@ def cron_hourly_tool_reminders():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+
+
+def _ensure_password_reset_codes_table(db):
+    cursor = db.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS password_reset_codes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            account_type TEXT NOT NULL,
+            account_id INTEGER NOT NULL,
+            email TEXT NOT NULL,
+            code_hash TEXT NOT NULL,
+            attempts INTEGER DEFAULT 0,
+            expires_at REAL NOT NULL,
+            created_at REAL NOT NULL,
+            used INTEGER DEFAULT 0
+        )
+    """)
+    db.commit()
+
+
+def _normalize_cedula_digits(val):
+    import re
+    raw = re.sub(r'[^a-zA-Z0-9]', '', str(val or '')).lower()
+    digits = re.sub(r'\D', '', raw)
+    return raw, digits
+
+
+def _find_account_by_email_and_cedula(cursor, email_norm, cedula_input):
+    in_raw, in_digits = _normalize_cedula_digits(cedula_input)
+    if not email_norm or not in_raw:
+        return None
+
+    # 1. Buscar en profesionales (usuarios)
+    cursor.execute("""
+        SELECT id, username, nombres, apellidos, email, email_publico, cedula
+        FROM usuarios
+        WHERE LOWER(TRIM(COALESCE(email, ''))) = ? OR LOWER(TRIM(COALESCE(email_publico, ''))) = ?
+    """, (email_norm, email_norm))
+    for r in cursor.fetchall():
+        c_raw, c_digits = _normalize_cedula_digits(r['cedula'])
+        if c_raw and (c_raw == in_raw or (in_digits and c_digits and c_digits == in_digits)):
+            real_email = (r['email'] or r['email_publico'] or '').strip()
+            return {
+                'account_type': 'usuario',
+                'account_id': r['id'],
+                'username': r['username'],
+                'nombre': f"{r['nombres'] or ''} {r['apellidos'] or ''}".strip() or r['username'],
+                'email': real_email
+            }
+
+    # 2. Buscar en pacientes
+    cursor.execute("""
+        SELECT id, username, nombres, apellidos, email, cedula
+        FROM pacientes
+        WHERE LOWER(TRIM(COALESCE(email, ''))) = ?
+    """, (email_norm,))
+    for r in cursor.fetchall():
+        c_raw, c_digits = _normalize_cedula_digits(r['cedula'])
+        if c_raw and (c_raw == in_raw or (in_digits and c_digits and c_digits == in_digits)):
+            return {
+                'account_type': 'paciente',
+                'account_id': r['id'],
+                'username': r['username'],
+                'nombre': f"{r['nombres'] or ''} {r['apellidos'] or ''}".strip() or r['username'],
+                'email': (r['email'] or '').strip()
+            }
+
+    return None
+
+
+@admin_bp.route('/api/auth/request-email-recovery', methods=['POST'])
+def auth_request_email_recovery():
+    import secrets, time as _t
+    data = request.json or {}
+    email_norm = (data.get('email') or '').strip().lower()
+    cedula_input = (data.get('cedula') or '').strip()
+
+    if not email_norm or '@' not in email_norm or not cedula_input:
+        return jsonify({'error': 'Debes ingresar tu correo electrónico y tu cédula.'}), 400
+
+    neutral_msg = 'Si el correo y la cédula coinciden con una cuenta registrada, te enviamos un código de 6 dígitos (y tu usuario) a tu correo electrónico.'
+
+    db = get_db()
+    _ensure_password_reset_codes_table(db)
+    cursor = db.cursor()
+    acc = _find_account_by_email_and_cedula(cursor, email_norm, cedula_input)
+    if not acc or not acc.get('email'):
+        return jsonify({'success': neutral_msg}), 200
+
+    now_ts = _t.time()
+    # Rate limit: máx. 1 solicitud cada 60 segundos por cuenta
+    cursor.execute("""
+        SELECT created_at FROM password_reset_codes
+        WHERE account_type = ? AND account_id = ?
+        ORDER BY id DESC LIMIT 1
+    """, (acc['account_type'], acc['account_id']))
+    last_row = cursor.fetchone()
+    if last_row and (now_ts - float(last_row['created_at'] or 0)) < 60:
+        return jsonify({'error': 'Ya enviamos un código recientemente. Espera 1 minuto antes de solicitar otro.'}), 429
+
+    # Invalidar códigos previos y crear nuevo código criptográfico de 6 dígitos (válido 15 min)
+    cursor.execute(
+        "UPDATE password_reset_codes SET used = 1 WHERE account_type = ? AND account_id = ? AND used = 0",
+        (acc['account_type'], acc['account_id'])
+    )
+    code = f"{secrets.randbelow(1000000):06d}"
+    code_hash = generate_password_hash(code)
+    expires_at = now_ts + 900  # 15 minutos
+    cursor.execute("""
+        INSERT INTO password_reset_codes (account_type, account_id, email, code_hash, attempts, expires_at, created_at, used)
+        VALUES (?, ?, ?, ?, 0, ?, ?, 0)
+    """, (acc['account_type'], acc['account_id'], acc['email'], code_hash, expires_at, now_ts))
+    db.commit()
+
+    try:
+        from app import send_email_async
+        subject = "🔐 Código de Recuperación de Cuenta — Espacio Terapéutico"
+        html_body = f"""
+        <div style="font-family:'Segoe UI',Arial,sans-serif; max-width:540px; margin:0 auto; background:#ffffff; border:1px solid #e2e8f0; border-radius:14px; overflow:hidden;">
+            <div style="background:linear-gradient(135deg,#702e5e,#9d4edd); padding:22px; text-align:center; color:#ffffff;">
+                <h2 style="margin:0; font-size:19px;">🔐 Recuperación de Acceso</h2>
+                <p style="margin:5px 0 0; font-size:13px; opacity:0.92;">Espacio Terapéutico</p>
+            </div>
+            <div style="padding:24px; color:#1e293b; font-size:14px; line-height:1.6;">
+                <p>Hola <strong>{acc['nombre']}</strong>,</p>
+                <p>Recibimos una solicitud para recuperar tu acceso. Aquí tienes tus datos:</p>
+                <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px 16px; margin:14px 0; text-align:center;">
+                    <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Tu nombre de usuario es:</div>
+                    <div style="font-size:16px; font-weight:700; color:#0f172a; margin-bottom:14px;">{acc['username']}</div>
+                    <div style="font-size:12px; color:#64748b; margin-bottom:4px;">Código de verificación (válido por 15 minutos):</div>
+                    <div style="font-size:28px; font-weight:800; letter-spacing:6px; color:#702e5e;">{code}</div>
+                </div>
+                <p style="font-size:12px; color:#64748b;">Este código es de un solo uso y caduca en 15 minutos. Si no solicitaste este cambio, puedes ignorar este correo de forma segura.</p>
+            </div>
+        </div>
+        """
+        send_email_async(acc['email'], subject, html_body)
+    except Exception as _rec_mail_err:
+        print("[SMTP] Error enviando código de recuperación:", _rec_mail_err)
+
+    return jsonify({'success': neutral_msg}), 200
+
+
+@admin_bp.route('/api/auth/confirm-email-recovery', methods=['POST'])
+def auth_confirm_email_recovery():
+    import time as _t
+    data = request.json or {}
+    email_norm = (data.get('email') or '').strip().lower()
+    cedula_input = (data.get('cedula') or '').strip()
+    code_input = (data.get('code') or '').strip()
+    new_password = (data.get('new_password') or '').strip()
+
+    if not email_norm or not cedula_input or not code_input or not new_password:
+        return jsonify({'error': 'Completa todos los campos requeridos.'}), 400
+    if len(new_password) < 6:
+        return jsonify({'error': 'La nueva contraseña debe tener al menos 6 caracteres.'}), 400
+
+    db = get_db()
+    _ensure_password_reset_codes_table(db)
+    cursor = db.cursor()
+    acc = _find_account_by_email_and_cedula(cursor, email_norm, cedula_input)
+    if not acc:
+        return jsonify({'error': 'Código incorrecto o expirado.'}), 400
+
+    cursor.execute("""
+        SELECT id, code_hash, attempts, expires_at
+        FROM password_reset_codes
+        WHERE account_type = ? AND account_id = ? AND used = 0
+        ORDER BY id DESC LIMIT 1
+    """, (acc['account_type'], acc['account_id']))
+    row = cursor.fetchone()
+    now_ts = _t.time()
+
+    if not row or float(row['expires_at'] or 0) < now_ts or int(row['attempts'] or 0) >= 5:
+        if row:
+            cursor.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (row['id'],))
+            db.commit()
+        return jsonify({'error': 'El código expiró o superó el máximo de intentos. Solicita uno nuevo.'}), 400
+
+    if not check_password_hash(row['code_hash'], code_input):
+        new_attempts = int(row['attempts'] or 0) + 1
+        mark_used = 1 if new_attempts >= 5 else 0
+        cursor.execute("UPDATE password_reset_codes SET attempts = ?, used = ? WHERE id = ?", (new_attempts, mark_used, row['id']))
+        db.commit()
+        if mark_used:
+            return jsonify({'error': 'Superaste el máximo de 5 intentos. Solicita un nuevo código.'}), 400
+        return jsonify({'error': f'Código incorrecto. Te quedan {5 - new_attempts} intento(s).'}), 400
+
+    # Código válido: actualizar contraseña SIN desactivar 2FA (Google Authenticator)
+    new_hash = generate_password_hash(new_password)
+    if acc['account_type'] == 'usuario':
+        cursor.execute("UPDATE usuarios SET password_hash = ? WHERE id = ?", (new_hash, acc['account_id']))
+    else:
+        cursor.execute("UPDATE pacientes SET password_hash = ? WHERE id = ?", (new_hash, acc['account_id']))
+    cursor.execute("UPDATE password_reset_codes SET used = 1 WHERE id = ?", (row['id'],))
+    db.commit()
+
+    # Alerta de seguridad al correo del titular
+    try:
+        from app import send_email_async
+        now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+        send_email_async(
+            acc['email'],
+            "🔔 Alerta de Seguridad: Contraseña actualizada — Espacio Terapéutico",
+            f"""
+            <div style="font-family:'Segoe UI',Arial,sans-serif; max-width:520px; margin:0 auto; padding:20px; border:1px solid #e2e8f0; border-radius:12px;">
+                <h3 style="color:#702e5e; margin-top:0;">🔔 Contraseña actualizada</h3>
+                <p>Hola <strong>{acc['nombre']}</strong>,</p>
+                <p>Te informamos que la contraseña de tu cuenta (<strong>{acc['username']}</strong>) fue cambiada el <strong>{now_str}</strong>.</p>
+                <p style="font-size:13px; color:#64748b;">Si no realizaste este cambio, comunícate de inmediato con soporte de Espacio Terapéutico.</p>
+            </div>
+            """
+        )
+    except Exception:
+        pass
+
+    return jsonify({'success': f'¡Contraseña actualizada con éxito! Ya puedes iniciar sesión con tu usuario ({acc["username"]}).'}), 200
 
 
 @admin_bp.route('/api/auth/reset-password', methods=['POST'])

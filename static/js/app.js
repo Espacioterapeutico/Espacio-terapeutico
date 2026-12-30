@@ -16989,6 +16989,110 @@ async function verifyRecoveryAnswers() {
     }
 }
 
+function switchRecoveryMode(mode) {
+    const emailMode = document.getElementById('recovery-email-mode');
+    const qMode = document.getElementById('recovery-questions-mode');
+    const tabEmail = document.getElementById('rec-tab-email');
+    const tabQ = document.getElementById('rec-tab-questions');
+    const isEmail = (mode !== 'questions');
+    if (emailMode) emailMode.classList.toggle('hide', !isEmail);
+    if (qMode) qMode.classList.toggle('hide', isEmail);
+    if (tabEmail) {
+        tabEmail.style.background = isEmail ? '#702e5e' : 'transparent';
+        tabEmail.style.color = isEmail ? '#ffffff' : '#475569';
+    }
+    if (tabQ) {
+        tabQ.style.background = !isEmail ? '#702e5e' : 'transparent';
+        tabQ.style.color = !isEmail ? '#ffffff' : '#475569';
+    }
+}
+window.switchRecoveryMode = switchRecoveryMode;
+
+function resetEmailRecoveryStep() {
+    document.getElementById('recovery-email-step-1')?.classList.remove('hide');
+    document.getElementById('recovery-email-step-2')?.classList.add('hide');
+}
+window.resetEmailRecoveryStep = resetEmailRecoveryStep;
+
+async function requestEmailRecoveryCode() {
+    const email = (document.getElementById('rec-email-input')?.value || '').trim();
+    const cedula = (document.getElementById('rec-cedula-input')?.value || '').trim();
+    if (!email || !email.includes('@') || !cedula) {
+        alert('Por favor ingresa tu correo electrónico y tu cédula.');
+        return;
+    }
+    const btn = document.getElementById('rec-email-send-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Enviando código...'; }
+    try {
+        const res = await fetch('/api/auth/request-email-recovery', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, cedula })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            alert(data.error || 'No se pudo procesar la solicitud.');
+            return;
+        }
+        const msgEl = document.getElementById('rec-email-sent-msg');
+        if (msgEl) msgEl.textContent = data.success || 'Si los datos coinciden, enviamos un código de 6 dígitos a tu correo.';
+        if (document.getElementById('rec-code-input')) document.getElementById('rec-code-input').value = '';
+        if (document.getElementById('rec-email-new-pass')) document.getElementById('rec-email-new-pass').value = '';
+        if (document.getElementById('rec-email-confirm-pass')) document.getElementById('rec-email-confirm-pass').value = '';
+        document.getElementById('recovery-email-step-1')?.classList.add('hide');
+        document.getElementById('recovery-email-step-2')?.classList.remove('hide');
+    } catch (err) {
+        alert('Error de conexión con el servidor.');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '📧 Enviar Código a mi Correo'; }
+    }
+}
+window.requestEmailRecoveryCode = requestEmailRecoveryCode;
+
+async function confirmEmailRecoveryReset() {
+    const email = (document.getElementById('rec-email-input')?.value || '').trim();
+    const cedula = (document.getElementById('rec-cedula-input')?.value || '').trim();
+    const code = (document.getElementById('rec-code-input')?.value || '').trim();
+    const newPassword = (document.getElementById('rec-email-new-pass')?.value || '').trim();
+    const confirmPassword = (document.getElementById('rec-email-confirm-pass')?.value || '').trim();
+
+    if (!code || code.length < 6) {
+        alert('Ingresa el código de 6 dígitos enviado a tu correo.');
+        return;
+    }
+    if (!newPassword || newPassword.length < 6) {
+        alert('La nueva contraseña debe tener al menos 6 caracteres.');
+        return;
+    }
+    if (newPassword !== confirmPassword) {
+        alert('Las contraseñas no coinciden.');
+        return;
+    }
+
+    const btn = document.getElementById('rec-email-confirm-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+    try {
+        const res = await fetch('/api/auth/confirm-email-recovery', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, cedula, code, new_password: newPassword })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            alert(data.success);
+            resetEmailRecoveryStep();
+            cancelForgotPassword();
+        } else {
+            alert(data.error || 'No se pudo restablecer la contraseña.');
+        }
+    } catch (err) {
+        alert('Error de conexión con el servidor.');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔐 Cambiar Contraseña'; }
+    }
+}
+window.confirmEmailRecoveryReset = confirmEmailRecoveryReset;
+
 async function submitPasswordReset(sendViaEmail = false) {
     const username = document.getElementById('recovery-username').value.trim();
     const resp1 = document.getElementById('recovery-a1').value.trim();
