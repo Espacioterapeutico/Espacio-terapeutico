@@ -28382,6 +28382,24 @@ async function saveAccountAppLock(enableFlag) {
 }
 window.saveAccountAppLock = saveAccountAppLock;
 
+function showAppLockPinView() {
+    document.getElementById('app-lock-bio-view')?.classList.add('hide');
+    document.getElementById('app-lock-pin-view')?.classList.remove('hide');
+    const errEl = document.getElementById('app-lock-error');
+    if (errEl) { errEl.textContent = ''; errEl.classList.add('hide'); }
+    setTimeout(() => document.getElementById('app-lock-pin-input')?.focus(), 80);
+}
+window.showAppLockPinView = showAppLockPinView;
+
+function showAppLockBioView() {
+    document.getElementById('app-lock-pin-view')?.classList.add('hide');
+    document.getElementById('app-lock-bio-view')?.classList.remove('hide');
+    const errEl = document.getElementById('app-lock-error');
+    if (errEl) { errEl.textContent = ''; errEl.classList.add('hide'); }
+    setTimeout(() => unlockAppWithBiometric(true), 120);
+}
+window.showAppLockBioView = showAppLockBioView;
+
 function showAppLockOverlay() {
     if (window._appLockIsLocked) return;
     const overlay = document.getElementById('app-lock-overlay');
@@ -28392,7 +28410,7 @@ function showAppLockOverlay() {
     if (avEl && hdrAv) avEl.textContent = hdrAv.trim();
     const usrLbl = document.getElementById('app-lock-user-label');
     const hdrName = document.getElementById('header-user-name')?.textContent;
-    if (usrLbl && hdrName) usrLbl.textContent = `${hdrName.trim()} · Desbloquea para continuar`;
+    if (usrLbl) usrLbl.textContent = hdrName ? hdrName.trim() : 'Espacio Terapéutico';
 
     const pinInp = document.getElementById('app-lock-pin-input');
     const errEl = document.getElementById('app-lock-error');
@@ -28400,8 +28418,12 @@ function showAppLockOverlay() {
     if (errEl) { errEl.textContent = ''; errEl.classList.add('hide'); }
 
     const hasBioCred = !!(window._appLockConfig.biometric && localStorage.getItem(_getBioStorageKey()));
-    const bioBtn = document.getElementById('btn-app-lock-biometric');
-    if (bioBtn) bioBtn.classList.toggle('hide', !hasBioCred);
+    const bioView = document.getElementById('app-lock-bio-view');
+    const pinView = document.getElementById('app-lock-pin-view');
+    const backBioBtn = document.getElementById('btn-app-lock-back-bio');
+    if (bioView) bioView.classList.toggle('hide', !hasBioCred);
+    if (pinView) pinView.classList.toggle('hide', hasBioCred);
+    if (backBioBtn) backBioBtn.classList.toggle('hide', !hasBioCred);
 
     overlay.classList.remove('hide');
     overlay.style.display = 'flex';

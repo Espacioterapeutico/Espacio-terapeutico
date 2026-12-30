@@ -14052,25 +14052,46 @@
         </div>
     </div>
 
-    <!-- PANTALLA DE BLOQUEO RÁPIDO TIPO BANCO (PIN / HUELLA) -->
-    <div id="app-lock-overlay" class="hide" style="position: fixed; inset: 0; z-index: 99990; background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); display: flex; align-items: center; justify-content: center; padding: 1.25rem;">
-        <div style="background: #ffffff; border-radius: 22px; max-width: 380px; width: 100%; padding: 2rem 1.5rem; text-align: center; box-shadow: 0 25px 60px rgba(0,0,0,0.4); border: 1.5px solid #e2e8f0;">
-            <div id="app-lock-avatar" style="width: 60px; height: 60px; border-radius: 50%; margin: 0 auto 0.75rem; background: linear-gradient(135deg, #702e5e 0%, #984b80 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; font-weight: 800; box-shadow: 0 6px 18px rgba(112,46,94,0.3);">🔒</div>
-            <h3 style="margin: 0 0 0.25rem 0; font-size: 1.15rem; font-weight: 800; color: #1e293b;">Sesión Protegida</h3>
-            <p id="app-lock-user-label" style="margin: 0 0 1.2rem 0; font-size: 0.83rem; color: #64748b;">Desbloquea para continuar donde lo dejaste</p>
+    <!-- PANTALLA DE BLOQUEO RÁPIDO TIPO BANCO (BOTTOM SHEET INFERIOR: HUELLA / PIN) -->
+    <div id="app-lock-overlay" class="hide" style="position: fixed; inset: 0; z-index: 99990; background: rgba(15, 23, 42, 0.72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); display: flex; align-items: flex-end; justify-content: center; padding: 0;">
+        <div style="background: #ffffff; border-radius: 26px 26px 0 0; max-width: 440px; width: 100%; padding: 0.75rem 1.35rem calc(1.35rem + env(safe-area-inset-bottom, 0px)); text-align: center; box-shadow: 0 -14px 40px rgba(0,0,0,0.28); border-top: 1px solid #e2e8f0;">
+            <!-- Indicador superior estilo bottom sheet -->
+            <div style="width: 38px; height: 4px; border-radius: 999px; background: #cbd5e1; margin: 0 auto 0.9rem;"></div>
 
-            <button type="button" id="btn-app-lock-biometric" class="hide" onclick="unlockAppWithBiometric()" style="width: 100%; margin-bottom: 0.85rem; padding: 0.75rem 1rem; border-radius: 12px; border: 1.5px solid #d8b4d0; background: #faf5f9; color: #702e5e; font-weight: 800; font-size: 0.92rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;">
-                👆 Desbloquear con Huella / FaceID
-            </button>
+            <!-- Encabezado compacto -->
+            <div style="display: flex; align-items: center; justify-content: center; gap: 0.65rem; margin-bottom: 1.05rem;">
+                <div id="app-lock-avatar" style="width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; background: linear-gradient(135deg, #702e5e 0%, #984b80 100%); color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 0.95rem; font-weight: 800;">🔒</div>
+                <div style="text-align: left;">
+                    <h3 style="margin: 0; font-size: 1.02rem; font-weight: 800; color: #0f172a; line-height: 1.2;">Desbloquear</h3>
+                    <p id="app-lock-user-label" style="margin: 0.1rem 0 0 0; font-size: 0.78rem; color: #64748b; line-height: 1.2;">Espacio Terapéutico</p>
+                </div>
+            </div>
 
-            <form onsubmit="unlockAppWithPin(event)">
-                <input type="password" id="app-lock-pin-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Ingresa tu PIN" style="width: 100%; padding: 0.72rem 0.85rem; border-radius: 12px; border: 1.5px solid #cbd5e1; font-size: 1.35rem; font-weight: 800; text-align: center; letter-spacing: 0.3em; margin-bottom: 0.7rem;">
-                <div id="app-lock-error" class="hide" style="margin-bottom: 0.7rem; padding: 0.45rem 0.65rem; border-radius: 8px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.8rem; font-weight: 700;"></div>
-                <button type="submit" id="btn-app-lock-pin-submit" class="btn btn-primary" style="width: 100%; padding: 0.7rem; border-radius: 12px; font-weight: 800; background: #702e5e; border: none; font-size: 0.94rem;">🔓 Desbloquear</button>
-            </form>
+            <div id="app-lock-error" class="hide" style="margin-bottom: 0.75rem; padding: 0.45rem 0.65rem; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 0.8rem; font-weight: 700;"></div>
 
-            <button type="button" onclick="handleLogout()" style="margin-top: 1rem; background: none; border: none; color: #64748b; font-size: 0.8rem; font-weight: 600; text-decoration: underline; cursor: pointer;">
-                ¿Olvidaste tu PIN? Cerrar sesión y entrar con contraseña
+            <!-- Vista 1: Solo Huella / FaceID + botón Colocar PIN (estilo banco) -->
+            <div id="app-lock-bio-view">
+                <button type="button" id="btn-app-lock-biometric" onclick="unlockAppWithBiometric()" style="width: 100%; margin-bottom: 0.65rem; padding: 0.82rem 1rem; border-radius: 14px; border: none; background: #702e5e; color: #ffffff; font-weight: 800; font-size: 0.94rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; box-shadow: 0 6px 18px rgba(112,46,94,0.28);">
+                    👆 Usar Huella / FaceID
+                </button>
+                <button type="button" onclick="showAppLockPinView()" style="width: 100%; padding: 0.72rem 1rem; border-radius: 14px; border: 1.5px solid #e2e8f0; background: #f8fafc; color: #334155; font-weight: 700; font-size: 0.88rem; cursor: pointer;">
+                    Colocar PIN
+                </button>
+            </div>
+
+            <!-- Vista 2: Ingreso de PIN (solo al tocar "Colocar PIN" o si no hay biometría) -->
+            <div id="app-lock-pin-view" class="hide">
+                <form onsubmit="unlockAppWithPin(event)">
+                    <input type="password" id="app-lock-pin-input" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="Ingresa tu PIN" style="width: 100%; padding: 0.72rem 0.85rem; border-radius: 14px; border: 1.5px solid #cbd5e1; font-size: 1.3rem; font-weight: 800; text-align: center; letter-spacing: 0.3em; margin-bottom: 0.7rem;">
+                    <button type="submit" id="btn-app-lock-pin-submit" class="btn btn-primary" style="width: 100%; padding: 0.78rem; border-radius: 14px; font-weight: 800; background: #702e5e; border: none; font-size: 0.94rem;">Desbloquear</button>
+                </form>
+                <button type="button" id="btn-app-lock-back-bio" class="hide" onclick="showAppLockBioView()" style="margin-top: 0.65rem; width: 100%; padding: 0.6rem; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc; color: #702e5e; font-size: 0.84rem; font-weight: 700; cursor: pointer;">
+                    👆 Volver a Huella / FaceID
+                </button>
+            </div>
+
+            <button type="button" onclick="handleLogout()" style="margin-top: 0.85rem; background: none; border: none; color: #94a3b8; font-size: 0.76rem; font-weight: 600; cursor: pointer;">
+                Cerrar sesión y entrar con contraseña
             </button>
         </div>
     </div>
