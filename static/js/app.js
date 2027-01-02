@@ -28400,8 +28400,31 @@ function showAppLockBioView() {
 }
 window.showAppLockBioView = showAppLockBioView;
 
+function _isPrivateAccountRoute() {
+    const pathLow = (window.location.pathname || '/').toLowerCase();
+    const searchLow = (window.location.search || '').toLowerCase();
+    if (searchLow.includes('fast_booking=')) return false;
+    const publicPrefixes = [
+        '/login', '/inicio', '/para-psicologos', '/directorio',
+        '/psic.', '/psic/', '/psicologo/', '/agendar', '/perfil',
+        '/registro', '/cita/', '/evento/', '/pre-entrevista',
+        '/evaluacion', '/pizarra', '/portal/', '/privacidad', '/clinica'
+    ];
+    if (publicPrefixes.some(p => pathLow.startsWith(p))) return false;
+    if (pathLow.endsWith('/agendar')) return false;
+    // Si estamos en "/" pero mostrando landing público, directorio o login (no el panel privado #app-layout)
+    const appLayout = document.getElementById('app-layout');
+    const landing = document.getElementById('public-landing-view');
+    const pubProfile = document.getElementById('public-profile-view');
+    if (pubProfile && !pubProfile.classList.contains('hide')) return false;
+    if (landing && !landing.classList.contains('hide')) return false;
+    if (appLayout && appLayout.classList.contains('hide') && window._appSessionChecked) return false;
+    return true;
+}
+
 function showAppLockOverlay() {
     if (window._appLockIsLocked) return;
+    if (!_isPrivateAccountRoute()) return;
     const overlay = document.getElementById('app-lock-overlay');
     if (!overlay) return;
     window._appLockIsLocked = true;
@@ -28547,20 +28570,23 @@ function initAppLockListeners() {
     }, 15000);
 }
 
-// Bloqueo inmediato (0ms) al abrir la app si el caché local indica bloqueo "Al volver a abrir"
+// Bloqueo inmediato (0ms) al abrir la app solo si estamos entrando a la cuenta privada (no en directorio/perfiles públicos)
 document.addEventListener('DOMContentLoaded', () => {
     try {
         const cached = _readAppLockCache();
         if (cached && cached.enabled && cached.minutes === 0 && !sessionStorage.getItem('et_app_lock_unlocked_tab')) {
             window._appLockConfig = cached;
-            const pathLow = (window.location.pathname || '').toLowerCase();
-            if (!pathLow.startsWith('/login') && !pathLow.startsWith('/agendar') && !pathLow.startsWith('/perfil') && !pathLow.startsWith('/cita/')) {
+            if (_isPrivateAccountRoute()) {
                 showAppLockOverlay();
             }
         }
     } catch (e) {}
     setTimeout(() => {
         const appVisible = document.getElementById('app-layout') && !document.getElementById('app-layout').classList.contains('hide');
+        if (!appVisible && window._appLockIsLocked) {
+            hideAppLockOverlay();
+            return;
+        }
         if (appVisible && typeof loadAccountAppLockStatus === 'function') {
             loadAccountAppLockStatus(true);
         }
